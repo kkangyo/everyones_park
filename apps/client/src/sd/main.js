@@ -11,8 +11,11 @@ import {
   EMOTE_COOLDOWN_SEC,
   EMOTE_SHOW_MS,
   EMOTES as EMOTE_DEFS,
+  ENTRANCE_FACING,
   FACINGS,
   HANDS_MAX,
+  occupiedHands,
+  canHoldFood,
   JOIN_ERROR_BANNED,
   MENU,
   MSG,
@@ -20,6 +23,7 @@ import {
   NO_INPUT,
   PET_RANGE_PX,
   PIN_PATTERN,
+  RECONNECT_GRACE_SEC,
   SIT_RANGE_PX,
   TICK_MS,
   TICK_SEC,
@@ -44,7 +48,7 @@ import {
   truckPlacementsFromTiled,
 } from "@park/shared";
 import { initSideControls } from "./side-controls.js";
-import { loadFoodSprites } from "./food-sprites.js";
+import { BITES, loadFoodSprites } from "./food-sprites.js";
 import { createArmIK } from "./arm-ik.js";
 import { DEBUG, DEV_KEYS, LAG_MS } from "../debug";
 import { localized, t, translate } from "../i18n";
@@ -71,9 +75,8 @@ initSideControls();
 const THREE = window.THREE, SPR = window.SPRITES;
 if (!THREE || !SPR) throw new Error("three.min.js / sprites-data.js 를 불러오지 못함");
 // 시험 스위치
-// MESHY_DOLL: Meshy 로 만든 인형(마루 · 하늘 · 펭귄 · 알파카)을 입힌다. 처음 화면에서 인형만 고르고, 꾸미기·친구 바꾸기는 숨긴다
 // ACCOUNT_FORM: false 면 닉네임·PIN 입력을 숨기고, 이 기기에 저장한 손님 계정(무작위 닉네임 + PIN)으로 자동 로그인한다
-const MESHY_DOLL = true, ACCOUNT_FORM = false;
+const ACCOUNT_FORM = false;
 const MAP = await fetch("/maps/park.json").then((r) => { if (!r.ok) throw new Error(`park.json ${r.status}`); return r.json(); });
 const MW = MAP.width, MH = MAP.height;
 const layer = (n) => MAP.layers.find((l) => l.name === n);
@@ -155,51 +158,11 @@ function puff(pos, { size = 0.12, life = 1.3, rise = 0.8, op = 0.7 } = {}) {
   Object.assign(p, { alive: true, t: 0, life, rise, size, op, dx: rr(-0.06, 0.06) }); p.m.position.copy(pos); p.m.visible = true;
 }
 
-// ───────── 도트 시트 캐릭터 (사람: 64px 칸 몸+옷 / 고양이: 32px 칸) ─────────
-const IMG = {};
-const loadImages = () => Promise.all(Object.entries(SPR).map(([k, src]) => new Promise((ok) => { const i = new Image(); i.onload = () => { IMG[k] = i; ok(); }; i.onerror = ok; i.src = src; })));
-// ───────── 옷장: 기존 두 시트를 섞고 다시 칠하고, 겨울 소품은 프레임마다 머리 모양을 읽어 직접 찍는다 ─────────
-const PAL = { // [외곽선, 그늘, 바탕, 밝은 면]
-  black: null, choco: ["#24161a", "#4d2e2a", "#7a4a3a", "#a26a50"], milk: ["#3a2420", "#7a5038", "#b08058", "#d6aa7c"], honey: ["#5a3a1c", "#a8742e", "#dcaa4c", "#f4d68a"],
-  pink: ["#5a2a3c", "#b05a78", "#e88aa6", "#fbbccc"], ash: ["#2a2a38", "#575a72", "#8a8ea8", "#bcc0d6"],
-  red: ["#5a1f2c", "#a8384a", "#e0606a", "#f59a96"], mint: ["#1f4a48", "#3f8a7e", "#6cc4a8", "#a8e6cc"], yellow: ["#5a4020", "#b98a2c", "#f0c04a", "#fae28a"],
-  navy: ["#1b2140", "#323f78", "#5568b0", "#8a9ad8"], lilac: ["#3a2a52", "#6e57a0", "#a48ad6", "#cdb8f0"], cream: ["#5a4a3c", "#b8a28a", "#eee2cc", "#fdf7ea"],
-  berry: ["#4a1830", "#8c2c58", "#c8508a", "#ec88b6"], sky: ["#1c3c5a", "#3a78a8", "#6ab0de", "#a8d8f4"], brown: ["#2e1c18", "#5e3c30", "#8e6248", "#b88a68"],
-};
-const hexRGB = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const ramp4 = (p, t) => { const c = p.map(hexRGB), f = Math.max(0, Math.min(2.999, t * 3)), i = Math.floor(f), u = f - i; return [0, 1, 2].map((k) => Math.round(c[i][k] + (c[i + 1][k] - c[i][k]) * u)); };
-const OPTIONS = {
-  hair: [["long", "긴 머리"], ["short", "짧은 머리"], ["curly", "곱슬머리"], ["roller", "헤어롤"], ["penguin", "펭귄"], ["alpaca", "알파카"]],
-  outfit: [["dress", "원피스"], ["coat", "패딩"]],
-  hairColor: ["black", "choco", "milk", "honey", "pink", "ash"],
-  outfitColor: ["cream", "red", "mint", "yellow", "lilac", "navy", "berry", "sky", "black"],
-  hat: [["none", "없음"], ["pompom", "방울 모자"], ["cat", "고양이 모자"], ["bear", "곰 모자"], ["rabbit", "토끼 모자"], ["muff", "귀마개"]],
-  hatColor: ["red", "cream", "mint", "yellow", "pink", "navy", "lilac", "brown"],
-  scarf: ["none", "red", "cream", "mint", "yellow", "navy", "berry", "sky"],
-  scarfStyle: [["wrap", "둘러 감기"], ["long", "길게 늘어뜨리기"], ["cover", "얼굴까지 덮기"]],
-  scarfPattern: [["plain", "민무늬"], ["knit", "골지 니트"], ["check", "체크"]],
-};
-const SWATCH = (k) => (PAL[k] ? PAL[k][2] : "#2a2430");
+// ───────── 꾸미기 값: 서버와 주고받는 형식(점으로 이은 9칸, shared isLookKey)을 그대로 쓰고, 인형은 머리 모양 칸(hair)으로 정한다 ─────────
 const DEFAULT_LOOK = { hair: "long", outfit: "coat", hairColor: "milk", outfitColor: "mint", hat: "pompom", hatColor: "red", scarf: "cream", scarfStyle: "wrap", scarfPattern: "knit" };
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
-function randomLook() {
-  const v = (a) => { const x = pick(a); return Array.isArray(x) ? x[0] : x; };
-  const l = { hair: v(OPTIONS.hair), outfit: v(OPTIONS.outfit), hairColor: v(OPTIONS.hairColor), outfitColor: v(OPTIONS.outfitColor.filter((c) => c !== "black")), hat: Math.random() < 0.85 ? v(OPTIONS.hat.slice(1)) : "none", hatColor: v(OPTIONS.hatColor), scarf: Math.random() < 0.7 ? v(OPTIONS.scarf.slice(1)) : "none", scarfStyle: v(OPTIONS.scarfStyle), scarfPattern: v(OPTIONS.scarfPattern) };
-  if (l.hair !== "long") l.outfit = "coat";
-  return l;
-}
 const lookKey = (l) => [l.hair, l.outfit, l.hairColor, l.outfitColor, l.hat, l.hatColor, l.scarf, l.scarfStyle, l.scarfPattern].join(".");
-// 처음 화면에서 고르는 친구들 (꾸미기 선택지를 미리 맞춘 묶음. 고른 뒤에도 꾸미기에서 바꿀 수 있다)
-const PRESETS = [
-  { name: "눈송이", note: "방울 모자 · 민트 패딩", look: { hair: "long", outfit: "coat", hairColor: "milk", outfitColor: "mint", hat: "pompom", hatColor: "red", scarf: "cream", scarfStyle: "long", scarfPattern: "knit" } },
-  { name: "곰돌이", note: "곰 모자 · 크림 패딩", look: { hair: "short", outfit: "coat", hairColor: "choco", outfitColor: "cream", hat: "bear", hatColor: "brown", scarf: "red", scarfStyle: "wrap", scarfPattern: "plain" } },
-  { name: "냥냥이", note: "고양이 모자 · 라일락 원피스", look: { hair: "long", outfit: "dress", hairColor: "pink", outfitColor: "lilac", hat: "cat", hatColor: "cream", scarf: "none", scarfStyle: "wrap", scarfPattern: "plain" } },
-  { name: "깡총이", note: "토끼 모자 · 베리 패딩", look: { hair: "long", outfit: "coat", hairColor: "honey", outfitColor: "berry", hat: "rabbit", hatColor: "cream", scarf: "sky", scarfStyle: "long", scarfPattern: "check" } },
-  { name: "귤이", note: "방울 모자 · 노랑 패딩", look: { hair: "short", outfit: "coat", hairColor: "black", outfitColor: "yellow", hat: "pompom", hatColor: "mint", scarf: "navy", scarfStyle: "cover", scarfPattern: "knit" } },
-  { name: "별빛", note: "귀마개 · 남색 패딩", look: { hair: "long", outfit: "coat", hairColor: "ash", outfitColor: "navy", hat: "muff", hatColor: "pink", scarf: "berry", scarfStyle: "wrap", scarfPattern: "check" } },
-];
-// ───────── SD 캐릭터: 머리 큰 장난감 인형 (위 옷장 선택지를 그대로 입는다) ─────────
-// 공원과 같은 장면·조명에 서고, 뒤집은 껍질(외곽선)을 둘러 귀여운 인형처럼 보이게 한다. 선 굵기는 거리와 상관없이 화면에서 비슷하게
+// ───────── 고양이 인형 도구 ─────────
+// 뒤집은 껍질(외곽선)을 둘러 귀여운 인형처럼 보이게 한다. 선 굵기는 거리와 상관없이 화면에서 비슷하게
 const OUTLINE = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: 0.0021 }, uC: { value: new THREE.Color(0x3d3352) } },
   vertexShader: "uniform float uW; void main(){ vec4 vp = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vp.xyz += n * uW * max(-vp.z, 2.0); gl_Position = projectionMatrix * vp; }",
   fragmentShader: "uniform vec3 uC; void main(){ gl_FragColor = vec4(uC, 1.0); }" });
@@ -214,169 +177,12 @@ const SHADOW_TEX = (() => { const c = document.createElement("canvas"); c.width 
 const UP = new THREE.Vector3(0, 1, 0), slopeN = new THREE.Vector3();
 function placeShadow(c) { const { x, z } = c.pos; c.shadow.position.set(x, c.pos.y + 0.04, z); c.shadow.quaternion.setFromUnitVectors(UP, slopeN.set(heightAt(x - 0.2, z) - heightAt(x + 0.2, z), 0.4, heightAt(x, z - 0.2) - heightAt(x, z + 0.2)).normalize()); }
 function makeShadow(w) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: SHADOW_TEX, transparent: true, opacity: 0.6, depthWrite: false })); scene.add(s); return s; }
-const palN = (k, i = 2, dflt = 0x34303f) => (PAL[k] ? parseInt(PAL[k][i].slice(1), 16) : dflt);
-const SKIN = 0xffe2cc, INK = 0x2b2238, PINK = 0xff9fb0;
+const INK = 0x2b2238, PINK = 0xff9fb0;
 const SGEO = new Map(), sgeo = (k, f) => { if (!SGEO.has(k) && f) SGEO.set(k, f()); return SGEO.get(k); };
 function part(geo, c, x, y, z, p, sx = 1, sy = sx, sz = sx) { const m = new THREE.Mesh(geo, typeof c === "number" ? toon(c) : c); m.position.set(x, y, z); m.scale.set(sx, sy, sz); p.add(m); return m; }
 const pivot = (x, y, z, p) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
-const lathe = (k, pts) => sgeo(k, () => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 18));
-const dome = (k, t0, tl, p0 = 0, pl = Math.PI * 2) => sgeo(k, () => new THREE.SphereGeometry(1, 20, 12, p0, pl, t0, tl));
 
-// 얼굴: 눈·볼터치·입을 머리 앞쪽 껍질(머리와 같은 타원체의 일부)에 그림으로 입힌다.
-// 공을 붙이면 둥근 얼굴 밖으로 튀어나오므로, 곡면을 따라 휘어 붙는 그림으로 그린다. 눈 감음 × 입 벌림 4가지를 미리 그려 바꿔 낀다
-const FACE_R = [0.36, 0.335, 0.34], FACE_PHI = [Math.PI / 2 - 0.95, 1.9], FACE_TH = [1.0, 1.35], FACE_PX = 256;
-const FACE_GEO = new THREE.SphereGeometry(1, 32, 24, FACE_PHI[0], FACE_PHI[1], FACE_TH[0], FACE_TH[1]);
-/** 머리 기준 앞면의 점 (x, y) → [캔버스 u, v, 가로 px/단위, 세로 px/단위] */
-function faceUV(x, y) {
-  const th = Math.acos(Math.max(-1, Math.min(1, y / FACE_R[1]))), st = Math.sin(th);
-  const ph = Math.acos(Math.max(-1, Math.min(1, -x / (FACE_R[0] * st))));
-  return [((ph - FACE_PHI[0]) / FACE_PHI[1]) * FACE_PX, ((th - FACE_TH[0]) / FACE_TH[1]) * FACE_PX, FACE_PX / FACE_PHI[1] / (FACE_R[0] * st * Math.sin(ph)), FACE_PX / FACE_TH[1] / (FACE_R[1] * st)];
-}
-function drawFace(closed, open) {
-  const c = document.createElement("canvas"); c.width = c.height = FACE_PX; const g = c.getContext("2d");
-  /** 머리 기준 좌표계로 그리기: (x, y) 를 원점으로, 1 = 머리 단위 1 (위가 +y) */
-  const at = (x, y, fn) => { const [u, v, sx, sy] = faceUV(x, y); g.save(); g.translate(u, v); g.scale(sx, -sy); fn(); g.restore(); };
-  // 볼터치: 가장자리가 흐린 분홍
-  for (const s of [-1, 1]) at(s * 0.215, -0.148, () => {
-    g.scale(1, 0.62); const gr = g.createRadialGradient(0, 0, 0, 0, 0, 0.072);
-    gr.addColorStop(0, "rgba(255,138,160,0.78)"); gr.addColorStop(0.6, "rgba(255,150,170,0.35)"); gr.addColorStop(1, "rgba(255,160,180,0)");
-    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 0.072, 0, Math.PI * 2); g.fill();
-  });
-  for (const s of [-1, 1]) at(s * 0.135, -0.062, () => {
-    g.lineCap = "round"; g.strokeStyle = "#2b2238";
-    if (closed) { g.lineWidth = 0.014; g.beginPath(); g.moveTo(-0.048, 0.004); g.quadraticCurveTo(0, -0.03, 0.048, 0.004); g.stroke(); return; }
-    // 눈동자: 위는 진하고 아래로 갈수록 보랏빛, 아래쪽에 밝은 반달 (눈 속 빛)
-    const gr = g.createLinearGradient(0, 0.07, 0, -0.07); gr.addColorStop(0, "#1f1830"); gr.addColorStop(0.55, "#2f2444"); gr.addColorStop(1, "#6a4a7e");
-    g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 0.05, 0.068, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "rgba(190,150,215,0.55)"; g.beginPath(); g.ellipse(0, -0.034, 0.03, 0.022, 0, 0, Math.PI * 2); g.fill();
-    // 윗눈꺼풀 선: 눈보다 살짝 넓은 둥근 선, 바깥쪽 끝이 조금 처져서 순한 눈매
-    g.lineWidth = 0.012; g.beginPath(); g.moveTo(-0.05 * s, 0.05); g.quadraticCurveTo(0.004 * s, 0.09, 0.058 * s, 0.034); g.stroke();
-    // 반짝임: 위쪽 큰 것, 아래쪽 작은 것
-    g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(-0.016 * s, 0.024, 0.019, 0.022, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(0.017 * s, -0.03, 0.009, 0, Math.PI * 2); g.fill();
-  });
-  at(0, -0.15, () => {
-    if (open) { g.fillStyle = "#8a3a4a"; g.beginPath(); g.ellipse(0, 0, 0.026, 0.022, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = "#ef8a98"; g.beginPath(); g.ellipse(0, -0.01, 0.016, 0.009, 0, 0, Math.PI * 2); g.fill(); return; }
-    g.strokeStyle = "#6a3040"; g.lineWidth = 0.011; g.lineCap = "round"; g.beginPath(); g.moveTo(-0.028, 0.008); g.quadraticCurveTo(0, -0.024, 0.028, 0.008); g.stroke();
-  });
-  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
-  return new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-}
-const FACE_MATS = [];
-const faceMat = (closed, open) => FACE_MATS[(closed ? 1 : 0) + (open ? 2 : 0)] ??= drawFace(closed, open);
-
-// 목도리 무늬: 민무늬는 색만, 골지 니트는 세로 골, 체크는 굵은 띠가 엇갈리고 가는 밝은 선 (색마다 한 번 만들어 같이 쓴다)
-const SCARF_MATS = new Map();
-function scarfMat(color, pattern) {
-  if (pattern !== "knit" && pattern !== "check") return toon(palN(color));
-  const key = color + "." + pattern; if (SCARF_MATS.has(key)) return SCARF_MATS.get(key);
-  const P = PAL[color] || PAL.cream, c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
-  g.fillStyle = P[2]; g.fillRect(0, 0, 64, 64);
-  if (pattern === "knit") for (let x = 0; x < 64; x += 8) { g.globalAlpha = 0.45; g.fillStyle = P[1]; g.fillRect(x, 0, 2, 64); g.globalAlpha = 0.55; g.fillStyle = P[3]; g.fillRect(x + 4, 0, 2, 64); }
-  else {
-    g.globalAlpha = 0.55; g.fillStyle = P[0]; g.fillRect(0, 18, 64, 14); g.fillRect(18, 0, 14, 64);
-    g.globalAlpha = 0.35; g.fillStyle = P[1]; g.fillRect(0, 44, 64, 8); g.fillRect(44, 0, 8, 64);
-    g.globalAlpha = 0.85; g.fillStyle = "#f6efe2"; g.fillRect(0, 39, 64, 2); g.fillRect(39, 0, 2, 64);
-  }
-  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 1);
-  const m = new THREE.MeshToonMaterial({ color: 0xffffff, map: tex, gradientMap: ramp }); SCARF_MATS.set(key, m); return m;
-}
-
-/** 사람 SD 인형 (발 = 원점, +z 를 본다). 엉덩이 0.3 · 머리 중심 1.02 (1.14배) · 키 약 1.45 */
-const HEAD_K = 1.14, HAT_TOP = { none: 0.37, pompom: 0.57, cat: 0.54, bear: 0.49, rabbit: 0.84, muff: 0.39 };
-function buildPerson(l) {
-  if (DOLL) return buildDoll(dollKind(l));
-  const root = new THREE.Group(), coat = l.outfit === "coat";
-  const hair = palN(l.hairColor, 2, 0x2f2a3a), cloth = palN(l.outfitColor, 2, 0x3a3648), clothD = palN(l.outfitColor, 1, 0x26232f);
-  const hairM = new THREE.MeshToonMaterial({ color: hair, gradientMap: ramp, side: THREE.DoubleSide });
-  // 다리: 짧고 통통하게, 동그란 장화 (몸통이 들썩여도 발은 땅에)
-  const legs = [-1, 1].map((s) => { const g = pivot(s * 0.09, 0.3, 0, root);
-    part(sgeo("leg2", () => new THREE.CylinderGeometry(0.075, 0.07, 0.22, 10).translate(0, -0.11, 0)), coat ? 0x4a4560 : 0xf4ead8, 0, 0, 0, g);
-    part(SPH, 0x9a6248, 0, -0.245, 0.03, g, 0.095, 0.075, 0.125); return g; });
-  const body = pivot(0, 0.3, 0, root);
-  if (coat) { // 동글동글 패딩: 누빔 줄 두 개 + 지퍼 + 두툼한 깃
-    part(lathe("coat", [[0, -0.07], [0.24, -0.07], [0.28, 0.05], [0.275, 0.2], [0.22, 0.35], [0.12, 0.43], [0, 0.44]]), cloth, 0, 0, 0, body);
-    for (const [y, r] of [[0.08, 0.28], [0.22, 0.27]]) { const q = part(sgeo("quilt", () => new THREE.TorusGeometry(1, 0.06, 5, 22)), clothD, 0, y, 0, body, r, r, 0.3); q.rotation.x = Math.PI / 2; }
-    part(rboxGeo(0.03, 0.36, 0.03, 0.01), clothD, 0, 0.16, 0.268, body);
-    const col = part(sgeo("collar", () => new THREE.TorusGeometry(0.14, 0.055, 8, 18)), cloth, 0, 0.41, 0, body); col.rotation.x = Math.PI / 2;
-  } else { // 원피스: 아래로 퍼지는 치마 + 허리 리본
-    part(lathe("dress", [[0, -0.11], [0.3, -0.11], [0.28, -0.05], [0.19, 0.15], [0.16, 0.3], [0.12, 0.42], [0, 0.43]]), cloth, 0, 0, 0, body);
-    const rb = part(sgeo("belt", () => new THREE.TorusGeometry(1, 0.1, 5, 20)), clothD, 0, 0.15, 0, body, 0.19, 0.19, 0.2); rb.rotation.x = Math.PI / 2;
-    for (const s of [-1, 1]) part(SPH, clothD, s * 0.05, 0.16, 0.18, body, 0.05, 0.035, 0.03);
-  }
-  // 팔: 어깨 관절(공)이 몸통에 반쯤 묻혀 있어서 팔을 들어 올려도 몸과 이어져 보인다. 사람 기준 오른손 = -x
-  // 패딩은 통통한 소매 + 누빔 + 소맷단, 원피스는 봉긋한 짧은 소매 + 맨팔. 손은 엄지가 있는 동그란 손. 손 끝에 간식 자리
-  const arms = {}, food = {};
-  for (const [side, s] of [["left", 1], ["right", -1]]) {
-    const g = pivot(s * 0.225, 0.345, 0, body); g.userData.s = s;
-    part(SPH, cloth, 0, 0, 0, g, 0.088, 0.085, 0.085);
-    part(sgeo("upperArm", () => new THREE.CylinderGeometry(0.068, 0.062, 0.13, 12).translate(0, -0.065, 0)), coat ? cloth : SKIN, 0, -0.02, 0, g);
-    const forearm = pivot(0, -0.15, 0, g);
-    part(SPH, coat ? cloth : SKIN, 0, 0, 0, forearm, 0.062, 0.055, 0.06);
-    part(sgeo("lowerArm", () => new THREE.CylinderGeometry(0.062, 0.058, 0.09, 12).translate(0, -0.045, 0)), coat ? cloth : SKIN, 0, 0, 0, forearm);
-    if (coat) {
-      const q = part(sgeo("sleeveQ", () => new THREE.TorusGeometry(0.066, 0.016, 6, 16)), clothD, 0, -0.08, 0, g); q.rotation.x = Math.PI / 2;
-      const cuff = part(sgeo("cuff", () => new THREE.TorusGeometry(0.058, 0.024, 6, 16)), clothD, 0, -0.055, 0, forearm); cuff.rotation.x = Math.PI / 2;
-    }
-    part(SPH, SKIN, 0, -0.105, 0.008, forearm, 0.068, 0.07, 0.064);
-    part(SPH, SKIN, -s * 0.042, -0.088, 0.038, forearm, 0.028, 0.03, 0.026);
-    g.userData.forearm = forearm;
-    arms[side] = g; food[side] = { anchor: pivot(0, -0.15, 0.09, forearm), key: "" };
-  }
-  // 머리: 크고 둥글게. 눈은 얼굴 아래쪽에 크게, 반짝이 두 개
-  const hd = pivot(0, 0.72, 0, body); hd.scale.setScalar(HEAD_K);
-  part(SPH, SKIN, 0, 0, 0, hd, 0.36, 0.335, 0.34);
-  const face = part(FACE_GEO, faceMat(false, false), 0, 0, 0, hd, FACE_R[0] * 1.004, FACE_R[1] * 1.004, FACE_R[2] * 1.004); face.raycast = noRay;
-  // 머리카락: 정수리 덮개 + 뒷머리 + 앞머리 (긴 머리는 등까지 늘어뜨림)
-  const long = l.hair === "long";
-  part(dome("cap", 0, 1.2), hairM, 0, 0.012, -0.005, hd, 0.38, 0.36, 0.365);
-  part(dome(long ? "backL" : "backS", 0, long ? 2.3 : 1.95, Math.PI - 0.4, Math.PI + 0.8), hairM, 0, 0, -0.01, hd, 0.385, 0.36, 0.37);
-  for (let i = -2; i <= 2; i++) part(SPH, hairM, i * 0.1, 0.19 - Math.abs(i) * 0.035, 0.265 - Math.abs(i) * 0.04, hd, 0.095, 0.08, 0.07);
-  if (long) { part(rboxGeo(0.6, 0.5, 0.2, 0.09), hairM, 0, -0.3, -0.17, hd); for (const s of [-1, 1]) part(SPH, hairM, s * 0.31, -0.2, 0.05, hd, 0.08, 0.21, 0.09); }
-  else for (const s of [-1, 1]) part(SPH, hairM, s * 0.33, -0.08, 0.05, hd, 0.05, 0.11, 0.07);
-  // 모자
-  if (l.hat === "pompom" || l.hat === "cat" || l.hat === "bear" || l.hat === "rabbit") {
-    const H = palN(l.hatColor), HD = palN(l.hatColor, 1);
-    part(dome("beanie", 0, 1.22), H, 0, 0.06, -0.01, hd, 0.395, 0.38, 0.385);
-    const band = part(sgeo("band", () => new THREE.TorusGeometry(1, 0.13, 6, 22)), HD, 0, 0.19, -0.01, hd, 0.36, 0.36, 0.36); band.rotation.x = Math.PI / 2;
-    if (l.hat === "pompom") part(SPH, palN("cream"), 0, 0.47, -0.02, hd, 0.1);
-    else if (l.hat === "cat") { for (const s of [-1, 1]) { const e = part(sgeo("ear", () => new THREE.ConeGeometry(1, 1, 4)), H, s * 0.21, 0.45, -0.01, hd, 0.1, 0.18, 0.08); e.rotation.z = -s * 0.35; const n = part(sgeo("ear", null), glowM(PINK), s * 0.205, 0.44, 0.03, hd, 0.05, 0.11, 0.04); n.rotation.z = -s * 0.35; } }
-    else if (l.hat === "bear") { for (const s of [-1, 1]) { part(SPH, H, s * 0.26, 0.4, -0.01, hd, 0.095); part(SPH, glowM(PINK), s * 0.26, 0.4, 0.06, hd, 0.05, 0.05, 0.03); } }
-    else { for (const s of [-1, 1]) { const e = part(SPH, H, s * 0.13, 0.62, -0.02, hd, 0.075, 0.22, 0.055); e.rotation.z = -s * 0.18; const n = part(SPH, glowM(PINK), s * 0.128, 0.6, 0.03, hd, 0.038, 0.15, 0.02); n.rotation.z = -s * 0.18; } }
-  } else if (l.hat === "muff") {
-    part(sgeo("muffBand", () => new THREE.TorusGeometry(0.39, 0.025, 6, 20, Math.PI)), palN("ash"), 0, 0, 0, hd);
-    for (const s of [-1, 1]) part(SPH, palN(l.hatColor), s * 0.37, -0.03, 0, hd, 0.075, 0.12, 0.12);
-  }
-  // 목도리: 두툼하게 두 번 감은 고리 + 매듭. 모양에 따라 끝을 짧게 / 길게 늘어뜨리거나, 얼굴 아래쪽까지 감싼다
-  const tails = [];
-  if (l.scarf !== "none") {
-    const S = scarfMat(l.scarf, l.scarfPattern), style = l.scarfStyle;
-    const ring = (y, R, t, sy, tilt) => { const r = part(sgeo(`sr${R}${t}`, () => new THREE.TorusGeometry(R, t, 10, 24)), S, 0, y, 0.01, body, 1.08, 1, sy); r.rotation.x = Math.PI / 2 + tilt; return r; };
-    if (style === "cover") {
-      // 얼굴 아래쪽(입·볼 아래)까지 덮는 큰 고리: 위아래로 늘린 두툼한 띠 + 아래 한 겹 더
-      ring(0.47, 0.29, 0.105, 1, 0).scale.set(1.1, 1.06, 1.45);
-      ring(0.37, 0.24, 0.08, 1, 0.12);
-    } else {
-      ring(0.43, 0.205, 0.078, 1, 0); ring(0.37, 0.215, 0.064, 1, 0.16);
-    }
-    // 매듭 (앞쪽 살짝 옆)
-    const kz = style === "cover" ? 0.33 : 0.25;
-    part(SPH, S, 0.07, style === "cover" ? 0.36 : 0.35, kz, body, 0.07, 0.06, 0.055);
-    // 늘어뜨린 끝: 두 마디라서 걸을 때 흔들린다. 끝에 술(fringe)
-    const tail = (x, len, lean) => {
-      const seg = (p, y, z, rx, h) => { const g = pivot(0, y, z, p); g.rotation.x = rx; g.userData.rx = rx; part(rboxGeo(0.105, h, 0.036, 0.016), S, 0, -h / 2, 0, g); return g; };
-      const a = pivot(x, style === "cover" ? 0.34 : 0.33, kz - 0.02, body);
-      const s1 = seg(a, 0, 0, -0.32, 0.2 * len), s2 = seg(s1, -0.2 * len, 0, 0.32 + lean, 0.22 * len);
-      if (len > 0.9) for (let i = 0; i < 5; i++) part(sgeo("fringe", () => new THREE.CylinderGeometry(0.006, 0.006, 0.05, 4)), S, -0.04 + i * 0.02, -0.22 * len - 0.025, 0, s2);
-      tails.push(s1, s2);
-    };
-    if (style === "long") { tail(0.055, 1.25, coat ? 0 : -0.18); tail(-0.06, 1.05, coat ? 0.02 : -0.16); }
-    else tail(0.07, style === "cover" ? 0.55 : 0.6, 0);
-  }
-  outline(root);
-  return { root, body, head: hd, legs, arms, food, face, tails, blink: 2, top: 0.3 + 0.72 + (HAT_TOP[l.hat] ?? 0.37) * HEAD_K };
-}
-// ───────── Meshy 인형 (MESHY_DOLL): 뼈대가 든 GLB 하나를 사람마다 복제해 입힌다 ─────────
+// ───────── Meshy 인형: 뼈대가 든 GLB 하나를 사람마다 복제해 입힌다 ─────────
 // 인형 네 벌(마루 meshy-child · 하늘 meshy-woman · 펭귄 meshy-penguin, 각 약 360~420KB · 알파카 meshy-alpaca 1.5MB): 텍스처 512 JPEG · 좌표 양자화 · meshopt 압축. 동작 idle · walk · run · sit(의자에 앉기) · wave(한 손 안녕).
 // 곱슬머리(meshy-child)는 Meshy 웹에서 받은 동작 묶음이라 jump 가 더 있다: 폴짝은 jump 동작으로. (wave 가 없는 인형은 팔 뼈를 돌려 안녕한다)
 // 어느 인형을 입을지는 꾸미기 값의 머리 모양으로 정한다 (curly·short = 마루, penguin = 펭귄, alpaca = 알파카, 그 밖(roller·long…) = 하늘). 서버의 꾸미기 키 형식을 그대로 쓰려고.
@@ -385,7 +191,7 @@ function buildPerson(l) {
 // 키 1m 로 만들었고 발 = 원점, +z 를 본다. 뼈대(Armature)에 0.01 배율이 걸려 있어 뼈 좌표는 cm.
 // 뼈 회전(동작 위에 더한다): 다리 x− = 앞으로 들기, 팔 x+ = 앞으로 뻗기, 팔 z = 옆으로 들기 (오른팔 −, 왼팔 +)
 const DOLL_H = 1.45;
-// 인형마다: 파일, 머리 뼈 배율·전체 배율·가로 배율 (남자 인형은 머리가 작고 몸이 가늘게 나와 여자 인형 비율에 맞춘다. 키는 그대로), 앉기 보정(없으면 DOLL_SIT)
+// 인형마다: 파일, 머리 뼈 배율·전체 배율·가로 배율, 앉기 보정(없으면 DOLL_SIT)
 const DOLL_KINDS = {
   // 곱슬머리: 키 1.2 로 만들어져 1 로 줄인다. 앉기(뒤돌아보고 앉는 동작의 마지막 장면)는 엉덩이가 덜 내려가고 덜 빠져서, 여자 인형 엉덩이 자리에 맞게 올리고 조금만 민다
   curly: { file: "/models/meshy-child.glb", head: 1, scale: 1 / 1.2, wide: 1, sit: { down: -0.075, fwd: 0.042 } },
@@ -405,6 +211,10 @@ const DOLL_KINDS = {
 };
 // 여자·남자 인형은 뺐다: 예전 꾸미기 값(짧은 머리 = 남자)은 마루, 그 밖(긴 머리 = 여자)은 하늘로 입힌다
 const dollKind = (l) => (l.hair === "short" || l.hair === "curly" ? "curly" : l.hair === "penguin" ? "penguin" : l.hair === "alpaca" ? "alpaca" : "roller");
+const buildPerson = (l) => buildDoll(dollKind(l));
+// 처음 화면에서 고르는 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 (지난번에 고른 쪽을 기억한다)
+// 순서는 index.html #genderTabs 의 data-i 와 같다
+const DOLL_PICKS = ["curly", "roller", "penguin", "alpaca"].map((hair) => ({ look: { ...DEFAULT_LOOK, hair } }));
 // 앉기 동작은 엉덩이를 6cm 내리고 19cm 뒤로 뺀다(키 1 기준). 예전 인형의 엉덩이 자리(벤치 + 0.46)에 맞게 인형을 내리고 앞으로 민다
 const DOLL_SIT = { down: 0.03, fwd: 0.2 };
 // 안녕: 동작 그대로면 든 손이 볼 옆 옆머리 위에 오므로, 위팔·아래팔을 바깥으로 펴고 고개를 반대쪽으로 살짝 기울인다 (인형 기준 축)
@@ -430,15 +240,15 @@ async function loadDoll(file) {
     return { scene: g.scene, clips };
   } catch (err) { console.warn("[park] Meshy 인형을 불러오지 못했다", file, err); return null; }
 }
-/** 두 벌 모두 불러와야 Meshy 인형을 쓴다 (하나라도 없으면 기본 SD 인형) */
+/** 인형을 모두 불러와야 시작한다 (하나라도 없으면 시작 실패) */
 async function loadDolls() {
-  if (!MESHY_DOLL || !THREE.GLTFLoader || !THREE.SkeletonUtils || !window.MeshoptDecoder) return null;
+  if (!THREE.GLTFLoader || !THREE.SkeletonUtils || !window.MeshoptDecoder) throw new Error("GLTFLoader.js / SkeletonUtils.js / meshopt_decoder.js 를 불러오지 못함");
   const kinds = Object.keys(DOLL_KINDS), got = await Promise.all(kinds.map((k) => loadDoll(DOLL_KINDS[k].file)));
-  if (!got.every(Boolean)) return null;
+  if (!got.every(Boolean)) throw new Error("Meshy 인형을 불러오지 못함");
   const dolls = Object.fromEntries(kinds.map((k, i) => [k, got[i]]));
   // 앉기 동작이 없는 인형은 뼈 이름이 같은 인형의 앉기를 빌린다 (동작은 뼈 이름으로 찾아 움직인다)
   for (const k of kinds) dolls[k].clips.sit ??= dolls[DOLL_KINDS[k].sitFrom]?.clips.sit;
-  if (kinds.some((k) => !dolls[k].clips.sit)) { console.warn("[park] 앉기 동작이 없는 인형이 있다"); return null; }
+  if (kinds.some((k) => !dolls[k].clips.sit)) throw new Error("앉기 동작이 없는 인형이 있다");
   return dolls;
 }
 const DOLL = await loadDolls();
@@ -465,11 +275,11 @@ function buildDoll(kind) {
   const basePose = posed.map((b) => [b, b.quaternion.clone()]);
   const arm = {};
   for (const [side, sign] of [["left", 1], ["right", -1]]) arm[side] = {
-    weight: 0, reach: 0, target: new THREE.Vector3(),
+    weight: 0, reach: 0, bites: 0, target: new THREE.Vector3(),
     solve: createArmIK(THREE, root, bones.arms[side], bone(side === "left" ? "LeftForeArm" : "RightForeArm"), food[side].anchor, sign),
   };
-  return { root, body, head: pivot(0, 0, 0, body), legs: [], arms: {}, food, face: null, tails: [], blink: 2, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
-    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0 }, waveAct: null, waveT: Infinity, arm } };
+  return { root, body, food, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
+    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, mouth: { ...DOLL_MOUTH, ...K.mouth }, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0 }, waveAct: null, waveT: Infinity, arm } };
 }
 const _dq = new THREE.Quaternion(), _dp = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _dax = new THREE.Vector3();
 /** 뼈를 인형(root) 기준 축으로 돌린다 (동작이 정한 자세 위에 더하기) */
@@ -479,11 +289,81 @@ function turnBone(b, root, axis, ang) {
   b.quaternion.premultiply(_dp.clone().invert().multiply(_dq).multiply(_dp));
 }
 // A bite has a gentle lift, a pause at the mouth, and a return to holding.
+// 음료도 입에 계속 대고 있지 않고 홀짝 마신 뒤 가슴 앞으로 내린다
 function eatingReach(eating) {
-  if (eating.h.item.kind === "drink") return smooth01(eating.t, 0, 0.55);
-  const phase = (eating.t % 2.4) / 2.4;
-  return smooth01(phase, 0, 0.28) * (1 - smooth01(phase, 0.62, 0.95));
+  const drink = eating.h.item.kind === "drink", phase = (eating.t % (drink ? 3 : 2.4)) / (drink ? 3 : 2.4);
+  return smooth01(phase, 0, 0.28) * (1 - smooth01(phase, drink ? 0.7 : 0.62, 0.95));
 }
+// 두손 음식도 상태·그림은 하나. 반대 손은 받쳐 들거나 한 입을 집는다.
+const twoHandFood = (c) => c.hands.find((h) => h.item.handsRequired === 2);
+const picksFood = (h) => h && ["pick", "toothpick"].includes(h.item.eatStyle);
+const oppositeHand = (side) => side === "left" ? "right" : "left";
+function updateTwoHandVisual(c, m) {
+  // 한손 어묵도 양손 용기와 같이 손목 회전·배율을 상쇄하고 캐릭터 방향을 따른다.
+  for (const held of c.hands) {
+    const anchor = m.food[held.side].anchor, model = anchor.children[0];
+    if (!model?.userData.nativeFood) continue;
+    const parentQ = anchor.getWorldQuaternion(new THREE.Quaternion());
+    model.quaternion.copy(parentQ).invert().multiply(m.root.getWorldQuaternion(new THREE.Quaternion()));
+    model.scale.copy(m.root.getWorldScale(new THREE.Vector3())).divide(anchor.getWorldScale(new THREE.Vector3()));
+  }
+  const h = twoHandFood(c);
+  if (m.biteFood) m.biteFood.visible = false;
+  if (!h) return;
+  const primary = m.food[h.side], other = m.food[oppositeHand(h.side)];
+  const sprite = primary.anchor.children[0];
+  if (!sprite) return;
+  primary.anchor.userData.face = m.doll.bones.head;
+  // 양손 가운데 음식 하나만 그린다. 뼈의 회전과 무관하게 좌표를 환산한다.
+  m.root.updateWorldMatrix(true, true);
+  const a = primary.anchor.getWorldPosition(new THREE.Vector3());
+  const b = other.anchor.getWorldPosition(new THREE.Vector3());
+  if (!picksFood(h)) {
+    const center = m.root.worldToLocal(a.clone().lerp(b, 0.5));
+    const reach = m.doll.arm[h.side].reach;
+    // 받쳐 든 음식은 두꺼운 외투보다 앞으로. 입에 올리면 원래 먹기 위치로 돌아간다.
+    center.z += 0.12 * (1 - reach);
+    sprite.position.copy(primary.anchor.worldToLocal(m.root.localToWorld(center)));
+  }
+  else {
+    // 용기는 몸 안쪽에 두고, 집는 손이 올라가도 제자리를 유지한다.
+    const center = m.root.worldToLocal(a.clone()); center.x = 0; center.z += 0.12;
+    sprite.position.copy(primary.anchor.worldToLocal(m.root.localToWorld(center)));
+    if (!m.biteFood || m.biteFood.userData.item !== h.item.id) {
+      if (m.biteFood) { if (!m.biteFood.userData.nativeFood) for (const mesh of m.biteFood.children) mesh.material.dispose(); m.root.remove(m.biteFood); }
+      const nativeBite = buildFood.picked(h.item.id);
+      const g = m.biteFood = nativeBite || new THREE.Group(); g.name = "picked-bite"; g.userData.item = h.item.id; m.root.add(g);
+      // 이쑤시개를 입 쪽으로 기울여 입체 떡이 볼·부리 안에 묻히지 않게 한다.
+      if (nativeBite) g.rotation.x = Math.PI / 4;
+      const toothpick = h.item.eatStyle === "toothpick";
+      const colors = { gunbam: 0xb86c32, sundae: 0x554047, tteokbokki: 0xe95522, ttangkongppang: 0xdca35c, twigim: 0xe5bd62 };
+      if (!nativeBite && toothpick) part(sgeo("food-toothpick", () => new THREE.CylinderGeometry(0.004, 0.003, 0.12, 6).translate(0, 0.06, 0)), 0xe9cf93, 0, 0, 0, g);
+      if (!nativeBite) part(SPH, colors[h.item.id], 0, toothpick ? 0.115 : 0.045, 0, g, h.item.id === "tteokbokki" ? 0.018 : 0.028, h.item.id === "tteokbokki" ? 0.038 : 0.023, 0.022);
+      // 입 앞에서는 한 입이 얼굴 표면에 묻히지 않게 하고, 뒷모습에서는 머리에 가린다.
+      for (const mesh of g.children) {
+        if (nativeBite) continue;
+        mesh.material = mesh.material.clone();
+        mesh.onBeforeRender = (renderer, scene, camera) => {
+          const eye = camera.getWorldPosition(new THREE.Vector3()), at = mesh.getWorldPosition(new THREE.Vector3());
+          const head = (m.doll.bones.head).getWorldPosition(new THREE.Vector3());
+          mesh.material.depthTest = at.distanceTo(eye) > head.distanceTo(eye) - 0.05;
+        };
+        mesh.onAfterRender = () => { mesh.material.depthTest = true; };
+      }
+    }
+    const e = c.eating, phase = e ? (e.t % 2.4) / 2.4 : 0;
+    m.biteFood.visible = !!e && e.h === h && phase > 0.05 && phase < 0.62;
+    m.biteFood.position.copy(m.root.worldToLocal(b));
+  }
+}
+// 먹기: 입 자리 = 머리 뼈에서 위로 y · 앞으로 z (m, 인형 기준). 손은 지금 보이는 간식의 끝(음식은 남은 것의 맨 위, 음료는 컵 테두리)이
+// 입에 닿을 만큼만 든다: 처음엔 덜 들고, 먹어서 줄어들수록 더 든다 (buildFood.tip).
+// 간식 그림은 카메라를 보는 판이라 위에서 내려다보면 윗부분이 뒤로 눕는다: 얼굴에 묻혀 사라지지 않게 얼굴 앞면보다 넉넉히 앞에 둔다
+const DOLL_MOUTH = { y: 0.06, z: 0.36 };
+/** 지금까지 먹은 만큼: 서버가 준 단계 안에서 몇 번째 입인지 (먹기 시작한 뒤 흐른 시간으로) */
+const biteOf = (e, h) => Math.min(BITES - 1, Math.max(0, Math.floor((e.t / h.item.eatSec * 3 - h.stage) * BITES)));
+// 먹을 때 고개 숙이기 · 씹을 때 끄덕이는 폭 (라디안)
+const DOLL_BITE = { nod: 0.12, chew: 0.05 };
 // 폴짝(jump 동작이 있는 인형): 2.3초 동작 중 웅크리기(0.35초)~착지(1.9초)를 게임의 폴짝 시간(0.76초)에 맞춰 두 배 빠르기로
 const DOLL_JUMP_T = { from: 0.35, speed: 2 };
 // 뼈로 하는 안녕(안녕 동작이 없는 인형): 위팔을 옆으로 드는 각 · 아래팔을 더 세우는 각 · 흔드는 폭 (라디안)
@@ -515,23 +395,51 @@ function poseDoll(c, m, dt, now, seat) {
   m.body.position.set(0, -d.sit.down * d.w.sit, d.sit.fwd * d.w.sit);
   m.body.scale.y = c.moving || seat ? 1 : 1 + Math.sin(now * 2.6) * 0.012;
   m.body.rotation.z = c.act?.kind === "shiver" ? (Math.floor(c.act.t / 0.07) % 2 ? 0.04 : -0.04) : 0;
-  const e = c.eating, kArm = 1 - Math.exp(-dt * 10);
+  const e = c.eating, kArm = 1 - Math.exp(-dt * 10), both = twoHandFood(c), picking = picksFood(both);
+  // 한 입: 간식 쪽으로 고개를 살짝 숙이고, 입에 댄 동안 오물오물 끄덕인다
+  const bite = e && c.hands.includes(e.h) ? d.arm[picking ? oppositeHand(e.h.side) : e.h.side].reach : 0;
+  if (bite > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), bite * (DOLL_BITE.nod + Math.max(0, Math.sin(e.t * 14)) * DOLL_BITE.chew * smooth01(bite, 0.8, 1)));
   // 팔 뼈를 돌려 흔드는 손: 앉아서 안녕, 또는 안녕 동작이 없는 인형이 서서 안녕 (빈 손으로. 오른손에만 들었으면 왼손)
   const freeSide = c.hands.some((h) => h.side === "right") && !c.hands.some((h) => h.side === "left") ? "left" : "right";
   const seatWave = seat && waving ? freeSide : null, boneWave = !A.wave && raise > 0.01 ? freeSide : null;
   for (const side of ["left", "right"]) {
-    const sign = side === "left" ? 1 : -1, h = c.hands.find((q) => q.side === side), f = m.food[side], a = d.arm[side];
-    a.weight = ease(a.weight, h ? 1 : 0, kArm);
-    const eating = h && e && e.h === h;
-    a.reach = ease(a.reach, eating ? eatingReach(e) : 0, kArm);
+    const sign = side === "left" ? 1 : -1, h = c.hands.find((q) => q.side === side), held = h || both, f = m.food[side], a = d.arm[side];
+    a.weight = ease(a.weight, held ? 1 : 0, kArm);
+    const eating = held && e && e.h === held;
+    a.reach = ease(a.reach, eating && (!picking || !h) ? eatingReach(e) : 0, kArm);
+    const consumeReach = picking && h && eating ? eatingReach(e) : a.reach;
+    // 보이는 그림은 손이 입에 닿는 순간에만 줄어든다. 손이 내려와 있을 때 다음에 들 높이를 정한다
+    // 입에 두 번 댈 때마다 그때까지 먹은 만큼으로 바꾼다
+    const contact = eating && consumeReach > 0.9 && !a.atMouth;
+    if (!h) f.shown = null;
+    else if (f.shown?.item !== h.item.id || (!eating && f.shown.stage !== h.stage)) { f.shown = { item: h.item.id, stage: h.stage, sub: 0 }; a.bites = 0; }
+    else if (contact && ++a.bites % 2 === 0) f.shown = { item: h.item.id, stage: h.stage, sub: h.stage === f.shown.stage ? Math.max(f.shown.sub, biteOf(e, h)) : biteOf(e, h) };
+    a.atMouth = eating && consumeReach > 0.9;
+    if (h && (a.reach < 0.1 || a.tip === undefined)) a.tip = buildFood.tip(h.item.id, f.shown.stage, f.shown.sub);
     if (a.weight > 0.001) {
       m.root.updateWorldMatrix(true, true);
       const shoulder = m.root.worldToLocal(d.bones.arms[side].getWorldPosition(new THREE.Vector3()));
       const head = m.root.worldToLocal(d.bones.head.getWorldPosition(new THREE.Vector3()));
       // Hold in front of the chest; lift only the eating hand toward the mouth.
       a.target.set(shoulder.x + sign * 0.025, shoulder.y - 0.14, shoulder.z + 0.24);
-      a.target.lerp(new THREE.Vector3(head.x + sign * 0.035, head.y, head.z + 0.29), a.reach);
+      a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - (a.tip ?? 0), head.z + d.mouth.z), a.reach);
+      if (both) {
+        // 받칠 때는 두 손을 모으고, 봉지 음식은 반대 손만 용기 위에서 입까지 움직인다.
+        const holdY = head.y - 0.37, holdZ = head.z + d.mouth.z + 0.025;
+        const shown = m.food[both.side].shown;
+        const tip = buildFood.tip(both.item.id, shown?.stage ?? both.stage, shown?.sub ?? 0);
+        a.target.set(sign * 0.085, holdY, holdZ);
+        if (picking && !h) {
+          a.target.set(0.025 * sign, holdY + tip + 0.015, holdZ);
+          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - (both.item.eatStyle === "toothpick" ? buildFood.pickedReach(both.item.id) : 0.065), head.z + d.mouth.z), a.reach);
+        } else if (!picking) {
+          a.target.lerp(new THREE.Vector3(head.x + sign * 0.085, head.y + d.mouth.y - tip, head.z + d.mouth.z), a.reach);
+        }
+      }
+      // 가슴·턱을 뚫고 올라가지 않게 앞으로 둥글게 돌아 올라온다
+      a.target.z += Math.sin(Math.PI * a.reach) * 0.05;
       a.solve(a.target, a.weight);
+      f.anchor.userData.face = eating && a.reach > 0.3 ? d.bones.head : null;
     } else if (side === seatWave) {
       turnBone(d.bones.arms[side], m.root, new THREE.Vector3(0, 0, 1), sign * (1.5 + Math.sin(now * 14) * 0.25));
     } else if (side === boneWave) {
@@ -539,12 +447,12 @@ function poseDoll(c, m, dt, now, seat) {
       turnBone(d.bones.arms[side], m.root, new THREE.Vector3(0, 0, 1), sign * raise * DOLL_BONE_WAVE.arm);
       turnBone(d.bones.fore[side], m.root, new THREE.Vector3(0, 0, 1), sign * raise * (DOLL_BONE_WAVE.fore + Math.sin(now * 14) * DOLL_BONE_WAVE.swing));
     }
-    const key = h ? h.item.id + h.stage : "";
-    if (key !== f.key) { f.key = key; f.anchor.clear(); if (h) f.anchor.add(buildFood(h.item.id, h.stage)); }
+    const key = h ? `${h.item.id}:${f.shown.stage}.${f.shown.sub}` : "";
+    if (key !== f.key) { f.key = key; f.anchor.clear(); if (h) f.anchor.add(buildFood(h.item.id, f.shown.stage, f.shown.sub)); }
   }
+  updateTwoHandVisual(c, m);
 }
-// 두 인형 모두 같은 손 앵커와 섭취 단계를 사용한다.
-const buildFood = await loadFoodSprites(THREE, MENU.keys());
+const buildFood = await loadFoodSprites(THREE, MENU);
 /** 고등어 고양이 SD 인형 (발 = 원점, +z 를 본다) */
 function buildCat() {
   const root = new THREE.Group(), C = 0xa9a2b8, D = 0x5f5873, W = 0xf6f1ea;
@@ -581,13 +489,8 @@ const CAT_POSE = {
   meow: { ...CP_SIT, hp: -0.45, mouth: 1 },
 };
 
-const LOOK_KEYS = ["hair", "outfit", "hairColor", "outfitColor", "hat", "hatColor", "scarf", "scarfStyle", "scarfPattern"]; // lookKey 순서
-/** 다른 사람의 꾸미기 조합. 모르는 값은 기본값으로 */
-function parseLook(key) {
-  const v = String(key || "").split("."), l = { ...DEFAULT_LOOK };
-  LOOK_KEYS.forEach((k, i) => { if (OPTIONS[k].some((o) => (Array.isArray(o) ? o[0] : o) === v[i])) l[k] = v[i]; });
-  if (l.hair !== "long") l.outfit = "coat"; return l;
-}
+/** 다른 사람의 꾸미기 조합: 인형을 정하는 머리 모양(첫 칸)만 읽는다 */
+const parseLook = (key) => ({ ...DEFAULT_LOOK, hair: String(key || "").split(".")[0] });
 
 // 방향 이름은 서버와 같은 세계 방향 (down = +z, right = +x)
 const yawOf = (f) => { const v = FACE_VEC[f] || FACE_VEC.down; return Math.atan2(v[0], v[1]); };
@@ -595,7 +498,7 @@ const turn = (a, b, k) => { const d = ((b - a) % (Math.PI * 2) + Math.PI * 3) % 
 const ease = (a, b, k) => a + (b - a) * Math.min(1, k);
 
 /**
- * 사람 자세: 걷기(다리·팔 흔들기) · 앉기(벤치 앞을 보고 다리를 앞으로) · 들기/먹기 · 손 흔들기 · 폴짝 · 덜덜.
+ * 사람 자세: 자리·방향·폴짝 흔들림을 정하고, 걷기 · 앉기 · 들기/먹기 · 손 흔들기 · 폴짝 · 덜덜 동작은 poseDoll 이 고른다.
  * c = 나(player) 또는 다른 사람: { model, pos, facing, yaw, hop, moving, walkT, seat(벤치), hands[{item, side, stage}], eating{h, t}, act{kind, t} }
  */
 function posePerson(c, dt, now) {
@@ -604,41 +507,10 @@ function posePerson(c, dt, now) {
   if (seat) { yaw = seat.yaw; y = seat.group.position.y + 0.16; }
   c.yaw = turn(c.yaw, yaw, dt * 14);
   // jump 동작이 있는 인형은 동작이 직접 뛰므로 몸 전체를 튀기지 않는다
-  const [ox, oy] = c.act?.kind === "jump" && m.doll?.act.jump ? [0, 0] : actOffset(c.act, !!seat), hopY = c.hop > 0 ? Math.sin((1 - c.hop / 0.45) * Math.PI) * 0.22 : 0;
+  const [ox, oy] = c.act?.kind === "jump" && m.doll.act.jump ? [0, 0] : actOffset(c.act, !!seat), hopY = c.hop > 0 ? Math.sin((1 - c.hop / 0.45) * Math.PI) * 0.22 : 0;
   const seatedAt = seat?.slots.reduce((best, slot) => Math.hypot(slot.x - c.pos.x, slot.z - c.pos.z) < Math.hypot(best.x - c.pos.x, best.z - c.pos.z) ? slot : best);
   m.root.position.set(seatedAt?.x ?? c.pos.x, y + hopY + oy * ART, seatedAt?.z ?? c.pos.z).addScaledVector(camRight, ox * ART * 1.5); m.root.rotation.y = c.yaw;
-  if (m.doll) return poseDoll(c, m, dt, now, seat);
-  const ph = c.walkT * Math.PI * 4, w = c.moving ? Math.sin(ph) : 0, k = dt * 14;
-  for (const [i, g] of m.legs.entries()) g.rotation.x = ease(g.rotation.x, seat ? -1.45 : (i ? -w : w) * 0.6, k);
-  // 통통 튀는 걸음: 몸이 위아래로 튀고, 내려앉을 때 살짝 눌린다
-  const bounce = c.moving ? Math.abs(Math.sin(ph)) : 0;
-  m.body.position.y = 0.3 + bounce * 0.05;
-  m.body.rotation.x = ease(m.body.rotation.x, c.moving ? 0.08 : seat ? -0.06 : 0, k);
-  m.body.scale.y = c.moving ? 0.96 + bounce * 0.05 : 1 + Math.sin(now * 2.6) * 0.012;
-  m.head.rotation.z = c.moving ? Math.sin(ph) * 0.04 : Math.sin(now * 1.3) * 0.035;
-  const e = c.eating, bite = e ? eatingReach(e) : 0;
-  const waveSide = c.act?.kind === "wave" ? (c.hands.some((h) => h.side === "right") && !c.hands.some((h) => h.side === "left") ? "left" : "right") : null;
-  for (const side of ["left", "right"]) {
-    const g = m.arms[side], s = g.userData.s, h = c.hands.find((q) => q.side === side), f = m.food[side];
-    let rx = (side === "left" ? -w : w) * 0.5, rz = s * 0.2;
-    let elbow = 0;
-    if (h) { rx = -0.4; rz = s * 0.1; elbow = -0.8; if (e && e.h === h) { rx -= bite * 1.25; elbow -= bite * 0.6; rz = s * (0.1 - bite * 0.35); } }
-    // 손 흔들기: 팔을 얼굴 옆으로 비스듬히 들어 볼 옆에서 흔든다 (똑바로 들면 큰 머리에 손이 묻힘)
-    if (side === waveSide && !h) { rx = -0.45; rz = s * (1.95 + Math.sin(now * 14) * 0.3); }
-    if (seat && !h && side !== waveSide) { rx = -0.5; rz = s * 0.12; }
-    g.rotation.x = ease(g.rotation.x, rx, k); g.rotation.z = side === waveSide && !h ? rz : ease(g.rotation.z, rz, k);
-    g.userData.forearm.rotation.x = ease(g.userData.forearm.rotation.x, elbow, Math.min(1, k));
-    const key = h ? h.item.id + h.stage : "";
-    if (key !== f.key) { f.key = key; f.anchor.clear(); if (h) f.anchor.add(buildFood(h.item.id, h.stage)); }
-  }
-  // 먹을 때는 입을 벌리고, 평소엔 웃는 입. 가끔 눈을 깜빡인다
-  m.blink -= dt; if (m.blink < -0.12) m.blink = 2 + Math.random() * 3;
-  m.face.material = faceMat(m.blink < 0, bite > 0.15);
-  // 목도리 끝: 걸을 때 몸 반대로 살랑, 서 있으면 숨쉬듯 조금. 앉으면 무릎 쪽으로 눕힌다
-  // (rotation.x 가 작을수록 끝이 몸 앞쪽으로 들린다)
-  const sway = c.moving ? Math.sin(ph + 0.8) * 0.12 + 0.18 : Math.sin(now * 1.6) * 0.03 + 0.02;
-  for (const [i, t] of m.tails.entries()) t.rotation.x = ease(t.rotation.x, t.userData.rx - (i % 2 ? sway * 0.5 : sway) - (seat && i % 2 ? 0.5 : 0), k);
-  m.body.rotation.z = c.act?.kind === "shiver" ? (Math.floor(c.act.t / 0.07) % 2 ? 0.04 : -0.04) : 0;
+  poseDoll(c, m, dt, now, seat);
 }
 function dressPlayer() { if (player.model) scene.remove(player.model.root); player.model = buildPerson(state.look); scene.add(player.model.root); }
 
@@ -687,7 +559,7 @@ function actOffset(a, seated) {
 // 내 캐릭터는 서버와 같은 고정 틱(TICK_SEC)·같은 step() 으로 움직이고(px), 화면은 직전 틱~현재 틱 사이를 보간한다
 const spawn = layer("spawns").objects[0];
 const state = { mode: "boot", look: { ...DEFAULT_LOOK }, nick: "", idle: 0 };
-try { const s = JSON.parse(localStorage.getItem("parkPixel3d") || "{}"); if (s.look && typeof s.look === "object") for (const k of Object.keys(DEFAULT_LOOK)) { const ok = OPTIONS[k].some((v) => (Array.isArray(v) ? v[0] : v) === s.look[k]); if (ok) state.look[k] = s.look[k]; } if (state.look.hair !== "long") state.look.outfit = "coat"; } catch {}
+try { const s = JSON.parse(localStorage.getItem("parkPixel3d") || "{}"); if (typeof s.look?.hair === "string") state.look = { ...DOLL_PICKS.find((p) => dollKind(p.look) === dollKind(s.look)).look }; } catch {}
 const save = () => { try { localStorage.setItem("parkPixel3d", JSON.stringify({ look: state.look })); } catch {} };
 const newChar = (shadowW = 0.85) => ({ model: null, pos: new THREE.Vector3(), facing: "down", yaw: 0, hop: 0, moving: false, walkT: 0, seat: null, hands: [], handsKey: "", eating: null, act: null, emote: null, eatSaid: -1, steamT: 0, shadow: makeShadow(shadowW) });
 const player = Object.assign(newChar(), { tag: $("tag"), bubble: $("emoteBubble") });
@@ -707,7 +579,7 @@ const myView = () => net.room?.state?.players?.get(net.room.sessionId);
 const serverTick = () => net.room?.state?.tick ?? 0;
 const othersLatest = () => [...remotes.values()].map((r) => r.latest);
 const online = () => net.status === "online";
-function send(type, payload) { const room = net.room; if (online()) net.lag.run(() => room.send(type, payload)); }
+function send(type, payload) { const room = net.room; if (online()) net.lag.run(() => { if (net.room === room && online()) room.send(type, payload); }); }
 
 /** 플레이어 한 명의 이모티콘 변화 감지. emoteTick 이 바뀌면 새 이모티콘 (늦게 들어왔으면 남은 시간만큼) */
 function emoteWatcher(room) {
@@ -779,7 +651,36 @@ function attachRoom(room) {
   cb.onRemove("players", (_p, id) => net.lag.run(() => mine() && removeRemote(id)));
   room.onMessage(MSG.notice, (n) => net.lag.run(() => mine() && onNotice(n)));
   room.onMessage(MSG.announce, (m) => mine() && typeof m?.text === "string" && showAnnouncement(m.text));
+  let reconnectTimer;
+  room.onDrop(() => {
+    if (!mine()) return;
+    if (net.status !== "reconnecting") {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => { if (mine() && net.status === "reconnecting") void room.leave(); }, RECONNECT_GRACE_SEC * 1000);
+    }
+    net.status = "reconnecting";
+    keys.clear(); follower.cancel(); pending = afterStand = null; steer = joy = look = null; drawJoy();
+    sim.moving = false;
+    closeMenu(); closeHandMenu();
+  });
+  room.onReconnect(() => {
+    if (!mine()) return;
+    // Wait for the restored full state before sending new movement inputs.
+    room.onStateChange.once(() => {
+      if (!mine()) return;
+      clearTimeout(reconnectTimer);
+      net.clock = new ServerClock();
+      net.clock.observe(room.state.tick * TICK_MS, performance.now());
+      const me = myView();
+      if (me) {
+        net.prediction.reset(me.seq);
+        onOwnState({ pos: { x: me.x, y: me.y }, seq: me.seq }, true);
+      }
+      net.status = "online";
+    });
+  });
   room.onLeave((code) => {
+    clearTimeout(reconnectTimer);
     if (!mine()) return;
     const leaveReason = code === CLOSE_CODE.duplicateLogin ? "duplicateLogin" : code === CLOSE_CODE.kicked ? "kicked" : "disconnected";
     Object.assign(net, { status: "offline", leaveCode: code, leaveReason });
@@ -791,7 +692,8 @@ function attachRoom(room) {
 let ghost = null;
 function onOwnState(st, first) {
   if (ghost) ghost.position.set(st.pos.x / 32, heightAt(st.pos.x / 32, st.pos.y / 32) + 0.5, st.pos.y / 32);
-  if (first) { sim.prev = { ...st.pos }; sim.cur = { ...st.pos }; follower.cancel(); return; }
+  // 들어오면 공원 안쪽을 본다 (고르는 동안은 카메라를 보고 있었다)
+  if (first) { sim.prev = { ...st.pos }; sim.cur = { ...st.pos }; sim.facing = ENTRANCE_FACING; follower.cancel(); return; }
   const c = net.prediction.reconcile(st.pos, st.seq, GRID, othersLatest()), err = Math.hypot(c.x - sim.cur.x, c.y - sim.cur.y);
   if (err > 0) { net.lastCorrection = err; net.corrections++; sim.prev = { x: sim.prev.x + c.x - sim.cur.x, y: sim.prev.y + c.y - sim.cur.y }; sim.cur = { ...c }; }
 }
@@ -877,6 +779,22 @@ function steerInput() {
   setRay(steer.x, steer.y); const g = groundPoint(); if (!g) return NO_INPUT;
   const dx = g.x * 32 - sim.cur.x, dy = g.z * 32 - sim.cur.y; return Math.hypot(dx, dy) < 6 ? NO_INPUT : axisOf(dx, dy);
 }
+// 화면 아래쪽(CONTROL_ZONE.y 보다 아래)을 누르고 끌면: 왼쪽(CONTROL_ZONE.x 보다 왼쪽)은 조이스틱, 오른쪽은 시점 돌리기.
+// 조이스틱은 누른 자리를 가운데로 반투명하게 뜨고, 끄는 쪽으로 걷는다 (WASD 처럼 시점 기준: 위 = 화면 위쪽).
+// 위쪽을 끌면 지금처럼 손가락이 가리키는 땅 쪽으로 걷는다. 끌지 않고 떼면 어디서든 그곳으로 걸어가기
+const CONTROL_ZONE = { x: 0.5, y: 0.5 }, JOY_R = 44, JOY_DEAD = 10;
+const controlAt = (x, y) => (y <= innerHeight * CONTROL_ZONE.y ? null : x < innerWidth * CONTROL_ZONE.x ? "joy" : "look");
+let joy = null;
+function joyInput() {
+  if (!joy?.active) return NO_INPUT;
+  const dx = joy.x - joy.ox, dy = joy.y - joy.oy;
+  return Math.hypot(dx, dy) < JOY_DEAD ? NO_INPUT : axisOf(VIEW_T.x * dy + VIEW_R.x * dx, VIEW_T.y * dy + VIEW_R.y * dx);
+}
+function drawJoy() {
+  const el = $("joy"); el.classList.toggle("hidden", !joy?.active); if (!joy?.active) return;
+  const dx = joy.x - joy.ox, dy = joy.y - joy.oy, k = Math.min(1, JOY_R / (Math.hypot(dx, dy) || 1));
+  el.style.left = joy.ox + "px"; el.style.top = joy.oy + "px"; el.firstChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+}
 function simTick(input) {
   const next = step(sim.cur, input, TICK_SEC, GRID, othersLatest());
   sim.facing = facingFromInput(input, sim.facing);
@@ -885,8 +803,9 @@ function simTick(input) {
 }
 function sendInput(input) { if (!online()) return; const msg = net.prediction.nextInput(input); if (msg) send(MSG.input, msg); }
 function fixedTick() {
+  if (net.status === "reconnecting") { sim.moving = false; return; }
   if (state.mode !== "play") { simTick(NO_INPUT); sendInput(NO_INPUT); return; }
-  const kb = readKeys(), drag = steerInput();
+  const kb = readKeys(), drag = joy?.active ? joyInput() : steerInput();
   if (sim.seated) {
     // 앉아 있는 동안은 움직이지 않고, 방향키·끌기를 하면 일어나기를 요청한다 (서버가 자리 앞에 세움)
     if (isMoving(kb) || isMoving(drag)) requestStand();
@@ -933,17 +852,17 @@ let menuTruck = null;
 const canOrderHere = () => !menuTruck && !myView()?.orderTruck && !!truckInFront();
 function interactTruck(tr, fromClick) {
   if (!isAtTruckFront(sim.cur, tr.place)) { if (fromClick && walkTo(truckFrontPoint(tr.place))) pending = { kind: "truck", truck: tr }; return; }
-  if ((myView()?.hands.length ?? 0) >= HANDS_MAX) { say(t("notice.HANDS_FULL")); return; }
+  if (occupiedHands(Array.from(myView()?.hands ?? [])) >= HANDS_MAX) { say(t("notice.HANDS_FULL")); return; }
   openMenu(tr);
 }
 function openMenu(tr) {
   closeMenu(); closeHandMenu(); menuTruck = tr; follower.cancel();
   $("menuTitle").textContent = tr.name; $("foods").innerHTML = "";
-  for (const id of tr.def.menu) { const m = MENU.get(id); if (!m) continue; const b = document.createElement("button"); b.className = "food"; b.innerHTML = `<span class="ic" style="${foodIcon(id)}"></span><span>${localized(m.name)}</span>`; b.onclick = () => order(tr, m); $("foods").append(b); }
+  for (const id of tr.def.menu) { const m = MENU.get(id); if (!m) continue; const b = document.createElement("button"); b.className = "food"; b.disabled = !canHoldFood(Array.from(myView()?.hands ?? []), id); b.innerHTML = `<span class="ic" style="${foodIcon(id)}"></span><span>${localized(m.name)} · ${t(m.handsRequired === 2 ? "hands.both" : "hands.single")}</span>`; b.onclick = () => order(tr, m); $("foods").append(b); }
   $("menu").classList.remove("hidden");
 }
 function closeMenu() { menuTruck = null; $("menu").classList.add("hidden"); }
-function order(tr, m) { closeMenu(); send(MSG.order, { truck: tr.id, item: m.id }); }
+function order(tr, m) { if (!canHoldFood(Array.from(myView()?.hands ?? []), m.id)) { say(t("notice.HANDS_FULL")); return; } closeMenu(); send(MSG.order, { truck: tr.id, item: m.id }); }
 const orderHere = () => { const tr = truckInFront(); if (tr) interactTruck(tr, false); };
 /** 내 주문 상태 (화면 위 가운데). 주문이 없으면 "" */
 function orderText() {
@@ -962,7 +881,7 @@ function updateTrucks(dt) {
     if (s?.cookingItem && (tr.puffT = (tr.puffT ?? 0) - dt) <= 0) { tr.puffT = 0.22; puff(tr.steam); }
     const hint = !menuTruck && !myView()?.orderTruck && state.mode === "play" && isAtTruckFront(sim.cur, tr.place) && FINE ? t("truck.hint") : "";
     const text = [s?.cookingItem ? t("truck.cooking") : "", s?.waiting ? t("truck.waiting", { count: s.waiting }) : "", hint].filter(Boolean).join(" · ");
-    const [x, y, ok] = project(tr.group.position, 2.75);
+    const [x, y, ok] = project(tr.group.position, tr.group.userData.labelHeight ?? 2.75);
     el.style.display = text && ok ? "" : "none"; if (text && ok) { if (el.textContent !== text) el.textContent = text; el.style.left = x + "px"; el.style.top = y + "px"; }
   }
   if (menuTruck && !isAtTruckFront(sim.cur, menuTruck.place)) closeMenu();
@@ -983,7 +902,7 @@ function openHandMenu() {
   const busy = hands.some((h) => h.eating);
   $("handTitle").textContent = t(busy ? "hands.titleBusy" : "hands.title"); $("handList").innerHTML = "";
   hands.forEach((h, i) => {
-    const name = `${t(h.hand === "left" ? "hands.left" : "hands.right")} · ${localized(MENU.get(h.item)?.name ?? { ko: h.item })}`;
+    const name = `${t(MENU.get(h.item)?.handsRequired === 2 ? "hands.both" : h.hand === "left" ? "hands.left" : "hands.right")} · ${localized(MENU.get(h.item)?.name ?? { ko: h.item })}`;
     const b = document.createElement("button"); b.className = "food"; b.disabled = busy;
     b.innerHTML = `<span class="ic" style="${foodIcon(h.item)};background-position:${h.stage * 50}% 0"></span><span>${h.eating ? `${name} · ${t("hands.eating")}` : busy ? name : `${i + 1}  ${name}`}</span>`;
     b.onclick = () => { send(MSG.eat, { hand: i }); closeHandMenu(); }; $("handList").append(b);
@@ -1105,26 +1024,45 @@ const saveView = () => { try { localStorage.setItem("parkSdView", JSON.stringify
 try { const v = JSON.parse(localStorage.getItem("parkSdView") || "null"); if (v && isFinite(v.yaw) && isFinite(v.pitch)) { view.yawT = v.yaw; view.pitchT = clampPitch(v.pitch); if (isFinite(v.dist)) view.distT = Math.max(DIST[0], Math.min(DIST[1], v.dist)); } } catch {}
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (state.mode === "play") zoomBy(Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0015)))); }, { passive: false });
-const pair = () => { const [a, b] = [...touches.values()]; return { ang: Math.atan2(b.y - a.y, b.x - a.x), my: (a.y + b.y) / 2, dist: Math.hypot(b.x - a.x, b.y - a.y) }; };
-let swipe = null;
+const pinchDist = () => { const [a, b] = [...touches.values()]; return Math.hypot(b.x - a.x, b.y - a.y); };
+// look: 오른쪽 아래를 끌어 시점 돌리기 (좌우 = 빙 돌기, 위아래 = 내려다보는 각도)
+let swipe = null, look = null;
 canvas.addEventListener("pointerdown", (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   if (state.mode === "pick") { swipe = { id: e.pointerId, x: e.clientX }; return; }
   if (state.mode !== "play") return;
-  if (e.pointerType === "touch") { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) { steer = null; orbit = { touch: true, ...pair() }; orbit.d0 = orbit.dist; return; } }
+  const zone = controlAt(e.clientX, e.clientY);
+  // 조이스틱 손가락은 따로 센다: 걸으면서 다른 손으로 시점을 돌리거나 두 손가락으로 가까이·멀리 할 수 있게
+  if (zone === "joy" && !joy && e.button === 0) { joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, active: false }; return; }
+  // 두 손가락(조이스틱 말고)은 벌리고 오므려 가까이·멀리만 한다 (돌리지 않는다)
+  if (e.pointerType === "touch") { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) { steer = look = null; orbit = { touch: true, d0: pinchDist() }; return; } }
   if (e.button === 1 || e.button === 2) { orbit = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
   if (orbit) return;
+  if (zone === "look") { look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, active: false }; return; }
   steer = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), active: false }; });
 canvas.addEventListener("pointermove", (e) => {
   if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (orbit?.touch && touches.size === 2) { const q = pair(); let d = q.ang - orbit.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); rotateView(-d, (q.my - orbit.my) * 0.004); Object.assign(orbit, q); zoomBy(orbit.d0 / q.dist); orbit.d0 = q.dist; return; }
+  if (orbit?.touch && touches.size === 2) { if (touches.has(e.pointerId)) { const d = pinchDist(); zoomBy(orbit.d0 / d); orbit.d0 = d; } if (!joy || joy.id !== e.pointerId) return; }
   if (orbit && orbit.id === e.pointerId) { rotateView(-(e.clientX - orbit.x) * 0.008, (e.clientY - orbit.y) * 0.004); orbit.x = e.clientX; orbit.y = e.clientY; return; }
+  if (look && look.id === e.pointerId) {
+    if (!look.active && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) > 12) look.active = true;
+    if (look.active) rotateView(-(e.clientX - look.x) * 0.008, (e.clientY - look.y) * 0.004);
+    look.x = e.clientX; look.y = e.clientY; return;
+  }
+  if (joy && joy.id === e.pointerId) {
+    joy.x = e.clientX; joy.y = e.clientY;
+    if (!joy.active && Math.hypot(joy.x - joy.ox, joy.y - joy.oy) > 12) { joy.active = true; follower.cancel(); pending = null; closeHandMenu(); }
+    drawJoy(); return;
+  }
   if (!steer || steer.id !== e.pointerId) return; steer.x = e.clientX; steer.y = e.clientY;
   if (!steer.active && Math.hypot(steer.x - steer.sx, steer.y - steer.sy) > 12) startSteer(); });
 function startSteer() { steer.active = true; follower.cancel(); pending = null; closeHandMenu(); }
 function up(e) {
   if (swipe && swipe.id === e.pointerId) { const dx = e.clientX - swipe.x; swipe = null; if (Math.abs(dx) > 40) choosePreset(state.preset + (dx < 0 ? 1 : -1)); return; }
   touches.delete(e.pointerId); if (orbit && (orbit.id === e.pointerId || (orbit.touch && touches.size < 2))) { orbit = null; return; }
+  // 끌지 않고 뗐으면 그냥 누르기 (그곳으로 걸어가기)
+  if (joy && joy.id === e.pointerId) { if (!joy.active) tapAt(joy.x, joy.y); joy = null; drawJoy(); return; }
+  if (look && look.id === e.pointerId) { if (!look.active) tapAt(look.x, look.y); look = null; return; }
   if (!steer || steer.id !== e.pointerId) return; if (!steer.active) tapAt(steer.x, steer.y); steer = null; }
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
 function updateSteer() { if (steer && !steer.active && performance.now() - steer.t > 250 && !nearScreen(player.pos, 0.7, steer.x, steer.y, 34)) startSteer(); }
@@ -1143,6 +1081,11 @@ addEventListener("keydown", (e) => {
   if (/^[1-9]$/.test(k)) { const i = +k - 1; if (menuTruck) $("foods").children[i]?.click(); else if (handSig !== null) $("handList").children[i]?.click(); else sendEmote(i); } });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => keys.clear());
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  keys.clear(); follower.cancel(); pending = afterStand = null; steer = joy = look = null; drawJoy();
+  sim.moving = false; sendInput(NO_INPUT);
+});
 // 휴대폰은 입력창 키보드·주소창 때문에 페이지가 스크롤된 채 남을 수 있다. 터치 좌표가 어긋나지 않게 되돌린다
 for (const target of [window, window.visualViewport].filter(Boolean)) for (const ev of ["resize", "scroll"]) target.addEventListener(ev, () => { if (scrollX || scrollY) scrollTo(0, 0); });
 
@@ -1256,6 +1199,7 @@ function updateStatus() {
   let text = "", cls = "";
   if (!net.room) text = "";
   else if (online()) { text = t("status.channel", { channel: net.room.state?.channel || "…", players: remotes.size + 1 }); cls = "ok"; }
+  else if (net.status === "reconnecting") { text = t("status.reconnecting"); cls = "waiting"; }
   else if (net.leaveReason === "duplicateLogin") { text = t("status.duplicateLogin"); cls = "bad"; }
   else if (net.leaveReason === "kicked") { text = t("status.kicked"); cls = "bad"; }
   else { text = t(net.health === "disconnected" ? "status.serverDown" : "status.disconnected"); cls = "bad"; }
@@ -1317,74 +1261,18 @@ function closePanels() { for (const id of ["channels", "settings", "playerMenu"]
 $("helpLine").textContent = "WASD·클릭 이동 · Space 주문 · Q 먹기 (내 캐릭터 클릭: 고르기) · E·자리 클릭 앉기/일어나기 · 1–8 이모티콘 · F 고양이 쓰다듬기 · M 지도 · Z/X 돌리기";
 $("helpLine").classList.toggle("hidden", !FINE);
 
-// 꾸미기: 고를 때마다 바로 입어 보고, 미리보기는 네 방향으로 돈다
-const DRESS_ROWS = [["hair", "머리"], ["hairColor", "머리색"], ["outfit", "옷"], ["outfitColor", "옷 색"], ["hat", "모자"], ["hatColor", "모자 색"], ["scarf", "목도리"], ["scarfStyle", "두르기"], ["scarfPattern", "무늬"]];
-function setLook(l) { state.look = l; if (l.hair !== "long") l.outfit = "coat"; save(); dressPlayer(); player.hop = 0.45; buildDress(); send(MSG.look, { look: lookKey(state.look) }); }
-function buildDress() {
-  const box = $("dressRows"); box.textContent = "";
-  for (const [k, label] of DRESS_ROWS) {
-    if (k === "hatColor" && state.look.hat === "none") continue;
-    if ((k === "scarfStyle" || k === "scarfPattern") && state.look.scarf === "none") continue;
-    const row = document.createElement("div"); row.className = "drow"; row.innerHTML = `<span>${label}</span><div class="chips"></div>`;
-    for (const v of OPTIONS[k]) {
-      const [id, name] = Array.isArray(v) ? v : [v, null], b = document.createElement("button");
-      if (name) { b.className = "chip"; b.textContent = name; } else { b.className = "sw" + (id === "none" ? " none" : ""); b.style.background = id === "none" ? "" : SWATCH(id); b.setAttribute("aria-label", id); }
-      const off = k === "outfit" && id === "dress" && state.look.hair !== "long";
-      b.disabled = off; b.classList.toggle("on", state.look[k] === id);
-      b.onclick = () => setLook({ ...state.look, [k]: id }); row.lastChild.append(b);
-    }
-    box.append(row);
-  }
-}
-let dressSpin = 0, prevModel = null, prevKey = "";
-const prevScene = new THREE.Scene(), prevSun = new THREE.DirectionalLight(0xfff0dc, 0.75); prevSun.position.set(-3, 6, 6); prevScene.add(new THREE.HemisphereLight(0xe8ecff, 0x9a8fc0, 0.62), prevSun);
-const prevCam = new THREE.PerspectiveCamera(26, 1, 0.5, 20); prevCam.position.set(0, 0.85 + Math.sin(0.25) * 4.2, Math.cos(0.25) * 4.2); prevCam.lookAt(0, 0.8, 0);
-const prevOut = new THREE.WebGLRenderTarget(128, 128), prevBuf = new Uint8Array(128 * 128 * 4), prevImg = new ImageData(128, 128);
-function drawDressPreview(dt) {
-  if ($("dress").classList.contains("hidden")) return; dressSpin += dt;
-  const key = lookKey(state.look); if (key !== prevKey) { prevKey = key; if (prevModel) prevScene.remove(prevModel.root); prevModel = buildPerson(state.look); prevScene.add(prevModel.root); }
-  prevModel.root.rotation.y = Math.sin(dressSpin * 0.9) * 1.1; prevModel.body.scale.y = 1 + Math.sin(dressSpin * 2.6) * 0.012;
-  renderer.setRenderTarget(prevOut); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(prevScene, prevCam);
-  renderer.readRenderTargetPixels(prevOut, 0, 0, 128, 128, prevBuf); renderer.setRenderTarget(null);
-  for (let y = 0; y < 128; y++) prevImg.data.set(prevBuf.subarray((127 - y) * 512, (128 - y) * 512), y * 512);
-  $("dressPrev").getContext("2d").putImageData(prevImg, 0, 0);
-}
 document.body.style.setProperty("--emotes", `url(${SPR.emotes})`); document.body.style.setProperty("--emote-btn", `url(${SPR["emote-button"]})`);
-$("top").innerHTML = `<button id="dressBtn" aria-label="꾸미기">👕<span class="lbl"> 꾸미기</span></button><button id="diceBtn" aria-label="랜덤">🎲</button><button id="pickBtn" aria-label="친구 바꾸기">🧸<span class="lbl"> 친구</span></button><button id="helpBtn" aria-label="조작 안내">?</button>`;
+$("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button>`;
 const openHelp = () => $("help").classList.remove("hidden"), closeHelp = () => { $("help").classList.add("hidden"); try { localStorage.setItem("parkSdHelp", "1"); } catch {} };
 $("helpBtn").onclick = openHelp; $("helpClose").onclick = closeHelp; $("helpGo").onclick = closeHelp;
-$("dressBtn").onclick = () => { buildDress(); $("dress").classList.remove("hidden"); };
-$("diceBtn").onclick = () => setLook(randomLook());
-$("dressRand").onclick = () => setLook(randomLook());
-$("dressClose").onclick = () => $("dress").classList.add("hidden");
-$("dress").addEventListener("click", (e) => { if (e.target.id === "dress") $("dress").classList.add("hidden"); });
-$("pickBtn").onclick = () => openPick("change");
-// Meshy 인형은 남/녀 두 벌뿐: 꾸미기 · 랜덤 · 친구 바꾸기를 숨기고, 처음 화면의 친구 고르기는 남/녀 단추로 바꾼다
-if (DOLL) {
-  for (const id of ["dressBtn", "diceBtn", "pickBtn", "pickDots"]) $(id).style.display = "none";
-  $("pickPrev").parentElement.style.display = "none"; $("genderTabs").hidden = false;
-  $("pick").querySelector(".ptitle").textContent = "누구로 놀러 갈까요?";
-}
 
-// ───────── 입장 (3-6): 친구(꾸미기 묶음) 고르기 + 로그인(닉네임·PIN) / 처음이에요(가입) → 받은 토큰으로 채널 접속 ─────────
+// ───────── 입장 (3-6): 인형 고르기 + 로그인(닉네임·PIN) / 처음이에요(가입) → 받은 토큰으로 채널 접속 ─────────
 // 들어온 뒤 '친구' 단추로 다시 열면 모습만 바꾼다 (닉네임은 계정이라 그대로)
 const profile = loadProfile();
 const lobby = { mode: profile.nickname ? "login" : "signup", busy: false, checkTimer: 0, checkAbort: null, signedUp: false };
-// Meshy 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 네 가지 (머리 모양으로 인형이 정해진다. 지난번에 고른 쪽을 기억한다)
-// 탭 순서는 index.html #genderTabs 의 data-i 와 같다
-const DOLL_PICKS = [
-  { name: "마루", note: "", look: { ...DEFAULT_LOOK, hair: "curly", outfit: "coat" } },
-  { name: "하늘", note: "", look: { ...DEFAULT_LOOK, hair: "roller", outfit: "coat" } },
-  { name: "펭귄", note: "", look: { ...DEFAULT_LOOK, hair: "penguin", outfit: "coat" } },
-  { name: "알파카", note: "", look: { ...DEFAULT_LOOK, hair: "alpaca", outfit: "coat" } },
-];
-const custom = !DOLL && PRESETS.every((p) => lookKey(p.look) !== lookKey(state.look)) ? { name: "내 꾸미기", note: "지난번에 꾸민 모습", look: { ...state.look } } : null;
-const pickList = DOLL ? DOLL_PICKS : custom ? [custom, ...PRESETS] : PRESETS;
-state.preset = DOLL ? Math.max(0, DOLL_PICKS.findIndex((p) => dollKind(p.look) === dollKind(state.look))) : custom ? 0 : Math.max(0, PRESETS.findIndex((p) => lookKey(p.look) === lookKey(state.look)));
-$("pickDots").innerHTML = pickList.map(() => "<i></i>").join("");
+state.preset = Math.max(0, DOLL_PICKS.findIndex((p) => dollKind(p.look) === dollKind(state.look)));
 function choosePreset(i) {
-  state.preset = (i + pickList.length) % pickList.length; const p = pickList[state.preset];
-  $("pickName").textContent = p.name; $("pickNote").textContent = p.note; [...$("pickDots").children].forEach((d, k) => d.classList.toggle("on", k === state.preset));
+  state.preset = (i + DOLL_PICKS.length) % DOLL_PICKS.length; const p = DOLL_PICKS[state.preset];
   for (const b of $("genderTabs").children) b.setAttribute("aria-checked", String(Number(b.dataset.i) === state.preset));
   if (lookKey(p.look) !== lookKey(state.look)) { state.look = { ...p.look }; dressPlayer(); player.hop = 0.45; }
 }
@@ -1492,7 +1380,6 @@ function startPlay() { state.mode = "play"; document.body.classList.remove("pick
 $("muteBtn").onclick = () => { updateSettings({ muted: !getSettings().muted }); applySound(); };
 applySound(); void refreshToday(); setInterval(() => void refreshToday(), 60_000);
 for (const b of document.querySelectorAll("#lobbyTabs button")) b.onclick = () => setLobbyMode(b.dataset.mode);
-$("pickPrev").onclick = () => choosePreset(state.preset - 1); $("pickNext").onclick = () => choosePreset(state.preset + 1);
 for (const b of $("genderTabs").children) b.onclick = () => choosePreset(Number(b.dataset.i));
 $("nick").maxLength = NICKNAME_MAX_LENGTH + 4;
 // 닉네임·PIN 입력을 끄면 안내 문구(오류)만 남긴다
@@ -1578,7 +1465,7 @@ function update(dt, now, nowMs) {
   while (tickAcc >= TICK_MS) { tickAcc -= TICK_MS; fixedTick(); }
   // 고르는 동안 가끔 손을 흔든다
   if (state.mode === "pick" && !player.act && (pickWave += dt) > 3.2) { pickWave = 0; player.act = { kind: "wave", t: 0 }; }
-  syncSeat(); arrivePending(); updateSteer(); drawDressPreview(dt);
+  syncSeat(); arrivePending(); updateSteer();
   placePlayer(tickAcc / TICK_MS);
   Object.assign(player, { facing: sim.facing, moving: sim.moving });
   player.walkT = sim.moving ? player.walkT + dt : 0; player.hop = Math.max(0, player.hop - dt);
@@ -1596,7 +1483,6 @@ function update(dt, now, nowMs) {
   updateDebug(dt);
 }
 resize(); openPick("enter");
-await loadImages();
 requestAnimationFrame(frame);
 // 첫 그림이 나온 뒤 불러오는 화면을 걷는다
 requestAnimationFrame(() => { $("boot").classList.add("done"); setTimeout(() => $("boot").remove(), 500); });

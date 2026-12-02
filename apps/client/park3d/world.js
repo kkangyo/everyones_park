@@ -401,24 +401,47 @@ for (const o of layer("seats").objects) {
   const f0 = prop(o, "facing") || "down", side = f0 === "left" || f0 === "right", x = o.x / 32, z = o.y / 32, w = o.width / 32, h = o.height / 32, n = prop(o, "slots") || 2;
   const long = side ? h : w;
   const b = new THREE.Group(); b.position.set(x + w / 2, heightAt(x + w / 2, z + h / 2), z + h / 2); b.rotation.y = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 2 }[f0]; scene.add(b);
-  box(long - 0.12, 0.16, 0.48, 0xc8946a, 0, 0.34, 0, b, 0.07); box(long - 0.12, 0.34, 0.13, 0xc8946a, 0, 0.62, -0.2, b, 0.06);
-  for (const s of [-1, 1]) for (const z of [-0.13, 0.13]) cyl(0.07, 0.08, 0.28, 0x55607a, s * (long / 2 - 0.28), 0.14, z, b, 10);
-  // 둥근 금속 팔걸이와 나뭇결 이음선을 더해 작은 공원 가구처럼 보이게
-  for (const s of [-1, 1]) {
-    box(0.12, 0.12, 0.5, 0xb9825c, s * (long / 2 - 0.04), 0.52, 0, b, 0.055);
-    box(0.1, 0.42, 0.1, 0x55607a, s * (long / 2 - 0.04), 0.34, 0, b, 0.045);
+  if (prop(o, "kind") === "stool") buildStool(b);
+  else {
+    box(long - 0.12, 0.16, 0.48, 0xc8946a, 0, 0.34, 0, b, 0.07); box(long - 0.12, 0.34, 0.13, 0xc8946a, 0, 0.62, -0.2, b, 0.06);
+    for (const s of [-1, 1]) for (const z of [-0.13, 0.13]) cyl(0.07, 0.08, 0.28, 0x55607a, s * (long / 2 - 0.28), 0.14, z, b, 10);
+    // 둥근 금속 팔걸이와 나뭇결 이음선을 더해 작은 공원 가구처럼 보이게
+    for (const s of [-1, 1]) {
+      box(0.12, 0.12, 0.5, 0xb9825c, s * (long / 2 - 0.04), 0.52, 0, b, 0.055);
+      box(0.1, 0.42, 0.1, 0x55607a, s * (long / 2 - 0.04), 0.34, 0, b, 0.045);
+    }
+    box(long - 0.3, 0.035, 0.018, 0xa86f4f, 0, 0.36, 0.04, b, 0.008); box(long - 0.3, 0.07, 0.36, 0xfafcff, 0, 0.44, 0.02, b, 0.035); box(long - 0.3, 0.06, 0.12, 0xfafcff, 0, 0.81, -0.2, b, 0.03);
+    // 등받이 꼭대기의 작고 불규칙한 눈 뭉치
+    for (const s of [-1, 0, 1]) { const cap = M(SPH, SNOWM, s * (long / 2 - 0.2), 0.82, -0.2, b); cap.scale.set(0.12, 0.045, 0.075); cap.castShadow = false; }
   }
-  box(long - 0.3, 0.035, 0.018, 0xa86f4f, 0, 0.36, 0.04, b, 0.008); box(long - 0.3, 0.07, 0.36, 0xfafcff, 0, 0.44, 0.02, b, 0.035); box(long - 0.3, 0.06, 0.12, 0xfafcff, 0, 0.81, -0.2, b, 0.03);
-  // 등받이 꼭대기의 작고 불규칙한 눈 뭉치
-  for (const s of [-1, 0, 1]) { const cap = M(SPH, SNOWM, s * (long / 2 - 0.2), 0.82, -0.2, b); cap.scale.set(0.12, 0.045, 0.075); cap.castShadow = false; }
   const front = { down: [0,1], up: [0,-1], left: [-1,0], right: [1,0] }[f0];
   const slots = Array.from({ length: n }, (_, i) => ({ x: (side ? x + w / 2 : x + (i + 0.5) * w / n) + front[0] * 0.08, z: (side ? z + (i + 0.5) * h / n : z + h / 2) + front[1] * 0.08 }));
   const seat = { id: o.name, side, facing: f0, yaw: b.rotation.y, box: { l: x, t: z, r: x + w, b: z + h }, slots, group: b, obj: o };
   b.userData.seat = seat; SEATS.push(seat);
 }
 
+// 포장마차 천막 밑 1인용 간이의자: 빨간 플라스틱 둥근 의자. 앉는 높이는 벤치와 같다 (앉기 자세를 그대로 쓴다)
+function buildStool(b) {
+  cyl(0.2, 0.19, 0.06, 0xd9473c, 0, 0.39, 0, b, 16);
+  cyl(0.17, 0.17, 0.012, 0xe86a5c, 0, 0.423, 0, b, 16);
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const leg = cyl(0.03, 0.04, 0.38, 0xc93c32, sx * 0.12, 0.19, sz * 0.12, b, 6); leg.rotation.set(sz * 0.12, 0, -sx * 0.12); }
+  cyl(0.15, 0.15, 0.03, 0xc93c32, 0, 0.12, 0, b, 12);
+}
+// 포장마차 간이식탁: 둥근 은색 철판 상판 하나에 다리 하나 (1칸, 막힌 칸)
+function buildStallTable(x, z) {
+  const t = new THREE.Group(); t.name = "stall-table"; t.position.set(x, heightAt(x, z), z); scene.add(t);
+  cyl(0.36, 0.36, 0.035, 0xc9ced6, 0, 0.6, 0, t, 20);
+  cyl(0.37, 0.37, 0.02, 0x9aa1ab, 0, 0.58, 0, t, 20);
+  cyl(0.04, 0.04, 0.56, 0x6f7681, 0, 0.3, 0, t, 8);
+  cyl(0.2, 0.24, 0.04, 0x6f7681, 0, 0.02, 0, t, 14);
+  // 상판 위 물컵 두 개와 휴지 통
+  for (const s of [-1, 1]) cyl(0.035, 0.03, 0.08, 0xeef4fb, s * 0.16, 0.66, 0.05, t, 8);
+  box(0.12, 0.08, 0.08, 0xf4efe6, 0, 0.66, -0.16, t, 0.015);
+}
+
 // Picnic tables occupy their own blocked footprint; the benches remain real, usable seats.
 for (const o of layer("tables")?.objects || []) {
+  if (o.type === "stall-table") { buildStallTable(o.x / 32 + o.width / 64, o.y / 32 + o.height / 64); continue; }
   const x = o.x / 32, z = o.y / 32, w = o.width / 32, h = o.height / 32, side = h > w, long = Math.max(w, h);
   const table = new THREE.Group(); table.name = "picnic-table";
   table.position.set(x + w / 2, heightAt(x + w / 2, z + h / 2), z + h / 2); table.rotation.y = side ? Math.PI / 2 : 0; scene.add(table);
@@ -444,32 +467,105 @@ function buildLamps() {
 buildLamps();
 
 // ───────── 간식 트럭 8대 (trucks 레이어 + shared/data/trucks.json) ─────────
-const TRUCK_COLOR = { bunsik: 0xf2786a, eomuk: 0x82b6e3, bungeoppang: 0x8fd8c4, hotteok: 0xf0b25a, goguma: 0xb592d6, gyeranppang: 0xf3d06a, drink: 0x89cfe6, kkochi: 0xe89a6a };
+const TRUCK_COLOR = { eomuk: 0x82b6e3, bungeoppang: 0x8fd8c4, hotteok: 0xf0b25a, goguma: 0xb592d6, gyeranppang: 0xf3d06a, drink: 0x89cfe6, kkochi: 0xe89a6a };
 const trucks = [];
+let disposed = false;
+const truckModelLoads = [];
+// Meshy 가게(scripts/optimize-food-truck.mjs)는 원래 비율 그대로, 앞 = +Z. 모두 음료 트럭과 같은 높이(SHOP_H)로 맞춰 크기를 통일한다.
+// 지도의 가게 칸은 몸체만 막는다: 포장마차는 가운데 수레(6×5)만 가게 칸이고, 양옆 천막(식사 자리)이 칸 밖으로 wings 만큼씩 나온다
+const SHOP_H = 6.15;
+const TRUCK_MODELS = {
+  drink: { url: "/models/winter-food-truck-tea-optimized.glb", interior: true },
+  bungeoppang: { url: "/models/winter-bungeoppang-shop-optimized.glb" },
+  eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45 },
+};
+function lightTruckInterior(model, parent, width) {
+  const unit = width / 7.075;
+  // Meshy merged the lamp, food and body into one mesh. Restrict the fill to
+  // the service opening in truck coordinates so the cream roof stays unchanged.
+  model.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    for (const material of (Array.isArray(mesh.material) ? mesh.material : [mesh.material])) {
+      if (!material?.isMeshStandardMaterial) continue;
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.truckOrigin = { value: parent.position };
+        shader.uniforms.truckLightScale = { value: unit };
+        shader.vertexShader = `uniform vec3 truckOrigin; uniform float truckLightScale; varying vec3 vTruckPosition;\n${shader.vertexShader}`
+          .replace("#include <worldpos_vertex>", `#include <worldpos_vertex>
+            vTruckPosition = ((modelMatrix * vec4(transformed, 1.0)).xyz - truckOrigin) / truckLightScale;`);
+        shader.fragmentShader = `varying vec3 vTruckPosition;\n${shader.fragmentShader}`
+          .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+            float truckInterior = smoothstep(-1.25, -0.85, vTruckPosition.x)
+              * (1.0 - smoothstep(2.9, 3.25, vTruckPosition.x))
+              * smoothstep(2.15, 2.45, vTruckPosition.y)
+              * (1.0 - smoothstep(3.85, 4.18, vTruckPosition.y))
+              * smoothstep(-0.2, 0.2, vTruckPosition.z);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.75, 0.58, 0.36) * truckInterior;
+            metalnessFactor *= 1.0 - 0.55 * truckInterior;
+            float truckBulb = 1.0 - smoothstep(0.7, 1.0,
+              length((vTruckPosition - vec3(0.45, 3.35, 1.3)) / vec3(0.23, 0.19, 0.23)));
+            totalEmissiveRadiance += vec3(2.0, 1.25, 0.4) * truckBulb;`);
+      };
+      material.customProgramCacheKey = () => "winter-truck-interior-v1";
+      material.needsUpdate = true;
+    }
+  });
+  const lamp = new THREE.PointLight(0xffcf83, 1.1, 4.5 * unit, 2);
+  lamp.name = "truck-interior-lamp";
+  lamp.position.set(0.45 * unit, 3.23 * unit, 1.3 * unit);
+  parent.add(lamp);
+  const halo = glow(0.45 * unit, 3.35 * unit, 1.3 * unit, 0.8 * unit, parent, 0.48);
+  halo.name = "truck-lamp-glow";
+  halo.raycast = () => {}; // The glow is decoration; clicks should hit the truck.
+}
+function disposeModel(model) {
+  const geometries = new Set(), materials = new Set(), textures = new Set();
+  model.traverse((o) => {
+    if (o.geometry) geometries.add(o.geometry);
+    for (const material of (Array.isArray(o.material) ? o.material : [o.material])) if (material) materials.add(material);
+  });
+  materials.forEach((m) => { Object.values(m).forEach((v) => { if (v?.isTexture) textures.add(v); }); m.dispose(); });
+  geometries.forEach((g) => g.dispose()); textures.forEach((t) => t.dispose());
+}
+const shopLibrary = window.ParkShops.createLibrary(THREE);
 for (const o of layer("trucks").objects) {
   const def = TRUCK_DEF.get(o.name); if (!def) continue;
   const x0 = o.x / 32, z0 = o.y / 32, w = o.width / 32, d = o.height / 32, C = TRUCK_COLOR[o.name] || 0x8fd8c4;
-  const t = new THREE.Group(); t.position.set(x0 + w / 2, heightAt(x0 + w / 2, z0 + d + 0.5), z0 + d / 2); scene.add(t); t.userData.truck = o.name;
-  box(2.85, 0.26, 1.7, 0xf2f2f6, 0, 0.44, 0, t, 0.12);
-  box(2.85, 1.2, 0.6, C, 0, 1.1, -0.55, t, 0.2);
-  box(2.85, 0.52, 0.85, C, 0, 0.78, 0.3, t, 0.2);
-  box(2.95, 0.1, 0.9, 0xfff4e6, 0, 1.06, 0.33, t, 0.05);
-  for (const s of [-1, 1]) box(0.2, 0.7, 0.8, C, s * 1.33, 1.42, 0.3, t, 0.09);
-  box(3.05, 0.24, 1.95, 0xfff4e6, 0, 1.84, 0, t, 0.12); box(3.0, 0.2, 1.9, 0xffffff, 0, 2.0, 0, t, 0.1);
-  for (const s of [-1, 1]) { const hl = M(SPH, glowM(0xfff1b8), s * 1.44, 0.72, 0.62, t); hl.scale.set(0.05, 0.1, 0.1); hl.castShadow = false; }
-  M(new THREE.PlaneGeometry(2.5, 0.62), glowM(0xffe0a8), 0, 1.42, -0.26, t);
-  for (let i = 0; i < 6; i++) { const s = box(0.47, 0.04, 0.5, i % 2 ? 0xfff4e6 : C, -1.18 + i * 0.47, 1.7, 0.95, t, 0.02); s.rotation.x = 0.4; }
-  for (let i = 0; i < 6; i++) { const b = M(SPH, glowM([0xffd27a, 0xff9e7a, 0xfff1b8][i % 3]), -1.2 + i * 0.48, 1.56, 1.2, t); b.scale.setScalar(0.05); b.castShadow = false; }
-  for (const [x, z] of [[-0.95, 0.84], [0.95, 0.84], [-0.95, -0.84], [0.95, -0.84]]) { const wh = cyl(0.3, 0.3, 0.2, 0x4a4560, x, 0.3, z, t, 16); wh.rotation.x = Math.PI / 2; const hub = cyl(0.13, 0.13, 0.22, 0xe8e4f0, x, 0.3, z, t, 12); hub.rotation.x = Math.PI / 2; }
-  for (let i = 0; i < 3; i++) box(0.26, 0.09, 0.16, 0xe0a050, -0.7 + i * 0.32, 1.13, 0.48, t, 0.03);
-  glow(0, 1.5, 1.1, 2.4, t, 0.5);
-  const name = def.name.ko, c = document.createElement("canvas"); c.width = 320; c.height = 80; const g = c.getContext("2d"); g.scale(2, 2);
-  const sign = new THREE.CanvasTexture(c);
-  const draw = () => { g.fillStyle = "#fff4e6"; g.fillRect(0, 0, 160, 40); g.fillStyle = "#" + C.toString(16).padStart(6, "0"); g.fillRect(0, 0, 160, 5); g.fillRect(0, 35, 160, 5); g.fillStyle = "#4a3550"; g.font = '22px Jua, sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(name, 80, 22); sign.needsUpdate = true; };
-  draw(); document.fonts && document.fonts.ready.then(draw);
-  const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: sign })); sm.position.set(0, 2.38, 0.2); t.add(sm);
-  // 가로등
-  const lx = x0 - 0.5, lz = z0 + d + 0.4;
+  const name = def.name.ko;
+  const t = new THREE.Group(), fallback = shopLibrary.create(o.name, name);
+  t.add(fallback);
+  // Keep the map footprint and server's +Z ordering approach when resized.
+  fallback.scale.set(w / 3, TRUCK_MODELS[o.name] ? w / 3 : 1, d / 2);
+  const modelDef = TRUCK_MODELS[o.name], modelUrl = modelDef?.url;
+  t.position.set(x0 + w / 2, heightAt(x0 + w / 2, z0 + d + 0.5), z0 + d / 2);
+  t.userData.truck = o.name; scene.add(t);
+  if (modelUrl) {
+    t.userData.modelStatus = "loading";
+    const loader = new THREE.GLTFLoader();
+    if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
+    truckModelLoads.push(loader.loadAsync(modelUrl).then((gltf) => {
+      const model = gltf.scene;
+      if (disposed) { disposeModel(model); return; }
+      model.name = `winter-truck-${o.name}-glb`;
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3());
+      if (!(size.x > 0 && size.y > 0 && size.z > 0)) { disposeModel(model); throw new Error("Empty truck model bounds"); }
+      const scale = SHOP_H / size.y;
+      model.scale.multiplyScalar(scale);
+      model.position.set(-(bounds.min.x + bounds.max.x) * scale / 2, -bounds.min.y * scale, -(bounds.min.z + bounds.max.z) * scale / 2);
+      model.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      t.add(model); fallback.visible = false;
+      if (modelDef.interior) lightTruckInterior(model, t, size.x * scale);
+      t.userData.labelHeight = size.y * scale + 0.3;
+      const truck = trucks.find((entry) => entry.group === t);
+      if (truck) truck.steam.y = t.position.y + size.y * scale * 0.45;
+      t.userData.modelStatus = "ready";
+    }).catch((error) => {
+      if (!disposed) { t.userData.modelStatus = "error"; console.error(`Failed to load truck model: ${modelUrl}`, error); }
+    }));
+  }
+  // 가로등 (옆으로 넓은 가게는 그 바깥에)
+  const lx = x0 - 0.5 - (modelDef?.wings ?? 0), lz = z0 + d + 0.4;
   const ly = heightAt(lx, lz);
   cyl(0.08, 0.12, 1.8, 0x55607a, lx, ly + 0.9, lz, null, 10); cyl(0.17, 0.2, 0.14, 0x55607a, lx, ly + 0.07, lz, null, 12);
   const lb = M(SPH, glowM(0xffdc96), lx, ly + 2.02, lz); lb.scale.setScalar(0.22); lb.castShadow = false; cyl(0.15, 0.2, 0.1, 0x55607a, lx, ly + 2.24, lz, null, 12); M(SPH, 0xffffff, lx, ly + 2.3, lz).scale.set(0.15, 0.07, 0.15); glow(lx, ly + 2.0, lz, 1.5);
@@ -477,11 +573,13 @@ for (const o of layer("trucks").objects) {
 }
 
 
-    return { root, heightAt, inside, SEATS, trucks, update(time) { waterMaterial.uniforms.uTime.value = time; }, dispose() {
+    return { root, heightAt, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time) { waterMaterial.uniforms.uTime.value = time; }, dispose() {
+      disposed = true;
+      shopLibrary.dispose();
       const geometries = new Set(), materials = new Set(), textures = new Set();
-      root.traverse((o) => { if (o.geometry) geometries.add(o.geometry); if (o.isInstancedMesh) o.dispose(); if (o.material) materials.add(o.material); });
+      root.traverse((o) => { if (o.geometry) geometries.add(o.geometry); if (o.isInstancedMesh) o.dispose(); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m) materials.add(m); });
       geos.forEach((g) => geometries.add(g)); mats.forEach((m) => materials.add(m));
-      materials.forEach((m) => { if (m.map) textures.add(m.map); if (m.gradientMap) textures.add(m.gradientMap); m.dispose(); });
+      materials.forEach((m) => { Object.values(m).forEach((v) => { if (v?.isTexture) textures.add(v); }); m.dispose(); });
       textures.add(waterMask);
       geometries.forEach((g) => g.dispose()); textures.forEach((t) => t.dispose());
       if (root.parent) root.parent.remove(root);

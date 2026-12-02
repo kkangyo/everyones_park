@@ -1,21 +1,33 @@
 import { Callbacks, Client, type Room } from "@colyseus/sdk";
-import { COLYSEUS_PATH, ROOM_NAME, type AnimalView, type ParkStateView, type PlayerView } from "@park/shared";
+import { COLYSEUS_PATH, RECONNECT_GRACE_SEC, ROOM_NAME, type AnimalView, type ParkStateView, type PlayerView } from "@park/shared";
 
 export type ParkRoom = Room<any, ParkStateView>;
 
 /** 같은 주소(개발: Vite, 운영: Caddy)의 /colyseus 로 접속한다 */
 const client = new Client(COLYSEUS_PATH);
 
+function configureReconnection(room: ParkRoom): ParkRoom {
+  Object.assign(room.reconnection, {
+    enabled: true,
+    minUptime: 0,
+    minDelay: 1000,
+    maxDelay: 1000,
+    maxRetries: RECONNECT_GRACE_SEC + 5,
+    maxEnqueuedMessages: 0,
+  });
+  return room;
+}
+
 /** 로그인(POST /api/login)으로 받은 토큰으로 채널에 들어간다. 서버 onAuth 가 토큰을 검증한다 */
 export async function joinPark(token: string, look?: string): Promise<ParkRoom> {
   client.auth.token = token;
-  return (await client.joinOrCreate(ROOM_NAME, look ? { look } : {})) as ParkRoom;
+  return configureReconnection((await client.joinOrCreate(ROOM_NAME, look ? { look } : {})) as ParkRoom);
 }
 
 /** 채널 목록에서 고른 채널로 들어간다 (6-4). 꽉 찼거나 없어졌으면 오류 */
 export async function joinChannel(token: string, roomId: string, look?: string): Promise<ParkRoom> {
   client.auth.token = token;
-  return (await client.joinById(roomId, look ? { look } : {})) as ParkRoom;
+  return configureReconnection((await client.joinById(roomId, look ? { look } : {})) as ParkRoom);
 }
 
 /**

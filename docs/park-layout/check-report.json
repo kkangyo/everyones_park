@@ -7,91 +7,88 @@
     4608,
     5632
   ],
-  "walkableTiles": 14086,
-  "reachableWalkableTiles": 14086,
-  "trucks": 8,
-  "benches": 22,
-  "seats": 44,
+  "walkableTiles": 14012,
+  "reachableWalkableTiles": 14012,
+  "trucks": 7,
+  "benches": 38,
+  "tables": 6,
+  "seats": 84,
   "landmarks": 10,
-  "checkedRoutes": 62,
+  "checkedRoutes": 101,
   "iceTiles": 1218,
-  "bridgeTiles": 24,
+  "bridgeTiles": 60,
   "mainLoopSegments": 18,
   "loopLengthTiles": 357,
   "truckRoutes": [
     {
-      "id": "bunsik",
-      "tiles": 53
-    },
-    {
       "id": "eomuk",
-      "tiles": 53
+      "tiles": 82
     },
     {
       "id": "bungeoppang",
-      "tiles": 14
+      "tiles": 61
     },
     {
       "id": "hotteok",
-      "tiles": 14
+      "tiles": 41
     },
     {
       "id": "goguma",
-      "tiles": 35
+      "tiles": 33
     },
     {
       "id": "gyeranppang",
-      "tiles": 107
+      "tiles": 41
     },
     {
       "id": "drink",
-      "tiles": 119
+      "tiles": 62
     },
     {
       "id": "kkochi",
-      "tiles": 54
+      "tiles": 82
     }
   ],
   "landmarkRoutes": [
     {
       "id": "entrance",
-      "tiles": 0
+      "tiles": 6
     },
     {
       "id": "central-garden",
-      "tiles": 69
+      "tiles": 63
     },
     {
       "id": "north-pond",
-      "tiles": 81
+      "tiles": 74
     },
     {
       "id": "south-pond",
-      "tiles": 39
+      "tiles": 36
     },
     {
       "id": "amphitheater",
-      "tiles": 118
+      "tiles": 113
     },
     {
       "id": "snow-meadow",
-      "tiles": 136
+      "tiles": 129
     },
     {
       "id": "winter-grove",
-      "tiles": 32
+      "tiles": 26
     },
     {
       "id": "overlook",
-      "tiles": 60
+      "tiles": 66
     },
     {
       "id": "forest-walk",
-      "tiles": 90
+      "tiles": 84
     },
     {
       "id": "creek-bridge",
-      "tiles": 59
+      "tiles": 56
     }
   ],
   "errors": [],

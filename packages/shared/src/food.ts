@@ -9,7 +9,7 @@ import type { Vec2 } from "./movement";
 /** 언어별 이름. 지금은 ko 만 있음 */
 export type LocalizedName = Record<string, string>;
 
-/** food: 한 입씩 먹기('냠', 고개 끄덕) / drink: 컵 쪽으로 고개를 돌려 마시기('호로록'). 손·음식 접점은 고정. */
+/** food: 씹어 먹기 / drink: 마시기. 손의 동작은 eatStyle로 구분한다. */
 export const MENU_KINDS = ["food", "drink"] as const;
 export type MenuKind = (typeof MENU_KINDS)[number];
 
@@ -22,6 +22,10 @@ export interface MenuItem {
   eatSec: number;
   /** 먹는 모습 */
   kind: MenuKind;
+  /** 음식을 받거나 먹는 데 필요한 손 수 */
+  handsRequired: 1 | 2;
+  /** 한손 / 양손으로 들기 / 손으로 집기 / 이쑤시개로 집기 */
+  eatStyle: "single" | "both" | "pick" | "toothpick";
   /** 뜨거운 것: 먹는 동안 김이 난다 (없으면 false) */
   hot?: boolean;
 }
@@ -50,6 +54,8 @@ function loadMenu(): Map<string, MenuItem> {
     if (map.has(item.id)) throw new Error(`menu.json: 메뉴 id "${item.id}" 이(가) 중복입니다`);
     if (!(item.cookSec > 0) || !(item.eatSec > 0)) throw new Error(`menu.json: "${item.id}" 의 cookSec·eatSec 은 0보다 커야 합니다`);
     if (!MENU_KINDS.includes(item.kind)) throw new Error(`menu.json: "${item.id}" 의 kind 는 ${MENU_KINDS.join(" / ")} 중 하나여야 합니다`);
+    if (![1, 2].includes(item.handsRequired)) throw new Error(`menu.json: ${item.id} handsRequired must be 1 or 2`);
+    if (!(item.handsRequired === 1 ? ["single"] : ["both", "pick", "toothpick"]).includes(item.eatStyle)) throw new Error(`menu.json: ${item.id} invalid eatStyle`);
     map.set(item.id, item);
   }
   return map;
@@ -68,6 +74,16 @@ function loadTrucks(menu: Map<string, MenuItem>): Map<string, TruckDef> {
 /** 메뉴 id → 메뉴. JSON 이 잘못되면 시작할 때 바로 오류 */
 export const MENU: ReadonlyMap<string, MenuItem> = loadMenu();
 export const TRUCKS: ReadonlyMap<string, TruckDef> = loadTrucks(MENU as Map<string, MenuItem>);
+
+/** 음식 하나가 두손을 차지해도 상태에는 한 번만 저장한다. */
+export function occupiedHands(held: readonly { item: string }[]): number {
+  return held.reduce((sum, food) => sum + (MENU.get(food.item)?.handsRequired ?? HANDS_MAX), 0);
+}
+
+export function canHoldFood(held: readonly { item: string }[], item: string): boolean {
+  const menu = MENU.get(item);
+  return !!menu && occupiedHands(held) + menu.handsRequired <= HANDS_MAX;
+}
 
 /** 맵에 놓인 트럭 하나 (데이터 + 위치) */
 export interface TruckPlacement {

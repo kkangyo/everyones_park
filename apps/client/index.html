@@ -15,6 +15,9 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2840; color: var(--ink); font-family: "Jua", "Apple SD Gothic Neo", sans-serif; }
   body { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
   #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* 조이스틱: 오른쪽 아래를 누른 자리에 반투명으로 뜬다. 누르는 건 화면(#view)이 받는다 */
+  #joy { position: absolute; left: 0; top: 0; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; background: rgba(255, 255, 255, .22); border: 2px solid rgba(255, 255, 255, .6); box-shadow: 0 2px 10px rgba(43, 40, 64, .18); pointer-events: none; z-index: 1; }
+  #joy i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255, 255, 255, .62); border: 2px solid rgba(43, 40, 64, .25); }
   button { font-family: inherit; color: inherit; border: 0; cursor: pointer; }
   .hidden { display: none !important; }
   .bar { position: absolute; display: flex; gap: 4px; background: var(--card); padding: 5px; border-radius: 16px; box-shadow: var(--shadow); border: 2px solid var(--line); }
@@ -46,10 +49,6 @@
   #pick > * { pointer-events: auto; }
   #pick .ptitle { margin-top: calc(env(safe-area-inset-top) + 18px); font-size: 22px; color: #3a3550; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 6px 16px; box-shadow: var(--shadow); }
   #pick .sheet { margin-bottom: calc(env(safe-area-inset-bottom) + 12px); }
-  .prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .prow button { width: 52px; height: 52px; border-radius: 16px; background: var(--chip); font-size: 28px; line-height: 1; font-family: system-ui, sans-serif; }
-  .prow div { text-align: center; } .prow b { display: block; font-size: 24px; font-weight: normal; } .prow small { font-size: 13px; opacity: .65; }
-  .dots { display: flex; justify-content: center; gap: 6px; margin: 8px 0 10px; } .dots i { width: 8px; height: 8px; border-radius: 50%; background: #ddd6e8; } .dots i.on { background: var(--accent); }
   .nick { display: flex; align-items: center; gap: 8px; background: var(--chip); border-radius: 14px; padding: 6px 6px 6px 12px; }
   .nick span { font-size: 14px; opacity: .7; flex: none; }
   .nick input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 18px; color: var(--ink); outline: none; padding: 6px 0; }
@@ -74,18 +73,6 @@
   .foods { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .food { background: var(--chip); border-radius: 14px; padding: 10px 6px; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .food .ic { width: 36px; height: 36px; }
-  #dress .sheet { max-height: calc(100% - 90px); overflow-y: auto; }
-  .dtop { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 6px; }
-  #dressPrev { width: 128px; height: 128px; background: #e9ecf7; border-radius: 16px; }
-  .drow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px dashed #ddd6e8; }
-  .drow > span { width: 52px; flex: none; font-size: 14px; opacity: .75; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { background: var(--chip); border-radius: 11px; padding: 7px 11px; font-size: 14px; }
-  .chip.on { background: var(--on); color: var(--on-ink); box-shadow: inset 0 0 0 2px var(--on-ink); }
-  .chip:disabled { opacity: .35; }
-  .sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(58, 53, 80, .25); }
-  .sw.on { border: 3px solid var(--ink); transform: scale(1.1); }
-  .sw.none { background: repeating-linear-gradient(45deg, #fff 0 4px, #e7e2ef 4px 8px); }
   #btnEmote { width: 54px; height: 54px; border-radius: 50%; background: var(--card) var(--emote-btn) center / 36px no-repeat; image-rendering: pixelated; border: 2px solid var(--line); box-shadow: var(--shadow); }
   #emotePal { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 80px); display: grid; grid-template-columns: repeat(4, 64px); gap: 6px; background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 8px; box-shadow: var(--shadow); }
   #emotePal button { background: var(--chip); border-radius: 12px; padding: 6px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; }
@@ -150,6 +137,7 @@
   .truckTag { background: rgba(43, 40, 64, .85); font-size: 13px; padding: 2px 9px; }
   #helpLine { position: absolute; left: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); font-size: 12px; color: #fff; background: rgba(43, 40, 64, .6); padding: 4px 10px; border-radius: 10px; pointer-events: none; max-width: calc(100% - 200px); }
   #debug { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 140px); margin: 0; font: 11px/1.4 ui-monospace, monospace; color: #1b2433; background: rgba(255, 255, 255, .85); padding: 6px 8px; border-radius: 8px; pointer-events: none; white-space: pre; }
+  .food:disabled { opacity: .45; cursor: not-allowed; }
   #handMenu .food:disabled { opacity: .6; }
   /* 입장: 로그인 · 처음이에요 */
   #lobby { margin-top: 2px; }
@@ -158,7 +146,6 @@
   #lobbyTabs button[aria-selected="true"] { background: var(--on); color: var(--on-ink); box-shadow: inset 0 0 0 2px var(--on-ink); }
   /* 입장: 남/녀 고르기 (Meshy 인형) */
   #genderTabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-  #genderTabs[hidden] { display: none; }
   #genderTabs button { flex: 1 0 auto; padding: 0 12px; height: 52px; border-radius: 14px; background: var(--chip); font-size: 20px; }
   #genderTabs button[aria-checked="true"] { background: var(--on); color: var(--on-ink); box-shadow: inset 0 0 0 2px var(--on-ink); }
   #lobby .nick { margin-top: 6px; } #lobby .nick span { width: 62px; }
@@ -170,6 +157,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="joy" class="hidden"><i></i></div>
 <div id="boot" role="status"><div><div class="snowman">⛄</div><b>겨울 공원 준비 중…</b><small>처음 열 때는 조금 걸려요</small></div></div>
 <div class="bar hud" id="top"></div>
 <button id="status" class="hidden"></button>
@@ -198,23 +186,21 @@
   <button class="act main hidden" id="btnShop"><span>🍢</span><span>주문</span></button>
   <button id="btnEmote" aria-label="이모티콘"></button>
 </div>
-<div id="dress" class="modal hidden"><div class="sheet"><header><span>꾸미기</span><button id="dressClose" aria-label="닫기">✕</button></header><div class="dtop"><canvas id="dressPrev" width="128" height="128"></canvas><button id="dressRand" class="chip">🎲 아무거나</button></div><div id="dressRows"></div></div></div>
 <div id="handMenu" class="modal hidden"><div class="sheet"><header><span id="handTitle"></span><button id="handClose" aria-label="닫기">✕</button></header><div class="foods" id="handList" style="grid-template-columns: 1fr"></div></div></div>
 <div id="menu" class="modal hidden"><div class="sheet"><header><span id="menuTitle"></span><button id="menuClose" aria-label="닫기">✕</button></header><div class="foods" id="foods"></div></div></div>
 <div id="help" class="modal hidden"><div class="sheet"><header><span>모두의 쉼터 둘러보기</span><button id="helpClose" aria-label="닫기">✕</button></header>
 <ul><li><span>👆</span><span>바닥을 누르면 걸어가요. 누른 채 끌면 그쪽으로 계속 걸어요</span></li>
 <li><span>🍢</span><span>트럭·벤치·고양이를 누르면 다가가서 주문하고, 앉고, 쓰다듬어요</span></li>
-<li><span>✌️</span><span>두 손가락으로 돌리면 시점이 돌고, 위아래로 밀면 기울어지고, 벌리면 확대돼요</span></li>
+<li><span>🕹</span><span>화면 왼쪽 아래를 누른 채 끌면 조이스틱처럼 걸어요. 오른쪽 아래를 끌면 시점이 돌고 기울어져요</span></li>
+<li><span>✌️</span><span>두 손가락으로 벌리거나 오므리면 가까이·멀리 봐요</span></li>
 <li><span>🖱</span><span>컴퓨터는 오른쪽 버튼으로 끌어 돌리고, 휠로 확대·축소해요</span></li>
-<li><span>👕</span><span>꾸미기에서 머리·옷·모자·목도리를 바꿔요</span></li>
 <li><span>👋</span><span>같은 채널 친구들이 보여요. 왼쪽 위 채널을 누르면 다른 채널로 옮겨요</span></li>
 <li><span>⚙️</span><span>설정에서 닉네임 표시를 끄거나, 숨긴 사람을 다시 볼 수 있어요. 다른 사람을 누르면 숨길 수 있어요</span></li></ul>
-<p class="note">꾸민 모습은 이 기기에 저장되고, 들어와 있는 동안 다른 사람에게 보여요.</p>
+<p class="note">고른 친구는 이 기기에 저장되고, 들어와 있는 동안 다른 사람에게 보여요.</p>
 <button class="go" id="helpGo">둘러보기</button></div></div>
-<div id="pick" class="hidden"><div class="ptitle">어떤 친구로 놀러 갈까요?</div>
-<form class="sheet" id="lobbyForm" novalidate><div class="prow"><button type="button" id="pickPrev" aria-label="이전 캐릭터">‹</button><div><b id="pickName"></b><small id="pickNote"></small></div><button type="button" id="pickNext" aria-label="다음 캐릭터">›</button></div>
-<div class="dots" id="pickDots"></div>
-<div id="genderTabs" role="radiogroup" aria-label="캐릭터" hidden><button type="button" role="radio" data-i="0">마루</button><button type="button" role="radio" data-i="1">하늘</button><button type="button" role="radio" data-i="2">펭귄</button><button type="button" role="radio" data-i="3">알파카</button></div>
+<div id="pick" class="hidden"><div class="ptitle">누구로 놀러 갈까요?</div>
+<form class="sheet" id="lobbyForm" novalidate>
+<div id="genderTabs" role="radiogroup" aria-label="캐릭터"><button type="button" role="radio" data-i="0">마루</button><button type="button" role="radio" data-i="1">하늘</button><button type="button" role="radio" data-i="2">펭귄</button><button type="button" role="radio" data-i="3">알파카</button></div>
 <div id="lobby">
 <div id="lobbyTabs" role="tablist"><button type="button" role="tab" data-mode="login">로그인</button><button type="button" role="tab" data-mode="signup">처음이에요</button></div>
 <label class="nick"><span>닉네임</span><input id="nick" name="nickname" autocomplete="username" spellcheck="false" placeholder="2–10자"><button id="nickDice" type="button" aria-label="랜덤 닉네임 추천">🎲</button></label>
@@ -244,6 +230,7 @@ window.addEventListener("error", (e) => window.bootFail(/WebGL/i.test(e.message 
 <script src="/park3d/lamps.js"></script>
 <script src="/park3d/trees.js"></script>
 <script src="/park3d/ground.js"></script>
+<script src="/park3d/winter-shops.js"></script>
 <script src="/park3d/world.js"></script>
 <script type="module" src="/src/sd/main.js"></script>
 </body>

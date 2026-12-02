@@ -1,7 +1,6 @@
 {
   "trucks": [
-    { "id": "bunsik", "name": { "ko": "분식 트럭" }, "menu": ["tteokbokki", "sundae", "twigim"] },
-    { "id": "eomuk", "name": { "ko": "어묵 트럭" }, "menu": ["eomuk", "eomuk-soup"] },
+    { "id": "eomuk", "name": { "ko": "어묵·떡볶이 포장마차" }, "menu": ["eomuk", "eomuk-soup", "tteokbokki", "sundae", "twigim"] },
     { "id": "bungeoppang", "name": { "ko": "붕어빵 트럭" }, "menu": ["bungeoppang-red", "bungeoppang-cream", "ttangkongppang"] },
     { "id": "hotteok", "name": { "ko": "호떡 트럭" }, "menu": ["hotteok-honey", "hotteok-seed"] },
     { "id": "goguma", "name": { "ko": "군고구마·군밤 트럭" }, "menu": ["goguma", "gunbam"] },

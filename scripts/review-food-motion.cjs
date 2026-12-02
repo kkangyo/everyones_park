@@ -12,7 +12,6 @@ const {writeFileSync} = require('node:fs');
   await page.route('**/src/sd/main.js*', async route => {
    let code = await (await route.fetch()).text();
    code = code.replaceAll('requestAnimationFrame(frame);','/* paused for deterministic review */');
-   code = code.replace('if (DOLL) return buildDoll(dollKind(l));', 'if (DOLL && !window.__reviewFallback) return buildDoll(dollKind(l));');
    code = code.replace('if (import.meta.env.DEV) window.__park =', 'window.__foodReview = { buildFood, buildPerson, posePerson, MENU, DEFAULT_LOOK }; if (import.meta.env.DEV) window.__park =');
    // Accept both Vite's transformed and untransformed dev flag.
    if (!code.includes('window.__foodReview')) code = code.replace('window.__park =', 'window.__foodReview = { buildFood, buildPerson, posePerson, MENU, DEFAULT_LOOK }; window.__park =');
@@ -27,16 +26,20 @@ const {writeFileSync} = require('node:fs');
    document.body.replaceChildren(renderer.domElement);
    const scene=new T.Scene(), camera=new T.PerspectiveCamera(30,1280/900,.1,50);camera.position.set(0,2.6,8);camera.lookAt(0,.8,0);
    scene.add(new T.HemisphereLight(0xffffff,0x999999,1));
-   const characters=[], kinds=['long','short','curly','fallback'];
+   const characters=[], kinds=['curly','roller','penguin','alpaca'];
    for(let i=0;i<4;i++) {
-    window.__reviewFallback=i===3;
-    const model=api.buildPerson({...api.DEFAULT_LOOK,hair:i===3?'long':kinds[i]});
+    const model=api.buildPerson({...api.DEFAULT_LOOK,hair:kinds[i]});
     model.root.position.x=(i-1.5)*1.25;scene.add(model.root);
     const c={model,pos:new T.Vector3((i-1.5)*1.25,0,0),facing:"down",yaw:0,hop:0,hands:[],eating:null,act:null,moving:false,walkT:0,seat:null};characters.push(c);
    }
    const materials=new Set();let compared=0;
    for(const id of api.MENU.keys())for(let stage=0;stage<3;stage++){
-    const sprite=api.buildFood(id,stage);materials.add(sprite.material);
+    const sprite=api.buildFood(id,stage);
+    if(sprite.userData.nativeFood){
+     if(!sprite.children.every(o=>o.isMesh))throw Error('Invalid native food '+id);
+     const again=api.buildFood(id,stage);sprite.children.forEach((mesh,i)=>{materials.add(mesh.material);if(mesh.geometry!==again.children[i].geometry)throw Error('Native food cache miss');});compared++;continue;
+    }
+    materials.add(sprite.material);
     if(!sprite.isSprite || sprite.material.map.image.width!==128 || sprite.center.y!==.25)throw Error('Invalid sprite '+id);
     if(api.buildFood(id,stage).material!==sprite.material)throw Error('Frame cache miss');
     const sheet=[...performance.getEntriesByType('resource')].find(r=>r.name.endsWith('/food-hd/'+id+'.png'));
@@ -48,7 +51,8 @@ const {writeFileSync} = require('node:fs');
    for(const c of characters) {
     c.hands=[{item:api.MENU.get('dakkochi'),side:'left',stage:0},{item:api.MENU.get('bungeoppang-red'),side:'right',stage:0}];
     for(let stage=0;stage<3;stage++){
-     c.hands.forEach(h=>h.stage=stage);c.eating={h:c.hands[0],t:.3};
+     // The eating hand shows a new stage only when it next reaches the mouth.
+     c.hands.forEach(h=>h.stage=stage);c.eating=null;
      for(let tick=0;tick<12;tick++)api.posePerson(c,.05,1);
      for(const side of ['left','right']){
       const anchor=c.model.food[side].anchor, sprite=anchor.children[0];
@@ -71,8 +75,8 @@ const {writeFileSync} = require('node:fs');
     const hands={};
     for(const side of ['left','right']){
      const a=c.model.food[side].anchor;
-     const armBone=c.model.doll?.bones.arms[side] || c.model.arms[side];
-     const forearm=c.model.root.getObjectByName(side==='left'?'LeftForeArm':'RightForeArm') || armBone.userData.forearm;
+     const armBone=c.model.doll.bones.arms[side];
+     const forearm=c.model.root.getObjectByName(side==='left'?'LeftForeArm':'RightForeArm');
      const elbowBefore=forearm.quaternion.clone();
      const before=a.getWorldPosition(new T.Vector3()), q=armBone.quaternion.clone();
      for(let i=0;i<180;i++)api.posePerson(c,1/60,0);
@@ -85,7 +89,7 @@ const {writeFileSync} = require('node:fs');
       c.eating.t=i/60;api.posePerson(c,1/60,0);
       const p=a.getWorldPosition(new T.Vector3());maxStep=Math.max(maxStep,p.distanceTo(prev));prev.copy(p);
      }
-     const eat=a.getWorldPosition(new T.Vector3()), head=(c.model.doll?.bones.head || c.model.head).getWorldPosition(new T.Vector3());
+     const eat=a.getWorldPosition(new T.Vector3()), head=c.model.doll.bones.head.getWorldPosition(new T.Vector3());
      const otherDrift=otherBefore.distanceTo(c.model.food[other].anchor.getWorldPosition(new T.Vector3()));
      if(elbowBefore.angleTo(forearm.quaternion)<.1)throw Error('Elbow did not bend');
      if(eat.y<hold.y+.06 || otherDrift>.005 || maxStep>.025)throw Error('Bad eating path: '+JSON.stringify({side,lift:eat.y-hold.y,otherDrift,maxStep}));

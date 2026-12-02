@@ -7,7 +7,7 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 export const HeldFoodState = schema(
   {
     item: t.string().default(""),
-    /** Character's anatomical hand. Assigned by HandsSystem.give, never by array index. */
+    /** 기준 손. 두손 음식은 이 손에 한 번만 저장하고 메뉴 규칙으로 양손을 점유한다. */
     hand: t.string().default("right"),
     /** 먹는 그림 단계 (0 ~ EAT_STAGES-1) */
     stage: t.uint8().default(0),

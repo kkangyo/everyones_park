@@ -11,6 +11,13 @@ export class Prediction {
   private pending: InputMessage[] = [];
   private lastSentMoving = false;
 
+  /** 재접속 후 서버가 보존한 입력 번호에서 다시 시작한다. */
+  reset(ackSeq: number): void {
+    this.seq = ackSeq;
+    this.pending = [];
+    this.lastSentMoving = false;
+  }
+
   /** 서버 응답을 기다리는 입력 수 (디버그용) */
   get pendingCount(): number {
     return this.pending.length;

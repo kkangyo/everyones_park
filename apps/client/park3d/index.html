@@ -163,10 +163,13 @@ if (/[?&]edit\b/.test(location.search)) try { const x = new XMLHttpRequest(); x.
 window.addEventListener("error", (e) => window.bootFail(/WebGL/i.test(e.message || "") ? "이 기기에서는 3D 화면을 열 수 없어요" : "공원을 불러오지 못했어요"));
 </script>
 <script src="three.min.js"></script>
+<script src="/park3d/GLTFLoader.js"></script>
+<script src="/park3d/meshopt_decoder.js"></script>
 <script src="sprites-data.js"></script>
 <script src="/park3d/lamps.js"></script>
 <script src="/park3d/trees.js"></script>
 <script src="/park3d/ground.js"></script>
+<script src="/park3d/winter-shops.js"></script>
 <script src="/park3d/world.js"></script>
 <script src="/park3d/editor-pickers.js"></script>
 <script>

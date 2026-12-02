@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>T자세 시트</title>
 <!-- 개발용: 인형을 T자세(팔을 양옆 수평)로 세워 앞·오른쪽·뒤·왼쪽을 정사영으로 한 장에 그린다.
-     /park3d/rig-viewer/tpose.html?m=/models/meshy-boy.glb  (m 을 쉼표로 여러 개 주면 줄마다 하나씩)
+     /park3d/rig-viewer/tpose.html?m=/models/meshy-child.glb  (m 을 쉼표로 여러 개 주면 줄마다 하나씩)
      팔은 위팔·아래팔·손 뼈를 차례로 옆(±x) 수평으로 돌린다. 다리·몸은 리깅 기본 자세 그대로. -->
 <style>
   :root { --bg: #f4f2ee; --fg: #3a3833; --mute: #8a867d; }
@@ -22,7 +22,7 @@
 <script src="../meshopt_decoder.js"></script>
 <script>
 const q = new URLSearchParams(location.search);
-const FILES = (q.get("m") ?? "/models/meshy-boy.glb").split(",");
+const FILES = (q.get("m") ?? "/models/meshy-child.glb").split(",");
 const VIEWS = [["앞", 0], ["오른쪽", -Math.PI / 2], ["뒤", Math.PI], ["왼쪽", Math.PI / 2]];   // 인형 기준 (인형의 왼쪽이 +x, 카메라 yaw)
 
 const canvas = document.querySelector("canvas");

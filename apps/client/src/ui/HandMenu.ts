@@ -53,7 +53,7 @@ export class HandMenu {
     hands.forEach((food, i) => {
       const y = HEADER_H + i * ROW_H;
       const icon = scene.add.image(PAD + 6, y + ROW_H / 2, foodSheet(food.item).key, food.stage);
-      const side = t(food.hand === "left" ? "hands.left" : "hands.right");
+      const side = t(MENU.get(food.item)?.handsRequired === 2 ? "hands.both" : food.hand === "left" ? "hands.left" : "hands.right");
       const name = `${side} · ${localized(MENU.get(food.item)?.name ?? { ko: food.item })}`;
       const label = food.eating ? `${name} · ${t("hands.eating")}` : busy ? name : `${i + 1}  ${name}`;
       const row = text(PAD + 15, y + (ROW_H - 10) / 2, label, busy && !food.eating ? "#8a99ab" : "#ffffff");

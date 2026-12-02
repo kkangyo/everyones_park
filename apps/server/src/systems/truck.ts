@@ -1,5 +1,6 @@
 import {
   MENU,
+  canHoldFood,
   ORDER_CANCEL_DISTANCE_PX,
   TICK_RATE,
   distanceToTruck,
@@ -54,7 +55,7 @@ export class TruckSystem {
     const truck = msg ? this.trucks.get(msg.truck) : undefined;
     if (!msg || !truck || !truck.placement.def.menu.includes(msg.item)) return this.notify(sessionId, { code: "INVALID_ORDER" });
     if (player.orderTruck) return this.notify(sessionId, { code: "ALREADY_ORDERED", item: player.orderItem });
-    if (this.hands.isFull(player)) return this.notify(sessionId, { code: "HANDS_FULL" });
+    if (!canHoldFood(Array.from(player.hands), msg.item)) return this.notify(sessionId, { code: "HANDS_FULL" });
     if (!isAtTruckFront(player, truck.placement)) return this.notify(sessionId, { code: "NOT_AT_TRUCK" });
 
     truck.queue.push(sessionId);
@@ -103,13 +104,13 @@ export class TruckSystem {
     const sessionId = truck.queue.shift()!;
     const player = this.state.players.get(sessionId)!;
     const item = player.orderItem;
-    // 주문할 때 손에 자리가 있었고 기다리는 동안 손은 줄기만 하므로 항상 들어간다
-    this.hands.give(player, item);
+    // 수령 시에도 손 수를 확인하고 실제로 건넨 음식만 통계에 기록한다
+    const served = this.hands.give(player, item);
     clearOrder(player);
     truck.state.cookingItem = "";
     this.updateQueue(truck);
-    this.notify(sessionId, { code: "ORDER_READY", item });
-    this.onServed(item);
+    this.notify(sessionId, { code: served ? "ORDER_READY" : "HANDS_FULL", item });
+    if (served) this.onServed(item);
   }
 
   /** 대기 순서·대기 인원 다시 계산 */

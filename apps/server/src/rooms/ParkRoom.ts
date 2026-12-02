@@ -1,3 +1,4 @@
+import "../websocket-runtime";
 import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import {
   ANNOUNCE_MAX_LENGTH,
@@ -5,11 +6,13 @@ import {
   JOIN_ERROR_BANNED,
   HANDS_MAX,
   MSG,
+  RECONNECT_GRACE_SEC,
   TICK_MS,
   TICK_SEC,
   facingFromInput,
   isBlockedTile,
   isLookKey,
+  ENTRANCE_FACING,
   isMoving,
   step,
   tileCenter,
@@ -67,6 +70,7 @@ type ParkClient = Client<{ auth: AuthUser }>;
  * 같은 계정으로 다른 탭·기기에서 들어오면 이전 연결을 끊는다 (한 사람이 두 번 보이지 않게)
  */
 const activeByUser = new Map<number, ParkClient>();
+const reconnectingByUser = new Map<number, ReturnType<ParkRoom["allowReconnection"]>>();
 
 /** 지금 열려 있는 채널 (관리자 공지·내보내기, 7-2) */
 const openRooms = new Set<ParkRoom>();
@@ -94,6 +98,7 @@ export function kick(nickname: string, banMinutes: number): boolean {
   for (const [userId, client] of activeByUser) {
     if (nicknameKey(client.auth!.nickname) !== key) continue;
     if (banMinutes > 0) bannedUntil.set(userId, Date.now() + banMinutes * 60_000);
+    reconnectingByUser.get(userId)?.reject();
     client.leave(CLOSE_CODE.kicked);
     kicked = true;
   }
@@ -238,6 +243,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     if (previous) {
       log.info(`duplicate login #${auth.userId} "${auth.nickname}": closing previous ${previous.sessionId}`);
       previous.leave(CLOSE_CODE.duplicateLogin);
+      reconnectingByUser.get(auth.userId)?.reject();
     }
     activeByUser.set(auth.userId, client);
 
@@ -251,7 +257,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     player.look = isLookKey(look) ? look : "";
     player.x = spawn.x;
     player.y = spawn.y;
-    player.facing = "down";
+    player.facing = ENTRANCE_FACING;
     player.moving = false;
     player.seq = 0;
     player.seatId = "";
@@ -264,6 +270,32 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.stats.join(auth.userId);
     if (lastAnnouncement && Date.now() - lastAnnouncement.at < ANNOUNCE_REPLAY_MS) client.send(MSG.announce, { text: lastAnnouncement.text } satisfies AnnounceMessage);
     log.info(`join  ${this.roomId} ${client.sessionId} "${player.nickname}" (${this.clients.length}/${this.maxClients})`);
+  }
+
+  async onDrop(client: ParkClient, code?: number): Promise<void> {
+    // Explicit removals must not reserve a ghost player for three minutes.
+    if (code === CLOSE_CODE.duplicateLogin || code === CLOSE_CODE.kicked) return;
+    const userId = client.auth?.userId;
+    if (userId === undefined || activeByUser.get(userId) !== client) return;
+    this.inputQueues.get(client.sessionId)?.splice(0);
+    this.inputCredits.set(client.sessionId, 0);
+    const player = this.state.players.get(client.sessionId);
+    if (player) player.moving = false;
+    const reconnection = this.allowReconnection(client, RECONNECT_GRACE_SEC);
+    reconnectingByUser.set(userId, reconnection);
+    log.info(`drop ${this.roomId} ${client.sessionId}: reserving for ${RECONNECT_GRACE_SEC}s`);
+    try {
+      await reconnection;
+    } catch {
+      // Colyseus calls onLeave after the grace period or an explicit rejection.
+    } finally {
+      if (reconnectingByUser.get(userId) === reconnection) reconnectingByUser.delete(userId);
+    }
+  }
+
+  onReconnect(client: ParkClient): void {
+    if (client.auth) activeByUser.set(client.auth.userId, client);
+    log.info(`reconnect ${this.roomId} ${client.sessionId}`);
   }
 
   onLeave(client: ParkClient): void {

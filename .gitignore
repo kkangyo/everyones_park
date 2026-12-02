@@ -37,3 +37,7 @@ winter-village/
 # 지도 편집기가 덮어쓰기 전에 남기는 이전 지도 (로컬 전용)
 assets/maps/.backup/
 .ua/*
+
+# Meshy 원본 GLB (수십 MB, 로컬 전용). 게임은 최적화한 assets/models/*.glb 만 쓴다
+assets/models/Meshy_*.glb
+assets/models/meshy_*.glb

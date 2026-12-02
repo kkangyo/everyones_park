@@ -67,7 +67,8 @@ export function checkParkMap(raw: ParkMap): ParkMapCheck {
   const seats = seatsFromTiled(raw as never, "seats"); let slots = 0;
   for (const s of seats) for (let i = 0; i < s.slots.length; i++) { const p = seatStandPoint(s, i, grid); if (distanceToSeat(p, s) > SIT_RANGE_PX) problems.push(`벤치 ${s.id}/${i}: 앉을 자리에서 너무 멂`); reachable(p, `벤치 ${s.id}/${i}`); slots++; }
   // Every orientation needs a clear front so players stand into the aisle, not behind the backrest.
-  for (const s of seats) for (let i = 0; i < s.slots.length; i++) {
+  // Stools have no backrest and face a table, so they may stand up behind or beside it.
+  for (const s of seats) if (s.kind !== "stool") for (let i = 0; i < s.slots.length; i++) {
     const p = seatStandPoint(s, i, grid), b = s.box;
     const inFront = s.facing === "down" ? p.y >= b.bottom : s.facing === "up" ? p.y <= b.top : s.facing === "left" ? p.x <= b.left : p.x >= b.right;
     if (!inFront) problems.push(`벤치 ${s.id}/${i}: 앞이 막혀 벤치 뒤·옆에서 일어섬`);

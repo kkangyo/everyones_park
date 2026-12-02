@@ -5,8 +5,8 @@ import { FOOT_HITBOX } from "./constants";
 import { boxHitsWall, footBox, type Box, type CollisionGrid } from "./collision";
 import type { StraightFacing, Vec2 } from "./movement";
 
-/** 자리 종류. 지금은 벤치만 (기획서 6장: 그네·통나무·돌·의자는 나중) */
-export const SEAT_KINDS = ["bench"] as const;
+/** 자리 종류: 벤치, 포장마차 천막 밑 1인용 간이의자(등받이가 없어 뒤·옆으로도 일어선다) (기획서 6장: 그네·통나무·돌은 나중) */
+export const SEAT_KINDS = ["bench", "stool"] as const;
 export type SeatKind = (typeof SEAT_KINDS)[number];
 
 const SEAT_FACINGS: readonly StraightFacing[] = ["down", "up", "left", "right"];

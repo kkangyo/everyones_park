@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { HANDS_MAX, isAtTruckFront, truckFrontPoint, type TruckPlacement, type Vec2 } from "@park/shared";
+import { HANDS_MAX, occupiedHands, canHoldFood, isAtTruckFront, truckFrontPoint, type TruckPlacement, type Vec2 } from "@park/shared";
 import { TruckView } from "../entities/TruckView";
 import { t } from "../i18n";
 import type { ParkSync } from "../net/ParkSync";
@@ -101,12 +101,16 @@ export class TruckController {
       if (fromClick && this.deps.walkTo(truckFrontPoint(truck))) this.walkingTo = truck;
       return;
     }
-    if ((this.sync.me?.hands.length ?? 0) >= HANDS_MAX) {
+    if (occupiedHands(Array.from(this.sync.me?.hands ?? [])) >= HANDS_MAX) {
       this.deps.say(t("notice.HANDS_FULL"));
       return;
     }
     this.closeMenu();
     this.menu = new TruckMenu(this.scene, truck, (item) => {
+      if (!canHoldFood(Array.from(this.sync.me?.hands ?? []), item)) {
+        this.deps.say(t("notice.HANDS_FULL"));
+        return;
+      }
       this.sync.sendOrder(truck.def.id, item);
       this.closeMenu();
     });

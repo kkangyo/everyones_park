@@ -57,6 +57,7 @@
   "status": {
     "channel": "● 채널 {channel} · {players}명 ▾",
     "disconnected": "● 연결이 끊겼어요. 새로고침해 주세요",
+    "reconnecting": "● 다시 연결하는 중… 최대 3분 동안 상태를 유지해요",
     "duplicateLogin": "● 다른 곳에서 같은 닉네임으로 들어와서 연결이 끊겼어요",
     "serverDown": "● 서버 연결 안 됨",
     "kicked": "● 관리자가 공원에서 내보냈어요"
@@ -130,6 +131,8 @@
     "title": "무엇을 먹을까요?",
     "titleBusy": "손에 든 간식",
     "left": "왼손",
+    "both": "양손",
+    "single": "한손",
     "right": "오른손",
     "eating": "먹는 중",
     "empty": "손에 든 간식이 없어요"

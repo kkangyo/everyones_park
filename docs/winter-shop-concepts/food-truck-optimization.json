@@ -1,0 +1,78 @@
+prune: Removed types... Accessor (4)
+prune: Removed types... Accessor (2)
+{
+  "input": "/home/dane/one_park/assets/models/Meshy_winter_Food_Truck_tea.glb",
+  "output": "/tmp/claude-9000/-home-dane-one-park/39028022-86b0-4221-a28d-4ede7259bb4c/scratchpad/truck-new.glb",
+  "before": {
+    "bytes": 84982540,
+    "vertices": 1268445,
+    "triangles": 2106490,
+    "textures": [
+      {
+        "size": [
+          4096,
+          4096
+        ],
+        "bytes": 9301552,
+        "mime": "image/jpeg"
+      },
+      {
+        "size": [
+          2048,
+          2048
+        ],
+        "bytes": 2450342,
+        "mime": "image/jpeg"
+      },
+      {
+        "size": [
+          4096,
+          4096
+        ],
+        "bytes": 7360255,
+        "mime": "image/jpeg"
+      }
+    ]
+  },
+  "after": {
+    "bytes": 805092,
+    "vertices": 51945,
+    "triangles": 52652,
+    "textures": [
+      {
+        "size": [
+          1024,
+          1024
+        ],
+        "bytes": 188718,
+        "mime": "image/webp"
+      },
+      {
+        "size": [
+          512,
+          512
+        ],
+        "bytes": 50972,
+        "mime": "image/webp"
+      },
+      {
+        "size": [
+          512,
+          512
+        ],
+        "bytes": 8242,
+        "mime": "image/webp"
+      }
+    ]
+  },
+  "settings": {
+    "ratio": 0.025,
+    "error": 0.003,
+    "texture": {
+      "color": 1024,
+      "data": 512,
+      "quality": 85
+    },
+    "compression": "meshopt high + webp"
+  }
+}

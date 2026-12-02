@@ -53,7 +53,7 @@ for (const consumed of [0, 1]) {
   const player = new PlayerState();
   state.players.set("test", player);
   const system = new HandsSystem(state);
-  const item = [...MENU.values()][0]!;
+  const item = MENU.get("bungeoppang-red")!;
   assert.ok(system.give(player, item.id));
   assert.ok(system.give(player, item.id));
   assert.equal(player.hands[0]!.hand, "right");

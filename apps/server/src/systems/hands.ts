@@ -1,4 +1,4 @@
-import { HANDS_MAX, MENU, TICK_SEC, eatStage, freeHand } from "@park/shared";
+import { HANDS_MAX, MENU, TICK_SEC, eatStage, freeHand, occupiedHands, canHoldFood } from "@park/shared";
 import { HeldFoodState, type ParkState, type PlayerState } from "../schema/ParkState";
 
 /**
@@ -13,12 +13,12 @@ export class HandsSystem {
   constructor(private readonly state: ParkState) {}
 
   isFull(player: PlayerState): boolean {
-    return player.hands.length >= HANDS_MAX;
+    return occupiedHands(Array.from(player.hands)) >= HANDS_MAX;
   }
 
   /** 손에 간식을 쥐어 준다. 손이 꽉 찼으면 false */
   give(player: PlayerState, item: string): boolean {
-    if (this.isFull(player) || !MENU.has(item)) return false;
+    if (!canHoldFood(Array.from(player.hands), item)) return false;
     const hand = freeHand(Array.from(player.hands));
     if (!hand) return false;
     const food = new HeldFoodState();

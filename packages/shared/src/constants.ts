@@ -4,6 +4,12 @@ export const TILE_SIZE = 32;
 /** 채널(Room) 하나당 최대 인원 */
 export const CHANNEL_CAPACITY = 70;
 
+/** 일시적인 연결 끊김 뒤 같은 캐릭터로 돌아올 수 있는 시간 (초) */
+export const RECONNECT_GRACE_SEC = 180;
+
+/** 처음 들어올 때 보는 방향: 남쪽 입구에서 공원 안쪽(북쪽) */
+export const ENTRANCE_FACING = "up";
+
 /** 걷기 속도 (px/초). 달리기는 없음 */
 export const WALK_SPEED = 96;
 
