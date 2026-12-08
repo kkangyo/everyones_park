@@ -153,6 +153,30 @@
   #lobbyMsg:empty { min-height: 0; margin: 0; }
   .privacy { font-size: 12px; opacity: .6; text-align: center; margin: 8px 0 0; }
   [hidden] { display: none !important; }
+  /* 지도 편집 모드 (/?edit, 개발 서버에서만): 놀이 화면 요소는 숨기고 왼쪽에 도구 막대. 오른쪽 작은 지도·시점 버튼은 그대로 */
+  body.edit #status, body.edit #channels, body.edit #order, body.edit #where, body.edit #helpLine, body.edit #tag, body.edit #emotePal, body.edit #emoteBubble, body.edit #actions, body.edit #pick, body.edit #sideBtns, body.edit #today, body.edit #joy { display: none !important; }
+  #edit { left: 12px; top: calc(env(safe-area-inset-top) + 12px); flex-direction: column; width: 230px; max-width: calc(100vw - 48px); max-height: calc(100dvh - 110px); overflow-y: auto; }
+  #edit button { text-align: left; padding: 7px 9px; }
+  #edit .ePicker { border: 1px solid #d4cfdf; border-radius: 8px; }
+  #edit .ePicker summary { display: flex; align-items: center; gap: 8px; padding: 6px; cursor: pointer; }
+  #edit .ePicker summary::after { content: "▾"; margin-left: auto; }
+  #edit .ePicker[open] summary::after { content: "▴"; }
+  #edit .ePicker img { flex: none; border-radius: 5px; }
+  #edit .ePicker span { min-width: 0; white-space: normal; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  #edit .eChoices { max-height: 280px; overflow-y: auto; padding: 4px; border-top: 1px solid #d4cfdf; }
+  #edit .eChoices strong { display: block; font-size: 12px; padding: 8px 4px 4px; }
+  #edit .eChoices button { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0; border: 2px solid transparent; }
+  #edit .eChoices button[aria-pressed="true"] { border-color: var(--accent); background: #eee6fa; }
+  #edit .ePicker summary:focus-visible, #edit .eChoices button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #edit select { max-width: 100%; }
+  #edit input[type="range"] { width: 100%; }
+  #edit button:disabled { opacity: .4; }
+  #edit hr { width: 100%; border: 0; border-top: 1px dashed #ddd6e8; margin: 2px 0; }
+  #edit .save { background: var(--accent); color: #fff; }
+  #edit .save.clean { background: transparent; color: inherit; }
+  #editInfo { position: absolute; left: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); max-width: calc(100% - 24px); font-size: 13px; color: #fff; background: rgba(43, 40, 64, .78); padding: 6px 10px; border-radius: 10px; white-space: pre-line; pointer-events: none; }
+  #editResult ul { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.5; max-height: 40vh; overflow-y: auto; }
+  #editResult small { display: block; opacity: .6; margin-bottom: 10px; }
 </style>
 </head>
 <body>
@@ -181,6 +205,10 @@
 <div id="emoteBubble" class="ebub hidden"></div>
 <div id="actions" class="hud">
   <button class="act hidden" id="btnPet"><span>🐾</span><span>쓰다듬기</span></button>
+  <button class="act hidden" id="btnTongs"><span>🦆</span><span>집게 줍기</span></button>
+  <button class="act hidden" id="btnCarry"><span>🤲</span><span>들기</span></button>
+  <button class="act hidden" id="btnRoll"><span>⛄</span><span>굴리기</span></button>
+  <button class="act hidden" id="btnSnow"><span>❄️</span><span>눈 뭉치기</span></button>
   <button class="act hidden" id="btnSit"><span>🪑</span><span>앉기</span></button>
   <button class="act hidden" id="btnEat"><span class="ic"></span><span></span></button>
   <button class="act main hidden" id="btnShop"><span>🍢</span><span>주문</span></button>
@@ -191,6 +219,7 @@
 <div id="help" class="modal hidden"><div class="sheet"><header><span>모두의 쉼터 둘러보기</span><button id="helpClose" aria-label="닫기">✕</button></header>
 <ul><li><span>👆</span><span>바닥을 누르면 걸어가요. 누른 채 끌면 그쪽으로 계속 걸어요</span></li>
 <li><span>🍢</span><span>트럭·벤치·고양이를 누르면 다가가서 주문하고, 앉고, 쓰다듬어요</span></li>
+<li><span>❄️</span><span>맨 위 설원 놀이마당에서는 빈손으로 눈을 뭉쳐 던질 수 있어요. 던지기 버튼을 누른 채 끌면 방향·거리를 조준해요 (PC: R 을 누른 채 마우스). 눈덩이를 굴리면(T) 걸을수록 커지고, 놓아둔 눈덩이는 안아 들어(G) 옮기고, 다른 눈덩이 위에 올리면 눈사람이 돼요. 반짝이는 눈오리 집게를 주워(Y) 눈오리를 찍어(R) 보세요</span></li>
 <li><span>🕹</span><span>화면 왼쪽 아래를 누른 채 끌면 조이스틱처럼 걸어요. 오른쪽 아래를 끌면 시점이 돌고 기울어져요</span></li>
 <li><span>✌️</span><span>두 손가락으로 벌리거나 오므리면 가까이·멀리 봐요</span></li>
 <li><span>🖱</span><span>컴퓨터는 오른쪽 버튼으로 끌어 돌리고, 휠로 확대·축소해요</span></li>
@@ -232,6 +261,7 @@ window.addEventListener("error", (e) => window.bootFail(/WebGL/i.test(e.message 
 <script src="/park3d/ground.js"></script>
 <script src="/park3d/winter-shops.js"></script>
 <script src="/park3d/world.js"></script>
+<script src="/park3d/editor-pickers.js"></script>
 <script type="module" src="/src/sd/main.js"></script>
 </body>
 </html>

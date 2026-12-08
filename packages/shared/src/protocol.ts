@@ -28,6 +28,8 @@ export const MSG = {
   pet: "pet",
   /** 클라 → 서버: 3D SD 꾸미기 바꾸기 (LookMessage). 입장할 때는 join 옵션 { look } 으로 보낸다 */
   look: "look",
+  /** 클라 → 서버: 설원 놀이마당 눈 놀이 (SnowMessage). 놀이마당 안에서만 */
+  snow: "snow",
   /** 서버 → 클라: 나에게만 보내는 알림 (NoticeMessage) */
   notice: "notice",
   /** 서버 → 클라: 관리자 공지 (AnnounceMessage). 모든 채널에 (7-2) */
@@ -74,6 +76,22 @@ export function isLookKey(value: unknown): value is string {
   return typeof value === "string" && value.length <= 100 && /^[a-z]+(\.[a-z]+){6,8}$/.test(value);
 }
 
+/**
+ * 눈 놀이 동작. scoop = 쭈그려 앉아 눈 뭉치기 (손이 비어 있어야 한다), throw = 들고 있는 눈덩이 던지기,
+ * roll = 들고 있는 눈덩이를 내려놓고 굴리기 시작 (빈손이면 가까이 놓인 큰 눈덩이를 다시 잡기), release = 굴리던 눈덩이 놓기,
+ * lift = 빈손으로 가까이 놓인 큰 눈덩이를 안아 들기, put = 안고 있던 눈덩이를 발 앞에 내려놓기 (발 앞에 놓아둔 큰 눈덩이가 있으면 그 위에 올려 눈사람),
+ * pick = 빈손으로 가까이 놓인 눈오리 집게 줍기, drop = 들고 있던 집게를 발 앞에 내려놓기, duck = 집게로 발 앞에 눈오리 찍기.
+ * 던지기에 조준(dx, dy, dist)이 없으면 보는 방향으로 끝까지(SNOW_THROW_RANGE_PX)
+ */
+export interface SnowMessage {
+  act: "scoop" | "throw" | "roll" | "release" | "lift" | "put" | "pick" | "drop" | "duck";
+  /** 조준 방향 (px 좌표, 길이는 상관없음. 서버가 길이 1로 맞춘다) */
+  dx?: number;
+  dy?: number;
+  /** 조준 거리 (px). 서버가 SNOW_THROW_MIN_PX ~ SNOW_THROW_RANGE_PX 로 자른다 */
+  dist?: number;
+}
+
 export interface SitMessage {
   /** 앉을 자리 id (자리를 클릭해서 걸어간 경우). 이 자리가 가까이 있어야 하고, 다른 자리로 대신 앉지 않는다 */
   seat: string;
@@ -86,8 +104,29 @@ export interface SitMessage {
  * - ORDER_CANCELLED_FAR: 트럭에서 멀어져서 취소됨
  * - ORDER_READY: 간식을 받음
  * - SEAT_FULL: 가까운 자리가 다 차서 앉지 못함 (머리 위 말풍선)
+ * - SNOW_HANDS_BUSY: 간식을 들고 있어서 눈을 뭉치지 못함 (머리 위 말풍선)
+ * - SNOW_MELTED: 눈덩이를 들고 놀이마당 밖으로 나가서 녹음
+ * - SNOW_ROLL_BLOCKED: 굴리던 눈덩이가 장애물·놀이마당 끝에 걸려 그 자리에 놓음 (머리 위 말풍선)
+ * - SNOW_PUT_BLOCKED: 발 앞이 장애물·놀이마당 밖이라 안고 있는 눈덩이를 내려놓지 못함 (머리 위 말풍선)
+ * - SNOW_CARRY_EDGE: 안고 있던 눈덩이를 놀이마당 밖으로 가져갈 수 없어서 내려놓음 (머리 위 말풍선)
+ * - SNOW_TONGS_EDGE: 눈오리 집게를 놀이마당 밖으로 가져갈 수 없어서 내려놓음 (머리 위 말풍선)
+ * - SNOW_DUCK_BLOCKED: 발 앞이 장애물·놀이마당 밖이거나 다른 눈오리와 너무 붙어서 눈오리를 찍지 못함 (머리 위 말풍선)
  */
-export type NoticeCode = "HANDS_FULL" | "NOT_AT_TRUCK" | "ALREADY_ORDERED" | "INVALID_ORDER" | "ORDER_CANCELLED_FAR" | "ORDER_READY" | "SEAT_FULL";
+export type NoticeCode =
+  | "HANDS_FULL"
+  | "NOT_AT_TRUCK"
+  | "ALREADY_ORDERED"
+  | "INVALID_ORDER"
+  | "ORDER_CANCELLED_FAR"
+  | "ORDER_READY"
+  | "SEAT_FULL"
+  | "SNOW_HANDS_BUSY"
+  | "SNOW_MELTED"
+  | "SNOW_ROLL_BLOCKED"
+  | "SNOW_PUT_BLOCKED"
+  | "SNOW_CARRY_EDGE"
+  | "SNOW_TONGS_EDGE"
+  | "SNOW_DUCK_BLOCKED";
 
 export interface NoticeMessage {
   code: NoticeCode;
@@ -148,6 +187,14 @@ export interface PlayerView {
   emote: string;
   /** 마지막 이모티콘을 보낸 서버 틱. 이 값이 바뀌면 새 이모티콘 (같은 것을 다시 보내도 구분됨) */
   emoteTick: number;
+  /** 눈 놀이 상태 (shared SNOW_STATES). 아무것도 안 하면 "" */
+  snow: string;
+  /** snow 가 바뀐 서버 틱 (뭉치기 시작·다 뭉침) */
+  snowTick: number;
+  /** 눈덩이에 맞은 서버 틱 (8-3). 맞은 적 없으면 0. SNOW_DIZZY_SEC 동안 헤롱헤롱하며 못 움직인다 (isDizzy) */
+  dizzyTick: number;
+  /** 큰 눈덩이에 맞아 넘어졌는지 (SNOW_KNOCKDOWN_SEC 동안) */
+  knockdown: boolean;
 }
 
 export interface HeldFoodView {
@@ -182,6 +229,83 @@ export interface AnimalView {
   fxTick: number;
 }
 
+/** 날아가는 눈덩이 하나 (8-2). 위치는 보내지 않고 출발점·방향·출발 틱으로 서버와 화면이 같은 식(snowballTravel)으로 계산한다 */
+export interface SnowballView {
+  /** 던진 사람 sessionId */
+  owner: string;
+  /** 출발점 (px) */
+  x: number;
+  y: number;
+  /** 날아가는 방향 (단위 벡터) */
+  dx: number;
+  dy: number;
+  /** 손을 떠나는 서버 틱 (던지기를 받은 틱 + SNOW_THROW_WINDUP_SEC) */
+  launchTick: number;
+  /** 날아갈 거리 (px). 장애물·사람이 없으면 여기서 눈밭에 떨어진다 */
+  range: number;
+  /** 들고 있던 큰 눈덩이를 던졌으면 그 반지름 (px). 손에 든 작은 눈덩이는 0 */
+  r: number;
+  /** 떨어진 서버 틱. 날아가는 중이면 0 */
+  endTick: number;
+  /** 떨어진 곳까지의 거리 (px, endTick 이 있을 때만) */
+  dist: number;
+  /** 맞은 사람 sessionId (8-3). 땅·장애물에 떨어졌으면 "" */
+  hit: string;
+}
+
+/** 굴리거나 놓아둔 큰 눈덩이 (8-4) */
+export interface BigBallView {
+  /** 가운데 (px) */
+  x: number;
+  y: number;
+  /** 반지름 (px). SNOW_ROLL_START_R ~ SNOW_ROLL_MAX_R */
+  r: number;
+  /** 굴리거나 안고 있는 사람 sessionId. 놓아둔 것은 "" */
+  roller: string;
+  /** 안아 들고 있는지 (roller 가 있을 때만). 아니면 굴리는 중 */
+  carried: boolean;
+  /** 마지막으로 굴린(놓은) 서버 틱. SNOW_BIG_KEEP_SEC 동안 안 건드리면 녹는다 */
+  tick: number;
+}
+
+/** 완성된 눈사람 (8-5) */
+export interface SnowmanView {
+  /** 아래 눈덩이 가운데 (px) */
+  x: number;
+  y: number;
+  /** 아래·위 눈덩이 반지름 (px) */
+  bottom: number;
+  top: number;
+  /** shared SNOWMAN_KINDS */
+  kind: string;
+  /** 위가 더 커서 거꾸로 선 눈사람 (작은 아래 눈덩이가 머리, 큰 위 눈덩이가 몸통) */
+  upside: boolean;
+  /** 보는 방향 (라디안, 화면 yaw). 만든 사람 쪽을 본다 */
+  yaw: number;
+  /** 세운 서버 틱. SNOWMAN_KEEP_SEC 뒤 녹는다 */
+  tick: number;
+}
+
+/** 눈오리 집게 (8-6) */
+export interface TongsView {
+  /** 놓인 자리, 들고 있으면 든 사람 발밑 (px) */
+  x: number;
+  y: number;
+  /** 들고 있는 사람 sessionId. 놓여 있으면 "" */
+  holder: string;
+}
+
+/** 눈오리 (8-7) */
+export interface DuckView {
+  /** 자리 (px) */
+  x: number;
+  y: number;
+  /** 보는 방향 (라디안, 화면 yaw). 찍은 사람이 보던 쪽 */
+  yaw: number;
+  /** 찍은 서버 틱. SNOW_DUCK_KEEP_SEC 뒤 녹는다 */
+  tick: number;
+}
+
 /** 서버 상태 최상위 (클라이언트가 읽는 형태) */
 export interface ParkStateView {
   /** 서버 틱 번호. tick * TICK_MS = 서버 시간(ms) */
@@ -191,6 +315,16 @@ export interface ParkStateView {
   trucks: Map<string, TruckView>;
   /** 동물 id → 동물 */
   animals: Map<string, AnimalView>;
+  /** 날아가는·막 떨어진 눈덩이 (8-2) */
+  snowballs: Map<string, SnowballView>;
+  /** 큰 눈덩이 (8-4) */
+  bigballs: Map<string, BigBallView>;
+  /** 눈사람 (8-5) */
+  snowmen: Map<string, SnowmanView>;
+  /** 눈오리 집게 (8-6) */
+  tongs: Map<string, TongsView>;
+  /** 눈오리 (8-7) */
+  ducks: Map<string, DuckView>;
   /** 채널 번호 (1부터, 화면 표시용) */
   channel: number;
 }

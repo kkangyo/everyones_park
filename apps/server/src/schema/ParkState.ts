@@ -48,6 +48,12 @@ export const PlayerState = schema(
     /** 마지막 이모티콘 (5-4). 보낸 적 없으면 emote = "", emoteTick = 0 */
     emote: t.string().default(""),
     emoteTick: t.uint32().default(0),
+    /** 눈 놀이 (Phase 8). shared SNOW_STATES, snowTick = 바뀐 틱 */
+    snow: t.string().default(""),
+    snowTick: t.uint32().default(0),
+    /** 눈덩이에 맞은 틱 (8-3). 0 = 맞은 적 없음 */
+    dizzyTick: t.uint32().default(0),
+    knockdown: t.boolean().default(false),
   },
   "PlayerState",
 );
@@ -85,6 +91,78 @@ export const AnimalState = schema(
 );
 export type AnimalState = SchemaType<typeof AnimalState>;
 
+/** 날아가는 눈덩이 (8-2). shared SnowballView 참고. 위치는 출발점·방향·틱으로 계산한다 */
+export const SnowballState = schema(
+  {
+    owner: t.string().default(""),
+    x: t.number().default(0),
+    y: t.number().default(0),
+    dx: t.number().default(0),
+    dy: t.number().default(0),
+    launchTick: t.uint32().default(0),
+    range: t.number().default(0),
+    r: t.number().default(0),
+    endTick: t.uint32().default(0),
+    dist: t.number().default(0),
+    hit: t.string().default(""),
+  },
+  "SnowballState",
+);
+export type SnowballState = SchemaType<typeof SnowballState>;
+
+/** 큰 눈덩이 (8-4). shared BigBallView 참고 */
+export const BigBallState = schema(
+  {
+    x: t.number().default(0),
+    y: t.number().default(0),
+    r: t.number().default(0),
+    roller: t.string().default(""),
+    carried: t.boolean().default(false),
+    tick: t.uint32().default(0),
+  },
+  "BigBallState",
+);
+export type BigBallState = SchemaType<typeof BigBallState>;
+
+/** 눈사람 (8-5). shared SnowmanView 참고 */
+export const SnowmanState = schema(
+  {
+    x: t.number().default(0),
+    y: t.number().default(0),
+    bottom: t.number().default(0),
+    top: t.number().default(0),
+    kind: t.string().default(""),
+    upside: t.boolean().default(false),
+    yaw: t.number().default(0),
+    tick: t.uint32().default(0),
+  },
+  "SnowmanState",
+);
+export type SnowmanState = SchemaType<typeof SnowmanState>;
+
+/** 눈오리 집게 (8-6). shared TongsView 참고 */
+export const TongsState = schema(
+  {
+    x: t.number().default(0),
+    y: t.number().default(0),
+    holder: t.string().default(""),
+  },
+  "TongsState",
+);
+export type TongsState = SchemaType<typeof TongsState>;
+
+/** 눈오리 (8-7). shared DuckView 참고 */
+export const DuckState = schema(
+  {
+    x: t.number().default(0),
+    y: t.number().default(0),
+    yaw: t.number().default(0),
+    tick: t.uint32().default(0),
+  },
+  "DuckState",
+);
+export type DuckState = SchemaType<typeof DuckState>;
+
 export const ParkState = schema(
   {
     /** 서버 틱 번호. 클라이언트가 다른 사람 위치를 서버 시간 기준으로 보간하는 데 쓴다 */
@@ -95,6 +173,16 @@ export const ParkState = schema(
     trucks: t.map(TruckState),
     /** 동물 id → 동물 (맵 animals 레이어) */
     animals: t.map(AnimalState),
+    /** id → 날아가는·막 떨어진 눈덩이 (8-2) */
+    snowballs: t.map(SnowballState),
+    /** id → 큰 눈덩이 (8-4) */
+    bigballs: t.map(BigBallState),
+    /** id → 눈사람 (8-5) */
+    snowmen: t.map(SnowmanState),
+    /** id → 눈오리 집게 (8-6) */
+    tongs: t.map(TongsState),
+    /** id → 눈오리 (8-7) */
+    ducks: t.map(DuckState),
     /** 채널 번호 (1부터, 화면 표시용). 방 id 는 길고 읽기 어렵다 */
     channel: t.uint16().default(0),
   },

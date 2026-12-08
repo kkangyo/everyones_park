@@ -1,41 +1,10 @@
 {
-  "app": {
-    "title": "모두의 쉼터",
-    "tagline": "겨울 공원에서 잠깐 쉬어 가요",
-    "loading": "불러오는 중… {percent}%"
-  },
   "lobby": {
-    "tabLogin": "로그인",
-    "tabSignup": "처음이에요",
-    "nickname": "닉네임",
-    "nicknamePlaceholder": "2–10자",
-    "randomNickname": "추천",
-    "randomNicknameTitle": "랜덤 닉네임 추천",
     "nicknameAvailable": "쓸 수 있는 닉네임이에요",
-    "pin": "PIN (숫자 4자리)",
-    "pinConfirm": "PIN 한 번 더",
     "pinHintSignup": "로그인할 때 필요해요. 잊지 않게 기억해 주세요",
-    "character": "캐릭터",
-    "changeCharacter": "캐릭터 바꾸기",
-    "keepCharacter": "캐릭터 그대로 두기",
     "enter": "공원 들어가기",
     "signupEnter": "만들고 들어가기",
-    "entering": "들어가는 중…",
-    "privacy": "닉네임과 암호화한 PIN, 캐릭터 선택만 저장해요"
-  },
-  "character": {
-    "gender": {
-      "male": "남자",
-      "female": "여자"
-    },
-    "face": {
-      "male-handsome": "웨이브 머리",
-      "female-longhair": "긴 생머리"
-    },
-    "outfit": {
-      "black-blazer-handsome": "검은 블레이저",
-      "ivory-sleeveless": "아이보리 민소매"
-    }
+    "entering": "들어가는 중…"
   },
   "error": {
     "NICKNAME_LENGTH": "닉네임은 2–10자로 정해 주세요",
@@ -64,7 +33,6 @@
   },
   "channels": {
     "title": "채널 목록 · 전체 {total}명",
-    "loading": "채널 목록 불러오는 중…",
     "error": "채널 목록을 불러오지 못했어요",
     "row": "채널 {channel}   {players}/{max}명",
     "rowHere": "채널 {channel}   {players}/{max}명 · 지금 여기",
@@ -73,7 +41,6 @@
     "failed": "채널을 옮기지 못했어요. 다시 골라 주세요"
   },
   "settings": {
-    "button": "설정",
     "title": "설정",
     "nicknames": "닉네임 표시",
     "on": "켜짐",
@@ -84,7 +51,6 @@
     "unhide": "다시 보기"
   },
   "player": {
-    "hide": "숨기기",
     "hidden": "{nickname} 님을 숨겼어요. 설정에서 다시 볼 수 있어요"
   },
   "announce": {
@@ -99,20 +65,15 @@
     "compact": "오늘 {visitors}명 · 인기 {item}",
     "compactNoSnack": "오늘 {visitors}명 방문"
   },
-  "minimap": {
-    "legend": "● 나  ■ 간식 트럭"
-  },
   "truck": {
     "hint": "Space 주문",
     "cooking": "만드는 중",
-    "waiting": "대기 {count}명",
-    "menuClose": "Esc 닫기"
+    "waiting": "대기 {count}명"
   },
   "order": {
     "waiting": "{item} 주문 · 대기 {pos}번째",
     "ordering": "{item} 주문 중…",
-    "cooking": "{item} 만드는 중… {sec}초",
-    "cancel": "취소"
+    "cooking": "{item} 만드는 중… {sec}초"
   },
   "notice": {
     "HANDS_FULL": "손이 꽉 찼어요",
@@ -121,7 +82,20 @@
     "INVALID_ORDER": "주문할 수 없는 메뉴예요",
     "ORDER_CANCELLED_FAR": "트럭에서 멀어져서 {item} 주문이 취소됐어요",
     "ORDER_READY": "{item} 나왔어요! (Q: 먹기)",
-    "SEAT_FULL": "자리가 다 찼어요"
+    "SEAT_FULL": "자리가 다 찼어요",
+    "SNOW_HANDS_BUSY": "손이 비어야 눈을 뭉칠 수 있어요",
+    "SNOW_MELTED": "놀이마당을 벗어나서 눈덩이가 녹았어요",
+    "SNOW_ROLL_BLOCKED": "더 굴릴 수 없어서 내려놓았어요",
+    "SNOW_PUT_BLOCKED": "여기에는 내려놓을 수 없어요",
+    "SNOW_CARRY_EDGE": "놀이마당 밖으로는 가져갈 수 없어요",
+    "SNOW_TONGS_EDGE": "집게는 놀이마당 밖으로 가져갈 수 없어요",
+    "SNOW_DUCK_BLOCKED": "여기에는 눈오리를 놓을 수 없어요"
+  },
+  "snow": {
+    "dizzy": "헤롱헤롱~",
+    "knock": "꽈당!",
+    "snowman": "눈사람 완성! ⛄",
+    "duck": "꾹!"
   },
   "eat": {
     "bite": "냠",
@@ -149,9 +123,18 @@
     "sit": "앉기",
     "stand": "일어나기",
     "eat": "먹기",
-    "pet": "쓰다듬기"
-  },
-  "controls": {
-    "help": "WASD·클릭 이동 · Space 주문 · Q 먹기 (내 캐릭터 클릭: 고르기) · E·자리 클릭 앉기/일어나기 · 1–8 이모티콘 · F 고양이 쓰다듬기 · M 소리 켜기/끄기"
+    "pet": "쓰다듬기",
+    "scoop": "눈 뭉치기",
+    "throw": "던지기",
+    "aimRelease": "놓으면 던지기",
+    "aimCancel": "놓으면 취소",
+    "roll": "굴리기",
+    "release": "내려놓기",
+    "lift": "들기",
+    "put": "내려놓기",
+    "stack": "올리기",
+    "pickTongs": "집게 줍기",
+    "dropTongs": "집게 내려놓기",
+    "duck": "눈오리 찍기"
   }
 }

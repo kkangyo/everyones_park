@@ -37,6 +37,7 @@ import { HandsSystem } from "../systems/hands";
 import { RateLimiter } from "../systems/rateLimit";
 import type { StatsService } from "../systems/stats";
 import { SeatSystem } from "../systems/seats";
+import { SnowSystem } from "../systems/snow";
 import { TruckSystem } from "../systems/truck";
 
 const log = createLogger("room");
@@ -135,6 +136,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private seats!: SeatSystem;
   private emotes!: EmoteSystem;
   private cats!: CatSystem;
+  private snow!: SnowSystem;
   private stats!: StatsService;
   /** 요청 횟수 제한 (7-1). 넘치면 버리고 로그 */
   private readonly limiter = new RateLimiter((sessionId, type, count) => {
@@ -200,6 +202,10 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       if (typeof message === "object" && message !== null) this.cats.pet(client.sessionId, (message as Record<string, unknown>).animal);
     });
 
+    // 설원 놀이마당 눈 놀이 (Phase 8)
+    this.snow = new SnowSystem(this.state, this.map.snowPlay, this.map.grid, (sessionId, msg) => this.notify(sessionId, msg));
+    this.on(MSG.snow, (client, message) => this.snow.handle(client.sessionId, message));
+
     // 3D SD 꾸미기 (접속해 있는 동안만)
     this.on(MSG.look, (client, message) => {
       const player = this.state.players.get(client.sessionId);
@@ -264,6 +270,10 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     player.seatSlot = 0;
     player.emote = "";
     player.emoteTick = 0;
+    player.snow = "";
+    player.snowTick = 0;
+    player.dizzyTick = 0;
+    player.knockdown = false;
     this.state.players.set(client.sessionId, player);
     this.inputQueues.set(client.sessionId, []);
     this.inputCredits.set(client.sessionId, 0);
@@ -305,6 +315,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.limiter.forget(client.sessionId);
     this.trucks.cancel(client.sessionId);
     this.cats.onLeave(client.sessionId);
+    this.snow.onLeave(client.sessionId);
     const player = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
     this.inputQueues.delete(client.sessionId);
@@ -367,6 +378,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.trucks.tick(this.state.tick);
     this.hands.tick(this.state.tick);
     this.cats.tick(this.state.tick);
+    this.snow.tick(this.state.tick);
   }
 
   /** 한 사람에게만 보내는 알림 (주문 결과 등) */
@@ -382,8 +394,14 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       player.seq = input.seq;
       return;
     }
+    if (this.snow.isDizzy(player)) {
+      // 눈덩이에 맞아 헤롱헤롱하는 동안은 움직이지 않는다 (클라이언트도 입력을 멈춘다)
+      player.moving = false;
+      player.seq = input.seq;
+      return;
+    }
     const prev = { x: player.x, y: player.y };
-    const next = step(prev, input, TICK_SEC, this.map.grid, this.othersOf(sessionId));
+    const next = step(prev, input, TICK_SEC, this.map.grid, this.othersOf(sessionId), this.snow.walkSpeedOf(sessionId, player));
     player.x = next.x;
     player.y = next.y;
     player.facing = facingFromInput(input, player.facing as Facing);

@@ -65,7 +65,7 @@ for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
 {
   const cls = new Uint8Array(MW * MH);
   const pad = (l, t, r, b) => { for (let y = Math.max(0, t); y <= Math.min(MH - 1, b); y++) for (let x = Math.max(0, l); x <= Math.min(MW - 1, r); x++) cls[y * MW + x] = 2; };
-  for (const o of layer("trucks").objects) pad(Math.floor(o.x / 32) - 2, Math.floor(o.y / 32) - 2, Math.ceil((o.x + o.width) / 32) + 1, Math.ceil((o.y + o.height) / 32) + 2);
+  for (const o of layer("trucks").objects) pad(Math.floor(o.x / 32) - 2, Math.floor(o.y / 32) - 2, Math.ceil((o.x + o.width) / 32) + 2, Math.ceil((o.y + o.height) / 32) + 2);
   for (const o of [...layer("seats").objects, ...(layer("tables")?.objects || [])]) pad(Math.floor(o.x / 32) - 1, Math.floor(o.y / 32) - 1, Math.ceil((o.x + o.width) / 32), Math.ceil((o.y + o.height) / 32));
   for (let i = 0; i < MW * MH; i++) { const t = GROUND[i]; if (t === G.ice || t === G.bridge) cls[i] = 1; else if (t === G.plaza || t === G.stage) cls[i] = 2; }
   const seen = new Uint8Array(MW * MH);
@@ -466,19 +466,35 @@ function buildLamps() {
 }
 buildLamps();
 
-// ───────── 간식 트럭 8대 (trucks 레이어 + shared/data/trucks.json) ─────────
-const TRUCK_COLOR = { eomuk: 0x82b6e3, bungeoppang: 0x8fd8c4, hotteok: 0xf0b25a, goguma: 0xb592d6, gyeranppang: 0xf3d06a, drink: 0x89cfe6, kkochi: 0xe89a6a };
+// ───────── 간식 가게 4곳 (trucks 레이어 + shared/data/trucks.json) ─────────
+const TRUCK_COLOR = { eomuk: 0x82b6e3, bungeoppang: 0x8fd8c4, hotteok: 0xf0b25a, drink: 0x89cfe6 };
 const trucks = [];
 let disposed = false;
 const truckModelLoads = [];
 // Meshy 가게(scripts/optimize-food-truck.mjs)는 원래 비율 그대로, 앞 = +Z. 모두 음료 트럭과 같은 높이(SHOP_H)로 맞춰 크기를 통일한다.
 // 지도의 가게 칸은 몸체만 막는다: 포장마차는 가운데 수레(6×5)만 가게 칸이고, 양옆 천막(식사 자리)이 칸 밖으로 wings 만큼씩 나온다
+// width 가 있으면 높이 대신 폭으로 맞춘다 (호떡 수레는 음료 트럭 폭 7.1m 에 맞춰 전체 크기를 비슷하게).
+// lamps: 가게 안을 밝히는 전구 [x, y, z] (가게 폭·높이·깊이 대비 비율, 가운데 0 · 바닥 0 · 앞 +0.5)
+// metalness: Meshy 재질의 금속성을 이 배율로 낮춘다 (금속성이 높으면 환경맵이 없어 전구를 켜도 검게 보인다)
 const SHOP_H = 6.15;
 const TRUCK_MODELS = {
   drink: { url: "/models/winter-food-truck-tea-optimized.glb", interior: true },
   bungeoppang: { url: "/models/winter-bungeoppang-shop-optimized.glb" },
-  eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45 },
+  eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45, lamps: [[-0.08, 0.5, 0.15], [0.08, 0.5, 0.15], [-0.32, 0.5, 0.15], [0.32, 0.5, 0.15]] },
+  hotteok: { url: "/models/winter-hotteok-cart-optimized.glb", width: 7.1, metalness: 0.35, lamps: [[-0.25, 0.62, 0.15], [0, 0.62, 0.05], [0.25, 0.62, 0.15]] },
 };
+// 어두운 가게 속을 밝히는 따뜻한 전구들. 그림자는 만들지 않는다 (가게마다 몇 개뿐이라 가볍다)
+function lightShopInterior(model, parent, size, { lamps, metalness = 1 }) {
+  if (metalness !== 1) model.traverse((mesh) => {
+    if (mesh.isMesh) for (const material of (Array.isArray(mesh.material) ? mesh.material : [mesh.material])) if (material?.isMeshStandardMaterial) material.metalness *= metalness;
+  });
+  for (const [fx, fy, fz] of lamps) {
+    const lamp = new THREE.PointLight(0xffd59a, 1.6, Math.max(size.x, size.z) * 0.75, 1.6);
+    lamp.name = "shop-interior-lamp";
+    lamp.position.set(fx * size.x, fy * size.y, fz * size.z);
+    parent.add(lamp);
+  }
+}
 function lightTruckInterior(model, parent, width) {
   const unit = width / 7.075;
   // Meshy merged the lamp, food and body into one mesh. Restrict the fill to
@@ -490,9 +506,12 @@ function lightTruckInterior(model, parent, width) {
       material.onBeforeCompile = (shader) => {
         shader.uniforms.truckOrigin = { value: parent.position };
         shader.uniforms.truckLightScale = { value: unit };
-        shader.vertexShader = `uniform vec3 truckOrigin; uniform float truckLightScale; varying vec3 vTruckPosition;\n${shader.vertexShader}`
+        shader.uniforms.truckYaw = { value: parent.rotation.y };
+        shader.vertexShader = `uniform vec3 truckOrigin; uniform float truckLightScale; uniform float truckYaw; varying vec3 vTruckPosition;\n${shader.vertexShader}`
           .replace("#include <worldpos_vertex>", `#include <worldpos_vertex>
-            vTruckPosition = ((modelMatrix * vec4(transformed, 1.0)).xyz - truckOrigin) / truckLightScale;`);
+            vec3 truckOffset = (modelMatrix * vec4(transformed, 1.0)).xyz - truckOrigin;
+            vTruckPosition = vec3(truckOffset.x * cos(truckYaw) - truckOffset.z * sin(truckYaw), truckOffset.y,
+              truckOffset.x * sin(truckYaw) + truckOffset.z * cos(truckYaw)) / truckLightScale;`);
         shader.fragmentShader = `varying vec3 vTruckPosition;\n${shader.fragmentShader}`
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
             float truckInterior = smoothstep(-1.25, -0.85, vTruckPosition.x)
@@ -506,7 +525,7 @@ function lightTruckInterior(model, parent, width) {
               length((vTruckPosition - vec3(0.45, 3.35, 1.3)) / vec3(0.23, 0.19, 0.23)));
             totalEmissiveRadiance += vec3(2.0, 1.25, 0.4) * truckBulb;`);
       };
-      material.customProgramCacheKey = () => "winter-truck-interior-v1";
+      material.customProgramCacheKey = () => "winter-truck-interior-v2";
       material.needsUpdate = true;
     }
   });
@@ -528,16 +547,23 @@ function disposeModel(model) {
   geometries.forEach((g) => g.dispose()); textures.forEach((t) => t.dispose());
 }
 const shopLibrary = window.ParkShops.createLibrary(THREE);
+// 가게 앞(주문 창)이 보는 방향 = 지도 트럭 오브젝트의 facing 속성 (없으면 down = +Z). 모델은 앞이 +Z 라 그만큼 돌린다
+const TRUCK_YAW = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 2 };
 for (const o of layer("trucks").objects) {
   const def = TRUCK_DEF.get(o.name); if (!def) continue;
-  const x0 = o.x / 32, z0 = o.y / 32, w = o.width / 32, d = o.height / 32, C = TRUCK_COLOR[o.name] || 0x8fd8c4;
+  const yaw = TRUCK_YAW[o.properties?.find((p) => p.name === "facing")?.value] ?? 0, side = Math.abs(Math.sin(yaw)) > 0.5;
+  // w = 가게 폭(좌우), d = 깊이(앞뒤): 옆을 보는 가게는 지도 칸의 가로·세로가 바뀐다
+  const cx = (o.x + o.width / 2) / 32, cz = (o.y + o.height / 2) / 32, w = (side ? o.height : o.width) / 32, d = (side ? o.width : o.height) / 32, C = TRUCK_COLOR[o.name] || 0x8fd8c4;
+  // 가게 기준 좌표(오른쪽 lx, 앞쪽 lz) → 지도 좌표
+  const at = (lx, lz) => ({ x: cx + lx * Math.cos(yaw) + lz * Math.sin(yaw), z: cz - lx * Math.sin(yaw) + lz * Math.cos(yaw) });
   const name = def.name.ko;
   const t = new THREE.Group(), fallback = shopLibrary.create(o.name, name);
   t.add(fallback);
-  // Keep the map footprint and server's +Z ordering approach when resized.
+  // Keep the map footprint and server's ordering approach when resized.
   fallback.scale.set(w / 3, TRUCK_MODELS[o.name] ? w / 3 : 1, d / 2);
   const modelDef = TRUCK_MODELS[o.name], modelUrl = modelDef?.url;
-  t.position.set(x0 + w / 2, heightAt(x0 + w / 2, z0 + d + 0.5), z0 + d / 2);
+  const ground = at(0, d / 2 + 0.5);
+  t.position.set(cx, heightAt(ground.x, ground.z), cz); t.rotation.y = yaw;
   t.userData.truck = o.name; scene.add(t);
   if (modelUrl) {
     t.userData.modelStatus = "loading";
@@ -550,12 +576,13 @@ for (const o of layer("trucks").objects) {
       model.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3());
       if (!(size.x > 0 && size.y > 0 && size.z > 0)) { disposeModel(model); throw new Error("Empty truck model bounds"); }
-      const scale = SHOP_H / size.y;
+      const scale = modelDef.width ? modelDef.width / size.x : SHOP_H / size.y;
       model.scale.multiplyScalar(scale);
       model.position.set(-(bounds.min.x + bounds.max.x) * scale / 2, -bounds.min.y * scale, -(bounds.min.z + bounds.max.z) * scale / 2);
       model.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
       t.add(model); fallback.visible = false;
       if (modelDef.interior) lightTruckInterior(model, t, size.x * scale);
+      if (modelDef.lamps) lightShopInterior(model, t, size.clone().multiplyScalar(scale), modelDef);
       t.userData.labelHeight = size.y * scale + 0.3;
       const truck = trucks.find((entry) => entry.group === t);
       if (truck) truck.steam.y = t.position.y + size.y * scale * 0.45;
@@ -564,12 +591,13 @@ for (const o of layer("trucks").objects) {
       if (!disposed) { t.userData.modelStatus = "error"; console.error(`Failed to load truck model: ${modelUrl}`, error); }
     }));
   }
-  // 가로등 (옆으로 넓은 가게는 그 바깥에)
-  const lx = x0 - 0.5 - (modelDef?.wings ?? 0), lz = z0 + d + 0.4;
+  // 가로등: 가게 앞 왼쪽 (옆으로 넓은 가게는 그 바깥에)
+  const { x: lx, z: lz } = at(-w / 2 - 0.5 - (modelDef?.wings ?? 0), d / 2 + 0.4);
   const ly = heightAt(lx, lz);
   cyl(0.08, 0.12, 1.8, 0x55607a, lx, ly + 0.9, lz, null, 10); cyl(0.17, 0.2, 0.14, 0x55607a, lx, ly + 0.07, lz, null, 12);
   const lb = M(SPH, glowM(0xffdc96), lx, ly + 2.02, lz); lb.scale.setScalar(0.22); lb.castShadow = false; cyl(0.15, 0.2, 0.1, 0x55607a, lx, ly + 2.24, lz, null, 12); M(SPH, 0xffffff, lx, ly + 2.3, lz).scale.set(0.15, 0.07, 0.15); glow(lx, ly + 2.0, lz, 1.5);
-  trucks.push({ id: o.name, def, name, group: t, front: new THREE.Vector3(x0 + w / 2, 0, z0 + d + 0.55), steam: new THREE.Vector3(x0 + w / 2 - 0.4, 1.2 + t.position.y, z0 + d / 2 + 0.5), color: C, obj: o });
+  const front = at(0, d / 2 + 0.55), steam = at(-0.4, 0.5);
+  trucks.push({ id: o.name, def, name, group: t, front: new THREE.Vector3(front.x, 0, front.z), steam: new THREE.Vector3(steam.x, 1.2 + t.position.y, steam.z), color: C, obj: o });
 }
 
 

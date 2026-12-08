@@ -22,6 +22,7 @@ export const RATE_RULES: Readonly<Record<string, RateRule>> = {
   [MSG.stand]: { perSec: 3, burst: 5 },
   [MSG.pet]: { perSec: 3, burst: 5 },
   [MSG.look]: { perSec: 2, burst: 4 },
+  [MSG.snow]: { perSec: 3, burst: 5 },
 };
 
 /** 규칙이 없는 메시지 종류 */

@@ -11,3 +11,4 @@ export * from "./food";
 export * from "./seats";
 export * from "./emotes";
 export * from "./animals";
+export * from "./snowplay";

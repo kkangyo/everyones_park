@@ -32,12 +32,15 @@ for (const first of MENU.values()) for (const second of MENU.values()) {
   pairs++;
 }
 // Check real order entry, cooking and delivery for each combination too.
+let orders = 0;
 for (const held of [null, ...MENU.keys()]) for (const item of MENU.values()) {
   const state = new ParkState(), player = new PlayerState(), hands = new HandsSystem(state);
   state.players.set("test", player);
   if (held) hands.give(player, held);
-  const def = [...TRUCKS.values()].find((truck) => truck.menu.includes(item.id))!;
-  const placement = { def, box: { left: 0, top: 0, right: 96, bottom: 96 } };
+  const def = [...TRUCKS.values()].find((truck) => truck.menu.includes(item.id));
+  if (!def) continue; // 파는 가게가 없는 메뉴
+  orders++;
+  const placement = { def, box: { left: 0, top: 0, right: 96, bottom: 96 }, facing: "down" as const };
   Object.assign(player, truckFrontPoint(placement));
   const notices: string[] = [], served: string[] = [];
   const trucks = new TruckSystem(state, [placement], hands, (_, msg) => notices.push(msg.code), (id) => served.push(id));
@@ -56,4 +59,4 @@ for (const held of [null, ...MENU.keys()]) for (const item of MENU.values()) {
   }
 }
 assert.equal(canHoldFood([], "unknown"), false);
-console.log(`OK: all ${MENU.size} menu classifications, ${pairs} hold/consume/refill combinations, ${(MENU.size + 1) * MENU.size} order/delivery combinations`);
+console.log(`OK: all ${MENU.size} menu classifications, ${pairs} hold/consume/refill combinations, ${orders} order/delivery combinations`);
