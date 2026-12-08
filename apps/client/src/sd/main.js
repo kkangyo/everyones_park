@@ -74,6 +74,7 @@ import {
 import { initSideControls } from "./side-controls.js";
 import { BITES, loadFoodSprites } from "./food-sprites.js";
 import { createArmIK } from "./arm-ik.js";
+import { startEditor } from "./editor.js";
 import { DEBUG, DEV_KEYS, LAG_MS } from "../debug";
 import { localized, t, translate } from "../i18n";
 import { PathFollower } from "../input/pathFollower";
@@ -101,7 +102,9 @@ if (!THREE || !SPR) throw new Error("three.min.js / sprites-data.js 를 불러�
 // 시험 스위치
 // ACCOUNT_FORM: false 면 닉네임·PIN 입력을 숨기고, 이 기기에 저장한 손님 계정(무작위 닉네임 + PIN)으로 자동 로그인한다
 const ACCOUNT_FORM = false;
-const MAP = await fetch("/maps/park.json").then((r) => { if (!r.ok) throw new Error(`park.json ${r.status}`); return r.json(); });
+// 지도 편집 모드 (/?edit): 개발 서버(pnpm dev)의 저장 통로가 디스크 지도를 줄 때만 켠다. 운영에는 통로가 없어서 그냥 게임이 열린다
+const EDIT_MODE = /[?&]edit\b/.test(location.search) && await fetch("/__mapedit/map").then((r) => (r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : null)).catch(() => null);
+const MAP = EDIT_MODE || await fetch("/maps/park.json").then((r) => { if (!r.ok) throw new Error(`park.json ${r.status}`); return r.json(); });
 const MW = MAP.width, MH = MAP.height;
 const layer = (n) => MAP.layers.find((l) => l.name === n);
 const GROUND = layer("ground").data, OBST = layer("obstacles").data;
@@ -157,10 +160,20 @@ function glow(x, y, z, size, p, op = 0.8) { const s = new THREE.Sprite(new THREE
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); const rr = (a, b) => a + (b - a) * rnd();
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-// Shared scenery is also used by /park3d/?edit. Keep asset models and terrain in world.js.
-const world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer);
+// 공원 풍경(지형·나무·가게 모델)은 world.js. 지도 편집 모드에서는 지도를 고칠 때마다 rebuildWorld() 로 다시 세운다
+let world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer);
 scene.add(world.root);
-const { heightAt, inside, SEATS, trucks } = world;
+let inside = world.inside;
+const heightAt = (x, z) => world.heightAt(x, z), SEATS = [...world.SEATS], trucks = [...world.trucks];
+function rebuildWorld() {
+  world.dispose();
+  world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer); scene.add(world.root);
+  inside = world.inside;
+  SEATS.splice(0, SEATS.length, ...world.SEATS); trucks.splice(0, trucks.length, ...world.trucks);
+  // 트럭 칸(주문 자리·작은 지도)은 지도에서 다시 읽는다 (편집기가 트럭을 옮겼을 수 있다)
+  const places = new Map(truckPlacementsFromTiled(MAP, "trucks").map((p) => [p.def.id, p]));
+  for (const tr of trucks) tr.place = places.get(tr.id);
+}
 
 // ───────── 눈·김 ─────────
 const SNOW_MAX = QUAL.snow, snowGeo = new THREE.BufferGeometry();
@@ -1494,7 +1507,7 @@ function updateCamera(dt) {
   if (dt > 0) { tmp.subVectors(state.pos, lastPos).divideScalar(dt).setY(0); if (tmp.lengthSq() > 36) tmp.set(0, 0, 0); vel.lerp(tmp, 1 - Math.exp(-dt * 3)); } lastPos.copy(state.pos);
   const pick = state.mode === "pick", k = 1 - Math.exp(-dt * 6);
   // 고르는 동안은 얼굴 앞 가까이, 들어가면 저장한 시점으로 물러난다
-  want.set(state.pos.x, state.pos.y + (pick ? 0.8 : 0.6), state.pos.z); if (!pick) want.addScaledVector(vel, 0.35);
+  want.set(state.pos.x, state.pos.y + (pick ? 0.8 : 0.6), state.pos.z); if (!pick && state.mode !== "edit") want.addScaledVector(vel, 0.35);
   camTarget.lerp(want, 1 - Math.exp(-dt * (pick ? 6 : 4.5)));
   camS.yaw = turn(camS.yaw, pick ? yawOf("down") : view.yawT, k * 1.2); camS.pitch = ease(camS.pitch, pick ? 0.14 : view.pitchT, k * 1.2);
   camS.dist = ease(camS.dist, pick ? 5.6 : view.distT, k); camS.off = ease(camS.off, pick ? 0.14 : 0, k);
@@ -1550,10 +1563,10 @@ const touches = new Map();
 const clampPitch = (p) => Math.max(PITCH[0], Math.min(PITCH[1], p));
 function rotateView(dYaw, dPitch) { view.yawT += dYaw; view.pitchT = clampPitch(view.pitchT + dPitch); saveView(); }
 function zoomBy(f) { view.distT = Math.max(DIST[0], Math.min(DIST[1], view.distT * f)); saveView(); }
-const saveView = () => { try { localStorage.setItem("parkSdView", JSON.stringify({ yaw: view.yawT, pitch: view.pitchT, dist: view.distT })); } catch {} };
+const saveView = () => { if (state.mode === "edit") return; try { localStorage.setItem("parkSdView", JSON.stringify({ yaw: view.yawT, pitch: view.pitchT, dist: view.distT })); } catch {} };
 try { const v = JSON.parse(localStorage.getItem("parkSdView") || "null"); if (v && isFinite(v.yaw) && isFinite(v.pitch)) { view.yawT = v.yaw; view.pitchT = clampPitch(v.pitch); if (isFinite(v.dist)) view.distT = Math.max(DIST[0], Math.min(DIST[1], v.dist)); } } catch {}
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (state.mode === "play") zoomBy(Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0015)))); }, { passive: false });
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (state.mode === "play" || state.mode === "edit") zoomBy(Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0015)))); }, { passive: false });
 const pinchDist = () => { const [a, b] = [...touches.values()]; return Math.hypot(b.x - a.x, b.y - a.y); };
 // look: 오른쪽 아래를 끌어 시점 돌리기 (좌우 = 빙 돌기, 위아래 = 내려다보는 각도)
 let swipe = null, look = null;
@@ -1600,6 +1613,13 @@ addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
   const k = e.key.toLowerCase();
   if (state.mode === "pick") { if (k === "arrowleft") choosePreset(state.preset - 1); if (k === "arrowright") choosePreset(state.preset + 1); if (k === "enter") enterPark(); return; }
+  if (state.mode === "edit") {
+    // 편집 모드: 편집기 단축키, 아니면 시점 (Z·X·[·] 돌리기, +·- 확대, M 지도). WASD·방향키는 화면 옮기기
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+    keys.add(k);
+    if (!editor.key(k, e)) { if (k === "z" || k === "[") rotateView(-Math.PI / 4, 0); if (k === "x" || k === "]") rotateView(Math.PI / 4, 0); if (k === "=" || k === "+") zoomBy(0.8); if (k === "-") zoomBy(1.25); if (k === "m") openMap(); if (k === "escape") closeMap(); }
+    return;
+  }
   if (state.mode !== "play") return;
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault(); // 페이지가 스크롤되지 않게
   keys.add(k);
@@ -1627,7 +1647,9 @@ const LANDMARKS = layer("landmarks").objects.map((o) => ({ name: prop(o, "label"
 const mapCv = $("mapCanvas"), MS = 4;
 mapCv.width = MW * MS; mapCv.height = MH * MS;
 const mapBase = document.createElement("canvas"); mapBase.width = MW * MS; mapBase.height = MH * MS;
-{
+drawMapBase();
+/** 큰 지도·작은 지도의 바탕 (바닥색·장애물·높낮이 음영). 지도 편집 모드에서는 고칠 때마다 다시 그린다 */
+function drawMapBase() {
   const g = mapBase.getContext("2d"), col = { [G.snow]: "#f2f5fb", [G.snow2]: "#eaeff8", [G.path]: "#d9cfc6", [G.plaza]: "#e6d9cc", [G.ice]: "#a9d3ee", [G.outside]: "#8f9bbd", [G.bridge]: "#b69b72", [G.stage]: "#c9c2b6" };
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     const o = OBST[y * MW + x]; let c = window.ParkGround.byId.get(MAP.editor3d?.groundStyles?.[y * MW + x])?.color || col[groundAt(x, y)] || col[G.snow];
@@ -1660,7 +1682,8 @@ function closeMap() { $("mapModal").classList.add("hidden"); }
 mapCv.addEventListener("click", (e) => {
   const r = mapCv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * MW, z = (e.clientY - r.top) / r.height * MH;
   let best = null, bd = 6; for (const tr of trucks) { const d = Math.hypot(x - tr.front.x, z - (tr.front.z - 1.2)); if (d < bd) { bd = d; best = tr; } }
-  closeMap(); if (state.mode !== "play") return;
+  closeMap(); if (state.mode === "edit") { state.pos.set(x, heightAt(x, z), z); return; } // 편집 모드: 누른 곳을 화면 가운데로
+  if (state.mode !== "play") return;
   const go = () => { if (best) { toast(`${best.name}(으)로 가는 중`, 1600); interactTruck(best, true); } else if (walkTo({ x: x * 32, y: z * 32 })) toast("걸어가는 중", 1200); else toast(t("move.blocked"), 1400); };
   pending = null; if (sim.seated) { afterStand = go; requestStand(); } else go();
 });
@@ -1995,6 +2018,7 @@ function frame() {
 /** 한 프레임의 게임 진행 (그리기 전까지) */
 function update(dt, now, nowMs) {
   world.update(now);
+  if (state.mode === "edit") return updateEdit(dt, now);
   // 고정 틱: 서버와 같은 간격으로 입력을 읽고, 예측 이동하고, 서버로 보낸다 (탭이 멈췄다 돌아와도 한 번에 5틱까지만)
   tickAcc = Math.min(tickAcc + dt * 1000, TICK_MS * 5);
   while (tickAcc >= TICK_MS) { tickAcc -= TICK_MS; fixedTick(); }
@@ -2017,7 +2041,29 @@ function update(dt, now, nowMs) {
   placeShadow(player); for (const r of remotes.values()) placeShadow(r); for (const a of animals.values()) placeShadow(a);
   updateDebug(dt);
 }
-resize(); openPick("enter");
+/** 지도 편집 모드의 한 프레임: 편집기(화면 옮기기·다시 세우기) + 눈 + 카메라. 사람·서버는 없다 */
+function updateEdit(dt, now) {
+  editor.update(dt);
+  for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
+  snow.uTime.value = now; snow.uCenter.value.set(camTarget.x, camTarget.y - 1, camTarget.z);
+  updateCamera(dt);
+  if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); }
+}
+let editor = null;
+/** 지도 편집 모드 시작: 로그인·채널 없이 같은 3D 공원 위에 도구 막대. 시작 위치 위에서 넓게 내려다본다 */
+function startEdit() {
+  state.mode = "edit"; document.body.classList.add("edit");
+  // 편집기는 공원을 넓게: 더 멀리(DIST), 바로 위에서도(PITCH) 볼 수 있게
+  DIST[1] = 120; PITCH[1] = 85 * Math.PI / 180; view.distT = 26;
+  state.pos = new THREE.Vector3(spawn.x / 32, 0, spawn.y / 32); state.pos.y = heightAt(state.pos.x, state.pos.z); camTarget.copy(state.pos); lastPos.copy(state.pos);
+  editor = startEditor({
+    THREE, $, scene, canvas, MAP, layer, prop, G, MW, MH, GROUND, OBST, inside: () => inside, heightAt, M, cyl, SPH, glowM, toast, TRUCK_DEF,
+    rebuildWorld, redrawMap: drawMapBase, setRay, groundPoint, keys, VIEW_T, VIEW_R, focus: state.pos,
+    setPitch: (deg) => { view.pitchT = clampPitch(deg * Math.PI / 180); },
+  });
+  toast("지도 편집 모드 · 클릭으로 하나씩 설치하고, 오른쪽 버튼으로 끌어 화면을 옮겨요", 4000);
+}
+resize(); if (EDIT_MODE) startEdit(); else openPick("enter");
 requestAnimationFrame(frame);
 // 첫 그림이 나온 뒤 불러오는 화면을 걷는다
 requestAnimationFrame(() => { $("boot").classList.add("done"); setTimeout(() => $("boot").remove(), 500); });

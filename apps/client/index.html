@@ -153,6 +153,30 @@
   #lobbyMsg:empty { min-height: 0; margin: 0; }
   .privacy { font-size: 12px; opacity: .6; text-align: center; margin: 8px 0 0; }
   [hidden] { display: none !important; }
+  /* 지도 편집 모드 (/?edit, 개발 서버에서만): 놀이 화면 요소는 숨기고 왼쪽에 도구 막대. 오른쪽 작은 지도·시점 버튼은 그대로 */
+  body.edit #status, body.edit #channels, body.edit #order, body.edit #where, body.edit #helpLine, body.edit #tag, body.edit #emotePal, body.edit #emoteBubble, body.edit #actions, body.edit #pick, body.edit #sideBtns, body.edit #today, body.edit #joy { display: none !important; }
+  #edit { left: 12px; top: calc(env(safe-area-inset-top) + 12px); flex-direction: column; width: 230px; max-width: calc(100vw - 48px); max-height: calc(100dvh - 110px); overflow-y: auto; }
+  #edit button { text-align: left; padding: 7px 9px; }
+  #edit .ePicker { border: 1px solid #d4cfdf; border-radius: 8px; }
+  #edit .ePicker summary { display: flex; align-items: center; gap: 8px; padding: 6px; cursor: pointer; }
+  #edit .ePicker summary::after { content: "▾"; margin-left: auto; }
+  #edit .ePicker[open] summary::after { content: "▴"; }
+  #edit .ePicker img { flex: none; border-radius: 5px; }
+  #edit .ePicker span { min-width: 0; white-space: normal; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  #edit .eChoices { max-height: 280px; overflow-y: auto; padding: 4px; border-top: 1px solid #d4cfdf; }
+  #edit .eChoices strong { display: block; font-size: 12px; padding: 8px 4px 4px; }
+  #edit .eChoices button { display: flex; align-items: center; gap: 8px; width: 100%; margin: 2px 0; border: 2px solid transparent; }
+  #edit .eChoices button[aria-pressed="true"] { border-color: var(--accent); background: #eee6fa; }
+  #edit .ePicker summary:focus-visible, #edit .eChoices button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #edit select { max-width: 100%; }
+  #edit input[type="range"] { width: 100%; }
+  #edit button:disabled { opacity: .4; }
+  #edit hr { width: 100%; border: 0; border-top: 1px dashed #ddd6e8; margin: 2px 0; }
+  #edit .save { background: var(--accent); color: #fff; }
+  #edit .save.clean { background: transparent; color: inherit; }
+  #editInfo { position: absolute; left: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); max-width: calc(100% - 24px); font-size: 13px; color: #fff; background: rgba(43, 40, 64, .78); padding: 6px 10px; border-radius: 10px; white-space: pre-line; pointer-events: none; }
+  #editResult ul { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.5; max-height: 40vh; overflow-y: auto; }
+  #editResult small { display: block; opacity: .6; margin-bottom: 10px; }
 </style>
 </head>
 <body>
@@ -237,6 +261,7 @@ window.addEventListener("error", (e) => window.bootFail(/WebGL/i.test(e.message 
 <script src="/park3d/ground.js"></script>
 <script src="/park3d/winter-shops.js"></script>
 <script src="/park3d/world.js"></script>
+<script src="/park3d/editor-pickers.js"></script>
 <script type="module" src="/src/sd/main.js"></script>
 </body>
 </html>
