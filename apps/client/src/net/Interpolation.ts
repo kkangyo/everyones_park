@@ -24,7 +24,7 @@ const MAX_SNAPSHOTS = 30;
  * 다른 사람·동물 위치 보간 (2-4, 5A-2).
  * 받은 위치를 **서버 시간**과 함께 쌓아 두고, 그려야 할 시점의 위치를 앞뒤 두 개 사이에서 계산한다.
  * 받은 시각이 아니라 서버 틱 시각을 쓰므로 네트워크가 흔들려도 일정한 속도로 보인다.
- * Phaser 를 쓰지 않는 순수 로직.
+ * 화면과 무관한 순수 로직.
  */
 export class SnapshotBuffer<S extends TimedPos = Snapshot> {
   private snaps: S[] = [];

@@ -8,7 +8,7 @@ const BGM_VOLUME = 0.45;
 const SIZZLE_FADE_PER_SEC = 1.5;
 
 /**
- * 3D 화면 소리 (6-2, Phaser 없이 Web Audio). 2D 화면은 world/ParkAudio.ts.
+ * 3D 화면 소리 (6-2, Web Audio).
  * 브라우저는 사용자가 누르기 전에 소리를 막으므로, 첫 클릭·터치·키 입력 때 오디오를 만들고 소리 파일을 받는다
  * (그 전에는 AudioContext 를 만들지 않아 자동재생 경고도 없다). 배경 음악은 start() 를 부른 뒤(공원 입장)부터
  */

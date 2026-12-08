@@ -26,7 +26,7 @@ const proxy: Record<string, string | ProxyOptions> = {
 };
 
 export default defineConfig({
-  // 지도 편집 저장 통로 (pnpm dev 에서만. 운영 빌드에는 없음): /park3d/?edit
+  // 지도 편집 저장 통로 (pnpm dev 에서만. 운영 빌드에는 없음): /?edit
   plugins: [mapEditPlugin()],
   // 리포 루트의 assets/ (맵·타일·스프라이트)를 그대로 제공. 서버도 같은 맵 파일을 읽는다.
   publicDir: "../../assets",
@@ -45,9 +45,7 @@ export default defineConfig({
     proxy,
   },
   build: {
-    // Phaser 자체가 약 1.2MB 라서 기본 경고 기준(500kB)을 넘는다
-    chunkSizeWarningLimit: 1500,
-    // 메인 = 3D SD 겨울 공원 (index.html), 예전 2D 화면은 /2d.html 로 남겨 둔다
-    rollupOptions: { input: { main: "index.html", classic: "2d.html" } },
+    // 메인 = 3D SD 겨울 공원 (index.html). three.js 등은 park3d/ 의 전역 스크립트라 번들에 들어가지 않는다
+    rollupOptions: { input: { main: "index.html" } },
   },
 });

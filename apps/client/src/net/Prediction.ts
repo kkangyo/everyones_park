@@ -4,7 +4,7 @@ import { TICK_SEC, WALK_SPEED, isMoving, step, type CollisionGrid, type InputMes
  * 내 캐릭터 예측·보정 (2-5).
  * 보낸 입력을 서버가 처리할 때까지 보관하고, 서버 위치가 오면
  * "서버 위치 + 아직 처리 안 된 입력"을 다시 적용해 현재 위치를 다시 계산한다.
- * Phaser 를 쓰지 않는 순수 로직 (Node 에서 테스트 가능).
+ * 화면과 무관한 순수 로직 (Node 에서 테스트 가능).
  */
 export class Prediction {
   private seq = 0;

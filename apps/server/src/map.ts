@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { animalsFromTiled, collisionGridFromTiled, seatsFromTiled, snowPlayZoneFromTiled, truckPlacementsFromTiled, type AnimalPlacement, type CollisionGrid, type Seat, type SnowPlayZone, type TruckPlacement, type Vec2 } from "@park/shared";
 import { config } from "./config";
 
-// 클라이언트(apps/client/src/assets.ts MAP)와 같은 파일·레이어 이름
+// 클라이언트(apps/client/src/sd/main.js · park3d/world.js)와 같은 파일·레이어 이름
 const MAP_FILE = "maps/park.json";
 const OBSTACLE_LAYER = "obstacles";
 const SPAWN_LAYER = "spawns";
