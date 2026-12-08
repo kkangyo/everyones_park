@@ -121,7 +121,20 @@
     "INVALID_ORDER": "주문할 수 없는 메뉴예요",
     "ORDER_CANCELLED_FAR": "트럭에서 멀어져서 {item} 주문이 취소됐어요",
     "ORDER_READY": "{item} 나왔어요! (Q: 먹기)",
-    "SEAT_FULL": "자리가 다 찼어요"
+    "SEAT_FULL": "자리가 다 찼어요",
+    "SNOW_HANDS_BUSY": "손이 비어야 눈을 뭉칠 수 있어요",
+    "SNOW_MELTED": "놀이마당을 벗어나서 눈덩이가 녹았어요",
+    "SNOW_ROLL_BLOCKED": "더 굴릴 수 없어서 내려놓았어요",
+    "SNOW_PUT_BLOCKED": "여기에는 내려놓을 수 없어요",
+    "SNOW_CARRY_EDGE": "놀이마당 밖으로는 가져갈 수 없어요",
+    "SNOW_TONGS_EDGE": "집게는 놀이마당 밖으로 가져갈 수 없어요",
+    "SNOW_DUCK_BLOCKED": "여기에는 눈오리를 놓을 수 없어요"
+  },
+  "snow": {
+    "dizzy": "헤롱헤롱~",
+    "knock": "꽈당!",
+    "snowman": "눈사람 완성! ⛄",
+    "duck": "꾹!"
   },
   "eat": {
     "bite": "냠",
@@ -149,9 +162,21 @@
     "sit": "앉기",
     "stand": "일어나기",
     "eat": "먹기",
-    "pet": "쓰다듬기"
+    "pet": "쓰다듬기",
+    "scoop": "눈 뭉치기",
+    "throw": "던지기",
+    "aimRelease": "놓으면 던지기",
+    "aimCancel": "놓으면 취소",
+    "roll": "굴리기",
+    "release": "내려놓기",
+    "lift": "들기",
+    "put": "내려놓기",
+    "stack": "올리기",
+    "pickTongs": "집게 줍기",
+    "dropTongs": "집게 내려놓기",
+    "duck": "눈오리 찍기"
   },
   "controls": {
-    "help": "WASD·클릭 이동 · Space 주문 · Q 먹기 (내 캐릭터 클릭: 고르기) · E·자리 클릭 앉기/일어나기 · 1–8 이모티콘 · F 고양이 쓰다듬기 · M 소리 켜기/끄기"
+    "help": "WASD·클릭 이동 · Space 주문 · Q 먹기 (내 캐릭터 클릭: 고르기) · E·자리 클릭 앉기/일어나기 · 1–8 이모티콘 · F 고양이 쓰다듬기 · R 눈 뭉치기·던지기(누른 채 마우스로 조준) · T 눈 굴리기·내려놓기 · G 큰 눈덩이 들기·내려놓기·위에 올려 눈사람 · Y 눈오리 집게 줍기·내려놓기 · 집게를 들고 R 눈오리 찍기 (설원 놀이마당) · M 소리 켜기/끄기"
   }
 }

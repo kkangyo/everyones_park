@@ -1,4 +1,4 @@
-import { TICK_SEC, isMoving, step, type CollisionGrid, type InputMessage, type MoveInput, type Vec2 } from "@park/shared";
+import { TICK_SEC, WALK_SPEED, isMoving, step, type CollisionGrid, type InputMessage, type MoveInput, type Vec2 } from "@park/shared";
 
 /**
  * 내 캐릭터 예측·보정 (2-5).
@@ -40,11 +40,12 @@ export class Prediction {
    * 서버 위치(ackSeq 까지 처리된 결과)에 남은 입력을 다시 적용한 위치.
    * others: 다른 캐릭터의 최신 서버 위치. 서버가 판정할 때의 위치와 조금 다를 수 있어서
    * 다른 사람과 부딪히는 순간에는 작은 보정이 생길 수 있다.
+   * speed: 지금 걷는 빠르기 (큰 눈덩이를 안으면 느리다)
    */
-  reconcile(serverPos: Vec2, ackSeq: number, grid: CollisionGrid, others: readonly Vec2[] = []): Vec2 {
+  reconcile(serverPos: Vec2, ackSeq: number, grid: CollisionGrid, others: readonly Vec2[] = [], speed = WALK_SPEED): Vec2 {
     this.pending = this.pending.filter((i) => i.seq > ackSeq);
     let pos = serverPos;
-    for (const input of this.pending) pos = step(pos, input, TICK_SEC, grid, others);
+    for (const input of this.pending) pos = step(pos, input, TICK_SEC, grid, others, speed);
     return pos;
   }
 }

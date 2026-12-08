@@ -41,3 +41,5 @@ assets/maps/.backup/
 # Meshy 원본 GLB (수십 MB, 로컬 전용). 게임은 최적화한 assets/models/*.glb 만 쓴다
 assets/models/Meshy_*.glb
 assets/models/meshy_*.glb
+# Meshy 원본 모델 (게임용으로 줄인 것만 assets/models/ 에 커밋한다. 예: scripts/split-duck-tongs.mjs)
+assets/sprites/**/Meshy_*.glb

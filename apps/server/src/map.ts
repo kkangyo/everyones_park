@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { animalsFromTiled, collisionGridFromTiled, seatsFromTiled, truckPlacementsFromTiled, type AnimalPlacement, type CollisionGrid, type Seat, type TruckPlacement, type Vec2 } from "@park/shared";
+import { animalsFromTiled, collisionGridFromTiled, seatsFromTiled, snowPlayZoneFromTiled, truckPlacementsFromTiled, type AnimalPlacement, type CollisionGrid, type Seat, type SnowPlayZone, type TruckPlacement, type Vec2 } from "@park/shared";
 import { config } from "./config";
 
 // 클라이언트(apps/client/src/assets.ts MAP)와 같은 파일·레이어 이름
@@ -20,6 +20,8 @@ export interface ParkMap {
   trucks: TruckPlacement[];
   seats: Seat[];
   animals: AnimalPlacement[];
+  /** 설원 놀이마당 (landmarks 레이어). 없으면 null */
+  snowPlay: SnowPlayZone | null;
 }
 
 interface TiledMap {
@@ -49,5 +51,6 @@ export function loadParkMap(): ParkMap {
     trucks: truckPlacementsFromTiled(raw, TRUCK_LAYER),
     seats: seatsFromTiled(raw, SEAT_LAYER),
     animals: animalsFromTiled(raw, ANIMAL_LAYER, raw.tilewidth),
+    snowPlay: snowPlayZoneFromTiled(raw),
   };
 }
