@@ -7,14 +7,14 @@
     4608,
     5632
   ],
-  "walkableTiles": 14012,
-  "reachableWalkableTiles": 14012,
-  "trucks": 7,
-  "benches": 38,
-  "tables": 6,
-  "seats": 84,
+  "walkableTiles": 14011,
+  "reachableWalkableTiles": 14011,
+  "trucks": 4,
+  "benches": 42,
+  "tables": 8,
+  "seats": 88,
   "landmarks": 10,
-  "checkedRoutes": 101,
+  "checkedRoutes": 102,
   "iceTiles": 1218,
   "bridgeTiles": 60,
   "mainLoopSegments": 18,
@@ -22,7 +22,7 @@
   "truckRoutes": [
     {
       "id": "eomuk",
-      "tiles": 82
+      "tiles": 92
     },
     {
       "id": "bungeoppang",
@@ -30,23 +30,11 @@
     },
     {
       "id": "hotteok",
-      "tiles": 41
-    },
-    {
-      "id": "goguma",
-      "tiles": 33
-    },
-    {
-      "id": "gyeranppang",
-      "tiles": 41
+      "tiles": 68
     },
     {
       "id": "drink",
-      "tiles": 62
-    },
-    {
-      "id": "kkochi",
-      "tiles": 82
+      "tiles": 64
     }
   ],
   "landmarkRoutes": [
@@ -68,7 +56,7 @@
     },
     {
       "id": "amphitheater",
-      "tiles": 113
+      "tiles": 112
     },
     {
       "id": "snow-meadow",

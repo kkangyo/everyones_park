@@ -4,7 +4,7 @@
 import menuData from "../data/menu.json";
 import truckData from "../data/trucks.json";
 import type { Box } from "./collision";
-import type { Vec2 } from "./movement";
+import type { StraightFacing, Vec2 } from "./movement";
 
 /** 언어별 이름. 지금은 ko 만 있음 */
 export type LocalizedName = Record<string, string>;
@@ -90,11 +90,15 @@ export interface TruckPlacement {
   def: TruckDef;
   /** 트럭이 차지하는 영역 (px). 이 칸들은 맵 obstacles 레이어에서 막혀 있다 */
   box: Box;
+  /** 가게 앞(주문 창)이 보는 방향. 맵 오브젝트의 facing 속성, 없으면 down */
+  facing: StraightFacing;
 }
+
+const TRUCK_FACINGS: readonly StraightFacing[] = ["down", "up", "left", "right"];
 
 /** Tiled JSON 중 트럭 위치를 읽는 데 필요한 부분 */
 interface TiledObjectsLike {
-  layers: { name: string; type: string; objects?: { name: string; x: number; y: number; width?: number; height?: number }[] }[];
+  layers: { name: string; type: string; objects?: { name: string; x: number; y: number; width?: number; height?: number; properties?: { name: string; value: unknown }[] }[] }[];
 }
 
 /** trucks 오브젝트 레이어(사각형, name = 트럭 id)에서 트럭 위치를 읽는다 */
@@ -105,19 +109,32 @@ export function truckPlacementsFromTiled(map: TiledObjectsLike, layerName: strin
     const def = TRUCKS.get(o.name);
     if (!def) throw new Error(`맵의 트럭 "${o.name}" 이(가) trucks.json 에 없습니다`);
     if (!o.width || !o.height) throw new Error(`맵의 트럭 "${o.name}" 은(는) 사각형 오브젝트여야 합니다`);
-    return { def, box: { left: o.x, top: o.y, right: o.x + o.width, bottom: o.y + o.height } };
+    const facing = o.properties?.find((p) => p.name === "facing")?.value ?? "down";
+    if (!TRUCK_FACINGS.includes(facing as StraightFacing)) throw new Error(`맵의 트럭 "${o.name}" 의 facing "${String(facing)}" 을(를) 모릅니다`);
+    return { def, box: { left: o.x, top: o.y, right: o.x + o.width, bottom: o.y + o.height }, facing: facing as StraightFacing };
   });
 }
 
 /** 주문할 수 있는 트럭 앞 영역 */
 export function truckFrontBox(truck: TruckPlacement): Box {
   const b = truck.box;
-  return { left: b.left - FRONT_SIDE_PX, right: b.right + FRONT_SIDE_PX, top: b.bottom, bottom: b.bottom + FRONT_DEPTH_PX };
+  switch (truck.facing) {
+    case "up": return { left: b.left - FRONT_SIDE_PX, right: b.right + FRONT_SIDE_PX, top: b.top - FRONT_DEPTH_PX, bottom: b.top };
+    case "left": return { left: b.left - FRONT_DEPTH_PX, right: b.left, top: b.top - FRONT_SIDE_PX, bottom: b.bottom + FRONT_SIDE_PX };
+    case "right": return { left: b.right, right: b.right + FRONT_DEPTH_PX, top: b.top - FRONT_SIDE_PX, bottom: b.bottom + FRONT_SIDE_PX };
+    default: return { left: b.left - FRONT_SIDE_PX, right: b.right + FRONT_SIDE_PX, top: b.bottom, bottom: b.bottom + FRONT_DEPTH_PX };
+  }
 }
 
 /** 트럭 앞 가운데 (손님이 서는 곳) */
 export function truckFrontPoint(truck: TruckPlacement): Vec2 {
-  return { x: (truck.box.left + truck.box.right) / 2, y: truck.box.bottom + FRONT_DEPTH_PX / 2 };
+  const b = truck.box, cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2, d = FRONT_DEPTH_PX / 2;
+  switch (truck.facing) {
+    case "up": return { x: cx, y: b.top - d };
+    case "left": return { x: b.left - d, y: cy };
+    case "right": return { x: b.right + d, y: cy };
+    default: return { x: cx, y: b.bottom + d };
+  }
 }
 
 /** 발밑 위치가 트럭 앞 주문 영역 안인지 */
