@@ -119,8 +119,8 @@ export function grownRadius(r: number, rolled: number): number {
 }
 
 // 눈사람 (8-5): 안고 있던 큰 눈덩이를 놓아둔 큰 눈덩이 위에 올리면 완성된다. 종류는 서버가 무작위로 고른다.
-// 종류 id 는 3D 모델 파일 이름 /models/snowman-<id>.glb 에 쓴다 (없으면 화면이 임시 모양으로 그린다). 그림: assets/sprites/snowmen/snowman-<id>.png
-export const SNOWMAN_KINDS = ["scarf", "bunny", "bucket", "baby"] as const;
+// 종류 id 는 3D 모델 파일 이름 /models/snowman-<id>.glb 에 쓴다 (scripts/optimize-snowmen.mjs 가 Meshy 원본에서 만든다)
+export const SNOWMAN_KINDS = ["chubby", "crochet", "cute-pink", "fabric", "lowpoly-blue", "pixel", "steampunk", "tall-hat", "wizard", "red-hat"] as const;
 export type SnowmanKind = (typeof SNOWMAN_KINDS)[number];
 /** 채널마다 세워 둘 수 있는 눈사람 수. 넘으면 가장 오래된 것부터 녹는다 */
 export const SNOWMAN_MAX = 12;

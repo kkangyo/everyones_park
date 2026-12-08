@@ -25,6 +25,7 @@ import {
   PIN_PATTERN,
   RECONNECT_GRACE_SEC,
   SIT_RANGE_PX,
+  SNOWMAN_KINDS,
   SNOW_DIZZY_SEC,
   SNOW_GRAB_PX,
   SNOW_ROLL_STEP_PX,
@@ -1270,15 +1271,9 @@ function updateBigBalls(dt) {
     if (c) c.rollBall = { pos: v.mesh.position, r: R };
   });
 }
-// ───────── 눈사람 (8-5): 종류·크기·거꾸로는 서버가 정한다. 3D 모델(/models/snowman-<종류>.glb)이 있으면 그것을, 없으면 임시 모양을 그린다 ─────────
-// 임시 모양: 아래 몸통 + 위 머리 눈덩이, 숯 눈·단추, 당근 코, 나뭇가지 팔 + 종류별 장식 (assets/sprites/snowmen 그림 설명을 따름).
+// ───────── 눈사람 (8-5): 종류·크기·거꾸로는 서버가 정한다. 종류마다 3D 모델(/models/snowman-<종류>.glb, scripts/optimize-snowmen.mjs)을 그린다 ─────────
+// 모델을 받는 동안(또는 받지 못하면)은 기본 눈사람(몸통·머리 눈덩이, 숯 눈·단추, 당근 코, 나뭇가지 팔)을 그리고, 다 받으면 바꾼다.
 // 거꾸로(upside): 작은 아래 눈덩이가 머리, 큰 위 눈덩이가 몸통인 눈사람을 통째로 뒤집어 세운다
-const SNOWMAN_LOOK = {
-  scarf: { scarf: 0xf0685a, hat: "beanie", hatColor: 0xe0504a },
-  bunny: { scarf: 0x8fd8bf, hat: "bunny", hatColor: 0xb9a6e6 },
-  bucket: { scarf: 0xe9b842, hat: "bucket", hatColor: 0x8fc9c9 },
-  baby: { scarf: 0xf6e48a, hat: "earmuffs", hatColor: 0xf4a8a0 },
-};
 const optionalGlb = new Map(); // 파일 이름 → { state: "loading" | "ok" | "none", scene }
 /** /models/<name>.glb 가 있으면 불러 둔다 (없으면 state "none" → 화면은 임시 모양). 개발 서버는 없는 파일에 HTML 을 주므로 그것도 없음으로 */
 function optionalModel(name) {
@@ -1293,29 +1288,18 @@ function optionalModel(name) {
   }
   return m;
 }
-/** 눈사람 하나 (발 = 원점, +z 를 본다). head·body = 머리·몸통 반지름 (m) */
-function buildSnowmanShape(kind, body, head) {
-  const g = new THREE.Group(), L = SNOWMAN_LOOK[kind] || SNOWMAN_LOOK.scarf, bodyY = body * 0.92, headY = body * 1.78 + head * 0.8;
+/** 기본 눈사람 하나 (발 = 원점, +z 를 본다). head·body = 머리·몸통 반지름 (m) */
+function buildSnowmanShape(body, head) {
+  const g = new THREE.Group(), bodyY = body * 0.92, headY = body * 1.78 + head * 0.8;
   const ball = (r, y) => { const m = part(SPH, BIG_M, 0, y, 0, g, r); m.castShadow = true; return m; };
   ball(body, bodyY); ball(head, headY);
   const coal = 0x2b2238, k = head;
   for (const sx of [-1, 1]) part(SPH, coal, sx * k * 0.35, headY + k * 0.22, k * 0.9, g, k * 0.09);
   const nose = part(sgeo("snowman-nose", () => new THREE.ConeGeometry(1, 3, 8).rotateX(Math.PI / 2).translate(0, 0, 1.5)), 0xf08a3c, 0, headY, k * 0.92, g, k * 0.1);
   nose.castShadow = false;
-  for (const sx of [-1, 1]) part(SPH, 0xf6a3a8, sx * k * 0.55, headY - k * 0.12, k * 0.78, g, k * 0.14, k * 0.09, k * 0.05);
   for (let i = 0; i < 3; i++) part(SPH, coal, 0, bodyY + body * (0.45 - i * 0.32), body * Math.sqrt(1 - (0.45 - i * 0.32) ** 2) * 0.98, g, body * 0.07);
-  // 나뭇가지 팔
   for (const sx of [-1, 1]) { const arm = part(sgeo("snowman-arm", () => new THREE.CylinderGeometry(0.5, 0.7, 1, 5).translate(0, 0.5, 0)), 0x7a5232, sx * body * 0.85, bodyY + body * 0.25, 0, g, body * 0.06, body * 0.9, body * 0.06); arm.rotation.z = -sx * 1.05; }
-  // 목도리
-  const scarf = part(sgeo("snowman-scarf", () => new THREE.TorusGeometry(1, 0.32, 8, 20).rotateX(Math.PI / 2)), L.scarf, 0, body * 1.78 - head * 0.05, 0, g, head * 0.82);
-  scarf.scale.y = head * 0.9;
-  // 모자·장식
-  const top = headY + head;
-  if (L.hat === "beanie") { part(SPH, L.hatColor, 0, top - head * 0.25, 0, g, head * 0.78, head * 0.55, head * 0.78); part(SPH, 0xffffff, 0, top + head * 0.28, 0, g, head * 0.2); }
-  else if (L.hat === "bunny") { part(SPH, L.hatColor, 0, top - head * 0.25, 0, g, head * 0.8, head * 0.55, head * 0.8); for (const sx of [-1, 1]) { const e = part(SPH, L.hatColor, sx * head * 0.35, top + head * 0.55, 0, g, head * 0.16, head * 0.6, head * 0.12); e.rotation.z = -sx * 0.25; } }
-  else if (L.hat === "bucket") { const b = part(sgeo("snowman-bucket", () => new THREE.CylinderGeometry(0.75, 1, 1.1, 14).translate(0, 0.55, 0)), L.hatColor, head * 0.1, top - head * 0.3, 0, g, head * 0.72); b.rotation.z = -0.22; }
-  else if (L.hat === "earmuffs") { for (const sx of [-1, 1]) part(SPH, L.hatColor, sx * head * 0.95, headY + head * 0.05, 0, g, head * 0.26, head * 0.3, head * 0.26); const band = part(sgeo("snowman-band", () => new THREE.TorusGeometry(1, 0.08, 6, 20, Math.PI)), L.hatColor, 0, headY, 0, g, head * 1.02); band.rotation.y = Math.PI / 2; }
-  return { group: g, height: top + head * 0.6 };
+  return { group: g, height: headY + head };
 }
 /** 화면에 세울 눈사람: 3D 모델이 있으면 키를 맞춰 그것을, 없으면 임시 모양. 거꾸로면 뒤집는다 */
 function buildSnowman(s) {
@@ -1326,13 +1310,16 @@ function buildSnowman(s) {
   if (glb.state === "ok") {
     const m = glb.scene.clone(true), box = new THREE.Box3().setFromObject(m), h = box.max.y - box.min.y || 1;
     height = (body + head) * 2 * 0.92; m.scale.setScalar(height / h); m.position.y = -box.min.y * height / h; inner.add(m);
-  } else { const shape = buildSnowmanShape(s.kind, body, head); inner.add(shape.group); height = shape.height; }
+  } else { const shape = buildSnowmanShape(body, head); inner.add(shape.group); height = shape.height; }
   if (s.upside) { inner.rotation.z = Math.PI; inner.position.y = height; } // 머리가 바닥, 몸통이 위
   return { root, glb: glb.state };
 }
 const snowmen = new Map();
 /** 서버 눈사람을 그린다. 막 세운 것은 통통 튀며 나타나고 '눈사람 완성!', 녹으면 눈가루. 3D 모델을 다 받으면 다시 만든다 */
+let snowmenPreloaded = false;
 function updateSnowmen(dt) {
+  // 놀이마당에 처음 들어오면 눈사람 모델을 미리 받아 둔다 (완성되는 순간 기본 모양이 잠깐 보이지 않게)
+  if (!snowmenPreloaded && inSnowPlay()) { snowmenPreloaded = true; for (const kind of SNOWMAN_KINDS) optionalModel(`snowman-${kind}`); }
   const list = net.room?.state?.snowmen;
   for (const [id, v] of snowmen) if (!list?.has(id)) { puff(v.root.position.clone().setY(v.root.position.y + 0.4), { size: 0.5, life: 1.4, rise: 0.2, op: 0.7 }); scene.remove(v.root); snowmen.delete(id); }
   list?.forEach((s, id) => {

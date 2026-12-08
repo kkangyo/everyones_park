@@ -257,7 +257,7 @@ try {
     }
     // 개수 제한: 가장 오래된 것부터 녹는다
     const { SnowmanState:SM }=await import('../src/schema/ParkState');
-    for(let i=men.size;i<SNOWMAN_MAX;i++){const m=new SM();Object.assign(m,{x:MEADOW.x,y:MEADOW.y,bottom:10,top:6,kind:'scarf',tick:host.state.tick+i+1});men.set(`fill${i}`,m);}
+    for(let i=men.size;i<SNOWMAN_MAX;i++){const m=new SM();Object.assign(m,{x:MEADOW.x,y:MEADOW.y,bottom:10,top:6,kind:SNOWMAN_KINDS[0],tick:host.state.tick+i+1});men.set(`fill${i}`,m);}
     const oldest=[...men.entries()].sort((a,b)=>a[1].tick-b[1].tick)[0]![0];
     await delay(1200);
     const base=new BB(),top=new BB();
