@@ -7,8 +7,8 @@
     4608,
     5632
   ],
-  "walkableTiles": 14011,
-  "reachableWalkableTiles": 14011,
+  "walkableTiles": 14608,
+  "reachableWalkableTiles": 14608,
   "trucks": 4,
   "benches": 42,
   "tables": 8,
@@ -60,7 +60,7 @@
     },
     {
       "id": "snow-meadow",
-      "tiles": 129
+      "tiles": 134
     },
     {
       "id": "winter-grove",

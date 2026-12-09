@@ -1,6 +1,35 @@
-import { defineConfig, type ProxyOptions } from "vite";
+import { readdirSync, rmSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { defineConfig, type Plugin, type ProxyOptions } from "vite";
 import { COLYSEUS_PATH } from "../../packages/shared/src/paths.ts";
 import { mapEditPlugin } from "./map-edit-plugin.ts";
+
+// assets/(publicDir)는 통째로 복사되므로, 게임이 받지 않는 작업용 파일은 빌드가 끝난 뒤 dist 에서 지운다 (dev 서버는 그대로 준다)
+const NOT_SHIPPED = [
+  /(^|\/)[^/]*_[^/]*\.glb$/, // Meshy 에서 받은 원본 모델 (이름에 _). 게임은 줄인 모델(이름에 - 만)을 쓴다
+  /^sprites\/snowmen\//, // 눈사람 시안 그림·생성 프롬프트
+  /^maps\/\.backup\//,
+];
+function dropUnshipped(): Plugin {
+  let outDir = "";
+  return {
+    name: "drop-unshipped-assets",
+    apply: "build",
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
+    closeBundle() {
+      let dropped = 0;
+      for (const file of readdirSync(outDir, { recursive: true, withFileTypes: true })) {
+        if (!file.isFile()) continue;
+        const path = join(file.parentPath, file.name), rel = relative(outDir, path).split(sep).join("/");
+        if (NOT_SHIPPED.some((re) => re.test(rel))) { rmSync(path); dropped++; }
+      }
+      // 비게 된 폴더도 지운다 (깊은 곳부터)
+      const dirs = readdirSync(outDir, { recursive: true, withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join(d.parentPath, d.name));
+      for (const dir of dirs.sort((a, b) => b.length - a.length)) if (!readdirSync(dir).length) rmSync(dir, { recursive: true });
+      console.log(`작업용 파일 ${dropped}개를 dist 에서 뺐다`);
+    },
+  };
+}
 
 // 게임 서버 주소. 개발(vite dev)·미리보기(vite preview) 모두 API·헬스체크·게임 접속을 여기로 넘긴다.
 // (운영에서는 Caddy가 같은 역할)
@@ -27,7 +56,7 @@ const proxy: Record<string, string | ProxyOptions> = {
 
 export default defineConfig({
   // 지도 편집 저장 통로 (pnpm dev 에서만. 운영 빌드에는 없음): /?edit
-  plugins: [mapEditPlugin()],
+  plugins: [mapEditPlugin(), dropUnshipped()],
   // 리포 루트의 assets/ (맵·타일·스프라이트)를 그대로 제공. 서버도 같은 맵 파일을 읽는다.
   publicDir: "../../assets",
   server: {

@@ -48,7 +48,16 @@
     "volume": "소리 크기",
     "hidden": "숨긴 사람 ({count}명)",
     "hiddenNone": "숨긴 사람이 없어요",
-    "unhide": "다시 보기"
+    "unhide": "다시 보기",
+    "credits": "음악 · 저작자 표기"
+  },
+  "credits": {
+    "title": "크레딧",
+    "music": "배경 음악",
+    "by": "작곡 {author}",
+    "source": "원본",
+    "changes": "바꾼 점: {changes}",
+    "close": "닫기"
   },
   "player": {
     "hidden": "{nickname} 님을 숨겼어요. 설정에서 다시 볼 수 있어요"
@@ -95,7 +104,11 @@
     "dizzy": "헤롱헤롱~",
     "knock": "꽈당!",
     "snowman": "눈사람 완성! ⛄",
-    "duck": "꾹!"
+    "duck": "꾹!",
+    "zone": "Play ground",
+    "enter": "❄️ Play ground — 눈을 뭉쳐 던지고, 눈사람도 만들어 봐요!",
+    "enterHintKey": "❄️ Play ground — R 로 눈 뭉치기 · 누른 채 마우스로 조준해서 던지기",
+    "leave": "Play ground 를 나왔어요"
   },
   "eat": {
     "bite": "냠",

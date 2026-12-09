@@ -75,11 +75,13 @@ import { initSideControls } from "./side-controls.js";
 import { BITES, loadFoodSprites } from "./food-sprites.js";
 import { createArmIK } from "./arm-ik.js";
 import { startEditor } from "./editor.js";
+import { parkDaylight } from "./daylight.js";
 import { DEBUG, DEV_KEYS, LAG_MS } from "../debug";
 import { localized, t, translate } from "../i18n";
 import { PathFollower } from "../input/pathFollower";
 import { ApiFailure, checkNickname, fetchChannels, fetchRandomNickname, fetchStatsToday, login, signup } from "../net/api";
 import { ParkSound } from "../audio/ParkSound";
+import { CREDITS, CREDITS_CHANGES } from "../assets";
 import { joinChannel, joinPark, stateCallbacks } from "../net/connection";
 import { checkHealth } from "../net/health";
 import { ServerClock, SnapshotBuffer } from "../net/Interpolation";
@@ -125,7 +127,8 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 // 화질은 '보통' 하나로 고정: 해상도 배율 1.5 · 그림자 지도 1024(두 프레임에 한 번) · 눈 입자 300
 const QUAL = { dpr: 1.5, shadow: 1024, every: 2, snow: 300 };
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xdfe4ff, 0x8a7fb0, 0.55));
+const skyLight = new THREE.HemisphereLight(0xdfe4ff, 0x8a7fb0, 0.55);
+scene.add(skyLight);
 const sun = new THREE.DirectionalLight(0xfff0dc, 0.7); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 }); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
@@ -645,7 +648,7 @@ function posePerson(c, dt, now) {
   m.root.position.set(seatedAt?.x ?? c.pos.x, y + hopY + oy * ART, seatedAt?.z ?? c.pos.z).addScaledVector(camRight, ox * ART * 1.5); m.root.rotation.y = c.yaw;
   poseDoll(c, m, dt, now, seat);
 }
-function dressPlayer() { if (player.model) scene.remove(player.model.root); player.model = buildPerson(state.look); scene.add(player.model.root); }
+function dressPlayer() { if (player.model) dropModel(player.model); player.model = buildPerson(state.look); scene.add(player.model.root); }
 
 /** 고양이 자세: 자세값을 부드럽게 옮겨 가고, 걷기·뛰기는 대각선 다리를 함께 흔든다. c = 동물 하나 { model, pos, facing, yaw, pp, action, animT } */
 function poseCat(c, dt, now) {
@@ -731,10 +734,16 @@ function addRemote(sessionId, p) {
 }
 function setRemoteLook(r, key) {
   if (key === r.look) return; r.look = key;
-  if (r.model) scene.remove(r.model.root);
+  if (r.model) dropModel(r.model);
   r.model = buildPerson(parseLook(key)); r.model.root.userData.remote = r; scene.add(r.model.root);
 }
-function removeRemote(id) { const r = remotes.get(id); if (!r) return; if (r.model) scene.remove(r.model.root); scene.remove(r.shadow); r.tag.remove(); r.bubble.remove(); remotes.delete(id); }
+/** 사람 모델을 치운다. 인형을 복제할 때 생긴 뼈대 텍스처는 GPU 에 남으므로 직접 해제한다 (모양·재질은 원본과 함께 쓰니 그대로) */
+function dropModel(model) {
+  scene.remove(model.root); model.doll?.mixer.stopAllAction();
+  model.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
+  if (model.biteFood && !model.biteFood.userData.nativeFood) for (const mesh of model.biteFood.children) mesh.material.dispose();
+}
+function removeRemote(id) { const r = remotes.get(id); if (!r) return; if (r.model) dropModel(r.model); scene.remove(r.shadow); r.tag.remove(); r.bubble.remove(); remotes.delete(id); }
 function addAnimal(id, a) {
   const c = { id, name: a.name, model: buildCat(), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
     buffer: new SnapshotBuffer((s) => s), shownFx: a.fxTick };
@@ -846,7 +855,7 @@ function showAnnouncement(text) {
   clearTimeout(announceTimer); announceTimer = setTimeout(() => $("announce").classList.add("hidden"), 10_000);
 }
 
-// 소리 (6-2): 배경 음악(입장 후), 가까운 트럭 조리 소리, 간식 완성 띵동, 내 이모티콘 뽁. 음소거는 오른쪽 위 스피커 버튼
+// 소리 (6-2): 배경 음악(입장 후. 눈 놀이 구역은 따로), 가까운 트럭 조리 소리(입장 후), 간식 완성 띵동, 내 이모티콘 뽁. 음소거는 오른쪽 위 스피커 버튼
 const sound = new ParkSound();
 const SIZZLE_RANGE_PX = 320, SIZZLE_MAX = 0.6;
 function applySound() { const s = getSettings(); sound.setVolume(s.volume, s.muted); $("muteBtn").textContent = s.muted ? "🔇" : "🔊"; }
@@ -858,6 +867,7 @@ function updateSound(dt) {
     target = Math.max(target, (1 - Math.hypot(dx, dy) / SIZZLE_RANGE_PX) * SIZZLE_MAX);
   }
   sound.updateSizzle(target, dt);
+  sound.updateMusic(state.mode === "play" && inSnowPlay(), dt);
 }
 
 // 오늘의 공원 (7-3): 미니맵 왼쪽, 오늘 방문자 수 + 인기 간식 3위. 1분마다 (좁은 화면은 한 줄)
@@ -1077,6 +1087,37 @@ function catFx(c, kind) {
 
 // ───────── 설원 놀이마당 (Phase 8): 놀이마당 안에서 빈손이면 눈 뭉치기. 시간·취소·녹기는 서버가 정한다 ─────────
 const inSnowPlay = () => isInSnowPlay(SNOW_PLAY, sim.cur);
+// 화면에서는 "Play ground". 드나들 때 알려 주고(처음 두 번은 키 안내까지), 경계에서 들락거려도 4초에 한 번만
+let inPlayZone = null, playZoneToastAt = -Infinity, playZoneVisits = 0;
+try { playZoneVisits = Number(localStorage.getItem("parkPlayZoneVisits")) || 0; } catch {}
+function updatePlayZone(nowMs) {
+  if (state.mode !== "play") { inPlayZone = null; return; }
+  const now = inSnowPlay(); if (inPlayZone === null || now === inPlayZone) { inPlayZone = now; return; }
+  inPlayZone = now; if (nowMs - playZoneToastAt < 4000) return; playZoneToastAt = nowMs;
+  if (!now) { toast(t("snow.leave"), 1500); return; }
+  toast(t(FINE && playZoneVisits < 2 ? "snow.enterHintKey" : "snow.enter"), 3200);
+  try { localStorage.setItem("parkPlayZoneVisits", String(++playZoneVisits)); } catch {}
+}
+/** Play ground 표지판: 놀이마당 둘레 남·서·동에 바깥을 보고 선다 (걸음은 막지 않는 장식) */
+function buildPlaygroundSigns() {
+  if (!SNOW_PLAY) return;
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 112; const tex = new THREE.CanvasTexture(cv);
+  const paint = () => { const g = cv.getContext("2d"); g.fillStyle = "#c99a68"; g.fillRect(0, 0, 256, 112); g.strokeStyle = "#7a5232"; g.lineWidth = 8; g.strokeRect(4, 4, 248, 104);
+    g.fillStyle = "#4a3326"; g.textAlign = "center"; g.textBaseline = "middle";
+    const fit = (text, px, y) => { g.font = `${px}px Jua, sans-serif`; const w = g.measureText(text).width; if (w > 216) g.font = `${Math.floor(px * 216 / w)}px Jua, sans-serif`; g.fillText(text, 128, y); };
+    fit(t("snow.zone"), 40, 44); fit("❄ 눈싸움 · 눈사람 ❄", 22, 86); tex.needsUpdate = true; };
+  paint(); document.fonts?.load('42px Jua').then(paint, () => {});
+  const face = new THREE.MeshBasicMaterial({ map: tex }), W = 1.1, H = 0.48, top = 1.25;
+  for (const ang of [Math.PI / 2 + 0.12, Math.PI, 0]) {
+    const x = (SNOW_PLAY.cx + Math.cos(ang) * SNOW_PLAY.rx * 1.03) / 32, z = (SNOW_PLAY.cy + Math.sin(ang) * SNOW_PLAY.ry * 1.03) / 32;
+    const g = new THREE.Group(); g.position.set(x, heightAt(x, z), z); g.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang)); scene.add(g);
+    for (const s of [-1, 1]) cyl(0.035, 0.04, top, 0x7a5232, s * W * 0.38, top / 2, 0, g, 6);
+    box(W, H, 0.06, 0x9a6a44, 0, top - H / 2, 0, g, 0.02);
+    for (const s of [1, -1]) { const p = M(new THREE.PlaneGeometry(W - 0.06, H - 0.06), face, 0, top - H / 2, s * 0.032, g); p.rotation.y = s > 0 ? 0 : Math.PI; p.castShadow = false; }
+    M(SPH, 0xf6f8fd, 0, top + 0.02, 0, g).scale.set(W * 0.5, 0.05, 0.05); // 팻말 위에 얹힌 눈
+  }
+}
+buildPlaygroundSigns();
 /** 지금 눈을 뭉칠 수 있는지 (버튼 표시). 간식을 들었으면 버튼은 보이고 누르면 안내한다 */
 const myDizzy = () => isDizzy(myView()?.dizzyTick ?? 0, serverTick(), !!myView()?.knockdown);
 const canScoop = () => state.mode === "play" && online() && !sim.seated && !myDizzy() && inSnowPlay() && (myView()?.snow ?? "") === "";
@@ -1314,6 +1355,19 @@ function buildSnowmanShape(body, head) {
   for (const sx of [-1, 1]) { const arm = part(sgeo("snowman-arm", () => new THREE.CylinderGeometry(0.5, 0.7, 1, 5).translate(0, 0.5, 0)), 0x7a5232, sx * body * 0.85, bodyY + body * 0.25, 0, g, body * 0.06, body * 0.9, body * 0.06); arm.rotation.z = -sx * 1.05; }
   return { group: g, height: headY + head };
 }
+/**
+ * Meshy 모델을 인형과 같은 밝기·음영으로: 툰 재질 + 부드러운 음영(DOLL_RAMP). 원본 재질(PBR)은 환경맵이 없는 이 장면에서 어둡게 나오고,
+ * 렌더러가 선형 출력이라 텍스처도 선형으로 읽어야 색이 그대로 나온다 (loadDoll 과 같다). 원본 장면의 재질을 한 번만 바꾼다 (복제본은 재질을 같이 쓴다).
+ * 복제본은 그림자 설정을 복제할 때 가져가므로 원본을 바꾸면 된다
+ */
+function toonModel(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.receiveShadow = false; // 인형처럼 그림자는 땅에 드리우기만 한다 (자기 그림자를 받으면 해를 등진 쪽이 더 어두워진다)
+    const map = o.material.map; if (map) map.encoding = THREE.LinearEncoding;
+    o.material = new THREE.MeshToonMaterial({ map, color: 0xffffff, gradientMap: DOLL_RAMP, side: o.material.side });
+  });
+}
 /** 화면에 세울 눈사람: 3D 모델이 있으면 키를 맞춰 그것을, 없으면 임시 모양. 거꾸로면 뒤집는다 */
 function buildSnowman(s) {
   const lo = s.bottom / 32, hi = s.top / 32, body = s.upside ? hi : lo, head = s.upside ? lo : hi;
@@ -1321,6 +1375,7 @@ function buildSnowman(s) {
   const glb = optionalModel(`snowman-${s.kind}`);
   let height;
   if (glb.state === "ok") {
+    if (!glb.toon) { toonModel(glb.scene); glb.toon = true; }
     const m = glb.scene.clone(true), box = new THREE.Box3().setFromObject(m), h = box.max.y - box.min.y || 1;
     height = (body + head) * 2 * 0.92; m.scale.setScalar(height / h); m.position.y = -box.min.y * height / h; inner.add(m);
   } else { const shape = buildSnowmanShape(body, head); inner.add(shape.group); height = shape.height; }
@@ -1493,6 +1548,31 @@ const CAM_DIR = new THREE.Vector3();
 const camTarget = state.pos.clone();
 const ART = 0.75 / 32; // 폴짝·덜덜 흔들림 단위 (예전 도트 시트 1픽셀)
 scene.background = new THREE.Color(0xdde2f2); scene.fog = new THREE.Fog(0xdde2f2, 30, 70);
+const dayPalette = { sky: new THREE.Color(0xdde2f2), top: new THREE.Color(0xdfe4ff), ground: new THREE.Color(0x8a7fb0), sun: new THREE.Color(0xfff0dc) };
+const nightPalette = { sky: new THREE.Color(0x414f70), top: new THREE.Color(0xbcc9eb), ground: new THREE.Color(0x7b7897), sun: new THREE.Color(0xc6d1ef) };
+let daylightMode = "auto", daylight = parkDaylight(), nextDaylightUpdate = 0;
+if (DEV_KEYS) {
+  $("timePreview").classList.remove("hidden");
+  const buttons = $("timePreview").querySelectorAll("button[data-time]");
+  buttons.forEach((button) => { button.onclick = () => {
+    daylightMode = button.dataset.time;
+    buttons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+    nextDaylightUpdate = 0;
+    updateDaylight(performance.now());
+  }; });
+}
+function updateDaylight(nowMs) {
+  if (nowMs < nextDaylightUpdate) return;
+  nextDaylightUpdate = nowMs + 1000;
+  daylight = daylightMode === "day" ? 1 : daylightMode === "night" ? 0 : parkDaylight();
+  scene.background.copy(nightPalette.sky).lerp(dayPalette.sky, daylight);
+  scene.fog.color.copy(scene.background);
+  skyLight.color.copy(nightPalette.top).lerp(dayPalette.top, daylight);
+  skyLight.groundColor.copy(nightPalette.ground).lerp(dayPalette.ground, daylight);
+  skyLight.intensity = 0.48 + 0.07 * daylight;
+  sun.color.copy(nightPalette.sun).lerp(dayPalette.sun, daylight);
+  sun.intensity = 0.34 + 0.36 * daylight;
+}
 const camS = { yaw: Math.PI / 4, pitch: 0.62, dist: 13, off: 0 };
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -1520,6 +1600,8 @@ function updateCamera(dt) {
   if (camS.off > 0.002) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * camS.off, innerWidth, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset();
   camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camUp.setFromMatrixColumn(camera.matrixWorld, 1);
   scene.fog.near = camS.dist * 1.8 + 6; scene.fog.far = camS.dist * 4.5 + 22;
+  // 안개가 다 덮은 너머는 배경과 같은 색이라 그리지 않는다 (먼 나무·땅을 잘라 낸다)
+  const far = Math.min(220, Math.ceil(scene.fog.far) + 2); if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
   // 그림자: 보이는 만큼만 좁게 잡고, 그림자 지도 한 칸 단위로 맞춰 걸을 때 떨리지 않게. '보통'은 두 프레임에 한 번 다시 그린다
   const R = Math.min(22, Math.max(9, camS.dist * 1.15)), sc = sun.shadow.camera;
   if (sc.right !== R) { Object.assign(sc, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 34 + R }); sc.updateProjectionMatrix(); }
@@ -1623,7 +1705,7 @@ addEventListener("keydown", (e) => {
   if (state.mode !== "play") return;
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault(); // 페이지가 스크롤되지 않게
   keys.add(k);
-  if (k === "escape") { closeMenu(); closeHandMenu(); closeMap(); closeHelp(); closePanels(); closeEmotes(); $("dress").classList.add("hidden"); }
+  if (k === "escape") { closeMenu(); closeHandMenu(); closeMap(); closeHelp(); closePanels(); closeEmotes(); closeCredits(); $("dress").classList.add("hidden"); }
   if (k === " ") orderHere(); if (k === "q") eat(); if (k === "m") openMap(); if (k === "e") toggleSeat(); if (k === "f") petNearby(); if (k === "t" && !e.repeat) rollAction(); if (k === "g" && !e.repeat) carryAction(); if (k === "y" && !e.repeat) tongsAction(); if (k === "r" && !e.repeat) { if (canThrow()) aim = { kind: "key" }; else if (canStamp()) stampDuck(); else scoopSnow(); }
   if (k === "z") rotateView(-Math.PI / 4, 0); if (k === "x") rotateView(Math.PI / 4, 0); if (k === "=" || k === "+") zoomBy(0.8); if (k === "-") zoomBy(1.25);
   if (k === "f1" && DEV_KEYS) { e.preventDefault(); toggleCollisionView(); }
@@ -1658,6 +1740,11 @@ function drawMapBase() {
     // 높낮이 음영: 해가 비치는 서쪽·남쪽 비탈은 밝게, 반대쪽은 어둡게, 높은 곳은 조금 더 밝게
     const v = (heightAt(x + 1, y + 0.5) - heightAt(x, y + 0.5) + heightAt(x + 0.5, y) - heightAt(x + 0.5, y + 1)) * 1.4 + (heightAt(x + 0.5, y + 0.5) - 0.3) * 0.05;
     g.fillStyle = v > 0 ? `rgba(255,255,255,${Math.min(0.4, v)})` : `rgba(40,30,80,${Math.min(0.3, -v)})`; g.fillRect(x * MS, y * MS, MS, MS);
+  }
+  // Play ground(눈 놀이 구역): 하늘색 타원
+  if (SNOW_PLAY) {
+    g.save(); g.fillStyle = "rgba(110,180,255,.22)"; g.strokeStyle = "rgba(60,130,220,.85)"; g.lineWidth = 3; g.setLineDash([10, 6]);
+    g.beginPath(); g.ellipse(SNOW_PLAY.cx / 32 * MS, SNOW_PLAY.cy / 32 * MS, SNOW_PLAY.rx / 32 * MS, SNOW_PLAY.ry / 32 * MS, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore();
   }
 }
 function drawMap() {
@@ -1695,6 +1782,7 @@ function drawMini(now) {
   const h = Math.round(Math.max(100, Math.min(176, Math.min(innerWidth, innerHeight) * 0.3))), w = Math.round(h * MW / MH);
   if (mini.width !== w * 2) { mini.width = w * 2; mini.height = h * 2; mini.style.width = w + "px"; mini.style.height = h + "px"; }
   const sx = mini.width / MW, sz = mini.height / MH; miniG.drawImage(mapBase, 0, 0, mini.width, mini.height);
+  if (SNOW_PLAY) { miniG.font = `${Math.round(Math.max(14, sz * 8))}px Jua, sans-serif`; miniG.textAlign = "center"; miniG.textBaseline = "middle"; miniG.fillStyle = "rgba(40,80,150,.9)"; miniG.fillText(t("snow.zone"), SNOW_PLAY.cx / 32 * sx, SNOW_PLAY.cy / 32 * sz); }
   for (const tr of trucks) { const b = tr.place.box, x = b.left / 32 * sx, y = b.top / 32 * sz, bw = Math.max(8, (b.right - b.left) / 32 * sx), bh = Math.max(6, (b.bottom - b.top) / 32 * sz); miniG.fillStyle = "#5a3200"; miniG.fillRect(x - 1, y - 1, bw + 2, bh + 2); miniG.fillStyle = "#ffb020"; miniG.fillRect(x, y, bw, bh); }
   const px = state.pos.x * sx, pz = state.pos.z * sz, pulse = 0.5 + 0.5 * Math.sin(now * 5);
   miniG.strokeStyle = `rgba(255,255,255,${0.4 + 0.6 * pulse})`; miniG.lineWidth = 3; miniG.beginPath(); miniG.arc(px, pz, 8 + pulse * 2, 0, 7); miniG.stroke();
@@ -1804,6 +1892,7 @@ function buildSettings() {
   box.querySelector('[data-act="names"]').onclick = () => { updateSettings({ showNicknames: !s.showNicknames }); buildSettings(); };
   const vol = (d) => { updateSettings({ volume: Math.round(Math.max(0, Math.min(1, s.volume + d)) * 10) / 10 }); applySound(); buildSettings(); };
   box.querySelector('[data-act="vol-"]').onclick = () => vol(-0.1); box.querySelector('[data-act="vol+"]').onclick = () => vol(0.1);
+  box.insertAdjacentHTML("beforeend", `<button class="credits">${t("settings.credits")}</button>`); box.lastChild.onclick = () => { closePanels(); openCredits(); };
 }
 $("settingsBtn").onclick = () => { const open = $("settings").classList.contains("hidden"); closePanels(); if (open) { buildSettings(); $("settings").classList.remove("hidden"); } };
 // 다른 사람을 누르면 닉네임 + 숨기기 (내 화면에서만 사라짐. 설정에서 다시 볼 수 있다)
@@ -1822,6 +1911,23 @@ document.body.style.setProperty("--emotes", `url(${SPR.emotes})`); document.body
 $("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button>`;
 const openHelp = () => $("help").classList.remove("hidden"), closeHelp = () => { $("help").classList.add("hidden"); try { localStorage.setItem("parkSdHelp", "1"); } catch {} };
 $("helpBtn").onclick = openHelp; $("helpClose").onclick = closeHelp; $("helpGo").onclick = closeHelp;
+// 크레딧 (저작자 표기): 라이선스가 요구하는 곡·작가·라이선스·원본·바꾼 점. 설정 창과 도움말에서 연다
+function openCredits() {
+  $("creditsTitle").textContent = t("credits.title"); $("creditsMusic").textContent = t("credits.music"); $("creditsGo").textContent = t("credits.close");
+  $("creditsNote").textContent = t("credits.changes", { changes: CREDITS_CHANGES });
+  const list = $("creditsList"); list.replaceChildren();
+  for (const c of CREDITS) {
+    const li = document.createElement("li"), link = (href, text) => { const a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener"; a.textContent = text; return a; };
+    const title = document.createElement("b"); title.textContent = `“${c.title}”`;
+    li.append(title, ` · ${t("credits.by", { author: c.author })}`, document.createElement("br"), link(c.licenseUrl, c.license), " · ", link(c.url, `${t("credits.source")} (OpenGameArt)`));
+    list.append(li);
+  }
+  $("credits").classList.remove("hidden");
+}
+const closeCredits = () => $("credits").classList.add("hidden");
+$("creditsClose").onclick = closeCredits; $("creditsGo").onclick = closeCredits;
+$("credits").addEventListener("click", (e) => { if (e.target.id === "credits") closeCredits(); });
+$("helpCredits").onclick = (e) => { e.preventDefault(); openCredits(); };
 
 // ───────── 입장 (3-6): 인형 고르기 + 로그인(닉네임·PIN) / 처음이에요(가입) → 받은 토큰으로 채널 접속 ─────────
 // 들어온 뒤 '친구' 단추로 다시 열면 모습만 바꾼다 (닉네임은 계정이라 그대로)
@@ -2009,7 +2115,12 @@ function renderOthers(now, dt) {
     if (a.action === "sleep" && (a.zzz -= dt) <= 0) { a.zzz = 1.4; popAt("z", a.pos, 0.7, "zz", 0.25); }
   }
 }
-function frame() {
+// 144Hz 모니터에서도 초당 60번만 그린다 (같은 PC 의 다른 창·탭이 GPU 를 나눠 쓸 수 있게)
+const FRAME_MS = 1000 / 60;
+let lastFrame = 0;
+function frame(t) {
+  if (t - lastFrame < FRAME_MS - 2) { requestAnimationFrame(frame); return; }
+  lastFrame = Math.max(lastFrame + FRAME_MS, t - FRAME_MS); // 16.7ms 눈금에 맞춰 평균 60 (144Hz 에서도 48 로 떨어지지 않게)
   const dt = Math.min(clock.getDelta(), 0.05);
   update(dt, clock.elapsedTime, performance.now());
   renderer.setRenderTarget(null); renderer.render(scene, camera);
@@ -2017,7 +2128,8 @@ function frame() {
 }
 /** 한 프레임의 게임 진행 (그리기 전까지) */
 function update(dt, now, nowMs) {
-  world.update(now);
+  updateDaylight(nowMs);
+  world.update(now, 1 - daylight, camTarget);
   if (state.mode === "edit") return updateEdit(dt, now);
   // 고정 틱: 서버와 같은 간격으로 입력을 읽고, 예측 이동하고, 서버로 보낸다 (탭이 멈췄다 돌아와도 한 번에 5틱까지만)
   tickAcc = Math.min(tickAcc + dt * 1000, TICK_MS * 5);
@@ -2029,7 +2141,7 @@ function update(dt, now, nowMs) {
   Object.assign(player, { facing: sim.facing, moving: sim.moving });
   player.walkT = sim.moving ? player.walkT + dt * mySpeed() / WALK_SPEED : 0; player.hop = Math.max(0, player.hop - dt);
   foodFx(player, dt, syncHands(player, myView()?.hands)); updateSnowballs(nowMs, dt); updateSnowmen(dt); updateBigBalls(dt); updateTongs(now); updateDucks(dt); updateAim(); updateDizzy(nowMs); syncSnow(player, myView(), dt); updateEmoteOf(player, dt);
-  renderOthers(nowMs, dt); updateTrucks(dt); updateUI(); updateSound(dt);
+  renderOthers(nowMs, dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
   dest.visible = follower.active && state.mode === "play";
   if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); }
   for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }

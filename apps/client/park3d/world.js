@@ -225,7 +225,7 @@ const waterGeometry = new THREE.BufferGeometry();
 waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setIndex(waterIndices);
 waterGeometry.computeVertexNormals();
 const waterMaterial = new THREE.ShaderMaterial({
-  uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, uMask: { value: waterMask }, uMapSize: { value: new THREE.Vector2(MW, MH) } }, fog: true,
+  uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, uNight: { value: 0 }, uMask: { value: waterMask }, uMapSize: { value: new THREE.Vector2(MW, MH) } }, fog: true,
   vertexShader: `
     uniform float uTime; varying vec2 vWater;
     #include <fog_pars_vertex>
@@ -238,7 +238,7 @@ const waterMaterial = new THREE.ShaderMaterial({
       #include <fog_vertex>
     }`,
   fragmentShader: `
-    uniform float uTime; uniform sampler2D uMask; uniform vec2 uMapSize; varying vec2 vWater;
+    uniform float uTime; uniform float uNight; uniform sampler2D uMask; uniform vec2 uMapSize; varying vec2 vWater;
     #include <fog_pars_fragment>
     void main() {
       vec2 p = vWater;
@@ -257,7 +257,7 @@ const waterMaterial = new THREE.ShaderMaterial({
       color += vec3(0.26, 0.28, 0.25) * glint;
       float rim = 1.0 - smoothstep(shore, shore + 0.16, wet);
       color = mix(color, vec3(0.72, 0.86, 0.89), rim * 0.65);
-      gl_FragColor = vec4(color, 1.0);
+      gl_FragColor = vec4(color * mix(vec3(1.0), vec3(0.53, 0.62, 0.80), uNight), 1.0);
       #include <fog_fragment>
     }`,
 });
@@ -283,10 +283,25 @@ const deck = new THREE.Mesh(deckGeometry, new THREE.MeshLambertMaterial({ vertex
 deck.name = 'bridge-deck'; deck.castShadow = deck.receiveShadow = true; scene.add(deck);
 
 // ───────── 장애물: 나무·바위·생울타리·울타리 (인스턴싱) ─────────
+// 공원 전체를 한 덩어리로 그리면 화면·그림자 밖 나무(1,500그루)까지 매 프레임 그린다.
+// CHUNK 칸 구역마다 따로 묶고 구역을 감싸는 구를 주어, 카메라·그림자 범위 밖 구역은 통째로 건너뛴다
+const CHUNK = 16;
 function instanced(geo, color, items, fn, mat) {
-  const im = new THREE.InstancedMesh(geo, mat || toon(color), items.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  items.forEach((it, i) => { q.setFromAxisAngle(up, it.rot || 0); fn(it, p, s, q); im.setMatrixAt(i, m4.compose(p, q, s)); });
-  im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im;
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  const chunks = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), sph = new THREE.Sphere();
+  for (const it of items) {
+    q.setFromAxisAngle(up, it.rot || 0); fn(it, p, s, q);
+    const k = Math.floor(p.x / CHUNK) + "," + Math.floor(p.z / CHUNK); if (!chunks.has(k)) chunks.set(k, []);
+    chunks.get(k).push(m4.compose(p, q, s).clone());
+  }
+  return [...chunks.values()].map((list) => {
+    // 구역마다 경계 구가 달라서 BufferGeometry 껍데기만 새로 만들고 정점 버퍼는 함께 쓴다 (GPU 메모리는 그대로)
+    const g = new THREE.BufferGeometry(), box = new THREE.Box3(); g.setIndex(geo.index); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]);
+    for (const m of list) { sph.copy(geo.boundingSphere).applyMatrix4(m); box.expandByPoint(p.copy(sph.center).addScalar(sph.radius)).expandByPoint(p.copy(sph.center).addScalar(-sph.radius)); }
+    g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const im = new THREE.InstancedMesh(g, mat || toon(color), list.length); list.forEach((m, i) => im.setMatrixAt(i, m));
+    im.castShadow = im.receiveShadow = true; im.frustumCulled = true; scene.add(im); return im; // r128 InstancedMesh 는 기본값이 false
+  });
 }
 const SNOWM = new THREE.MeshLambertMaterial({ color: 0xf6f8fd });
 const BARE = window.ParkTrees.styles.filter((s) => s.id.startsWith("bare"));
@@ -334,8 +349,7 @@ for (const [id, list] of treeLists) {
   if (!list.length) continue;
   const parts = window.ParkTrees.geometry(THREE, id, 7919 + window.ParkTrees.styles.findIndex((s) => s.id === id) * 101);
   for (const part of parts) {
-    const mesh = instanced(part.geometry, 0, list, (t, p, s) => { p.set(t.x, heightAt(t.x, t.z), t.z); s.set(t.s, t.s * t.sy, t.s); }, treeMaterial);
-    mesh.userData.treeStyle = id; mesh.userData.treePart = part.part;
+    for (const mesh of instanced(part.geometry, 0, list, (t, p, s) => { p.set(t.x, heightAt(t.x, t.z), t.z); s.set(t.s, t.s * t.sy, t.s); }, treeMaterial)) { mesh.userData.treeStyle = id; mesh.userData.treePart = part.part; }
   }
 }
 const SBALL = new THREE.IcosahedronGeometry(1, 2), CAP = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -454,6 +468,20 @@ for (const o of layer("tables")?.objects || []) {
   box(long - 0.35, 0.025, 0.08, 0xfafcff, 0, 0.785, -0.35, table, 0.01);
 }
 
+const streetLampEffects = [];
+// 비탈을 따라가는 빛 웅덩이와 작은 후광. 포장마차 장식 전구와는 별개다.
+function addStreetLampEffect(x, y, z, lightHeight) {
+  const halo = glow(x, y + lightHeight, z, 1.5, scene, 0);
+  halo.name = "street-lamp-halo"; halo.raycast = () => {};
+  const geometry = new THREE.PlaneGeometry(6, 6, 12, 12).rotateX(-Math.PI / 2);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) positions.setY(i, heightAt(x + positions.getX(i), z + positions.getZ(i)) - y + 0.035);
+  geometry.computeBoundingSphere();
+  const material = new THREE.MeshBasicMaterial({ map: GLOW_TEX, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const pool = new THREE.Mesh(geometry, material); pool.name = "street-lamp-pool";
+  pool.position.set(x, y, z); pool.raycast = () => {}; scene.add(pool);
+  streetLampEffects.push({ position: new THREE.Vector3(x, y + lightHeight - 0.15, z), halo, pool, distance: 0 });
+}
 let lampRoot = null;
 function buildLamps() {
   if (lampRoot) { scene.remove(lampRoot); window.ParkLamps.dispose(lampRoot); }
@@ -462,6 +490,7 @@ function buildLamps() {
     const x = o.x / 32 + 0.5, z = o.y / 32 + 0.5, y = heightAt(x, z);
     const lamp = window.ParkLamps.create(THREE, o.style);
     lamp.position.set(x, y, z); lampRoot.add(lamp);
+    addStreetLampEffect(x, y, z, lamp.userData.lightHeight);
   }
 }
 buildLamps();
@@ -480,9 +509,39 @@ const SHOP_H = 6.15;
 const TRUCK_MODELS = {
   drink: { url: "/models/winter-food-truck-tea-optimized.glb", interior: true },
   bungeoppang: { url: "/models/winter-bungeoppang-shop-optimized.glb" },
-  eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45, lamps: [[-0.08, 0.5, 0.15], [0.08, 0.5, 0.15], [-0.32, 0.5, 0.15], [0.32, 0.5, 0.15]] },
+  eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45, stringLights: true, selfLitInterior: true },
   hotteok: { url: "/models/winter-hotteok-cart-optimized.glb", width: 7.1, metalness: 0.35, lamps: [[-0.25, 0.62, 0.15], [0, 0.62, 0.05], [0.25, 0.62, 0.15]] },
 };
+// 천막 앞뒤 기둥 사이로 늘어진 캠핑 전구. 가게 로컬 좌표에 붙여 회전·높이를 함께 따른다.
+function addStallStringLights(parent, size) {
+  const lights = new THREE.Group(); lights.name = "stall-string-lights"; parent.add(lights);
+  const cableMaterial = new THREE.MeshLambertMaterial({ color: 0x302b24 });
+  const bulbMaterial = new THREE.MeshBasicMaterial({ color: 0xffdc91 });
+  const bulbScale = 2 / 5;
+  const bulbGeometry = new THREE.SphereGeometry(0.105 * bulbScale, 10, 8);
+  const socketGeometry = new THREE.CylinderGeometry(0.048 * bulbScale, 0.055 * bulbScale, 0.10 * bulbScale, 8);
+  const edgeZ = size.z * 0.49, height = size.y * 0.62;
+  const anchors = [-0.47, -0.17, 0.17, 0.47].map((x) => x * size.x);
+  function decoration(geometry, material, position) {
+    const mesh = new THREE.Mesh(geometry, material); mesh.position.copy(position);
+    mesh.raycast = () => {}; lights.add(mesh); return mesh;
+  }
+  for (const z of [edgeZ, -edgeZ]) {
+    for (let span = 0; span < anchors.length - 1; span++) {
+      const start = anchors[span], end = anchors[span + 1], sag = (end - start) * 0.14;
+      const point = (t) => new THREE.Vector3(start + (end - start) * t, height - 4 * sag * t * (1 - t), z);
+      const curve = new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => point(i / 24)));
+      decoration(new THREE.TubeGeometry(curve, 32, 0.018, 5, false), cableMaterial, new THREE.Vector3());
+      const count = Math.max(4, Math.round((end - start) / 0.62));
+      for (let i = 0; i < count; i++) {
+        const p = point((i + 0.5) / count);
+        p.y -= 0.07 * bulbScale; decoration(socketGeometry, cableMaterial, p);
+        p.y -= 0.13 * bulbScale; const bulb = decoration(bulbGeometry, bulbMaterial, p); bulb.scale.y = 1.2;
+        const halo = glow(p.x, p.y, p.z, 0.58 * bulbScale, lights, 0.42); halo.raycast = () => {};
+      }
+    }
+  }
+}
 // 어두운 가게 속을 밝히는 따뜻한 전구들. 그림자는 만들지 않는다 (가게마다 몇 개뿐이라 가볍다)
 function lightShopInterior(model, parent, size, { lamps, metalness = 1 }) {
   if (metalness !== 1) model.traverse((mesh) => {
@@ -494,6 +553,33 @@ function lightShopInterior(model, parent, size, { lamps, metalness = 1 }) {
     lamp.position.set(fx * size.x, fy * size.y, fz * size.z);
     parent.add(lamp);
   }
+}
+// 포장마차 내부만 자체 발광으로 채운다. 실제 광원을 쓰지 않아 손님·주변은 밝아지지 않는다.
+function lightStallInterior(model, parent, size) {
+  model.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    for (const material of (Array.isArray(mesh.material) ? mesh.material : [mesh.material])) {
+      if (!material?.isMeshStandardMaterial) continue;
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.stallOrigin = { value: parent.position };
+        shader.uniforms.stallSize = { value: size };
+        shader.uniforms.stallYaw = { value: parent.rotation.y };
+        shader.vertexShader = `uniform vec3 stallOrigin; uniform vec3 stallSize; uniform float stallYaw; varying vec3 vStallPosition;\n${shader.vertexShader}`
+          .replace("#include <worldpos_vertex>", `#include <worldpos_vertex>
+            vec3 stallOffset = (modelMatrix * vec4(transformed, 1.0)).xyz - stallOrigin;
+            vStallPosition = vec3(stallOffset.x * cos(stallYaw) - stallOffset.z * sin(stallYaw), stallOffset.y,
+              stallOffset.x * sin(stallYaw) + stallOffset.z * cos(stallYaw)) / stallSize;`);
+        shader.fragmentShader = `varying vec3 vStallPosition;\n${shader.fragmentShader}`
+          .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+            float stallInterior = smoothstep(0.22, 0.35, vStallPosition.y)
+              * (1.0 - smoothstep(0.55, 0.65, vStallPosition.y))
+              * smoothstep(-0.35, 0.05, vStallPosition.z);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.65, 0.42, 0.20) * stallInterior;`);
+      };
+      material.customProgramCacheKey = () => "winter-stall-self-lit-interior-v1";
+      material.needsUpdate = true;
+    }
+  });
 }
 function lightTruckInterior(model, parent, width) {
   const unit = width / 7.075;
@@ -583,6 +669,8 @@ for (const o of layer("trucks").objects) {
       t.add(model); fallback.visible = false;
       if (modelDef.interior) lightTruckInterior(model, t, size.x * scale);
       if (modelDef.lamps) lightShopInterior(model, t, size.clone().multiplyScalar(scale), modelDef);
+      if (modelDef.selfLitInterior) lightStallInterior(model, t, size.clone().multiplyScalar(scale));
+      if (modelDef.stringLights) addStallStringLights(t, size.clone().multiplyScalar(scale));
       t.userData.labelHeight = size.y * scale + 0.3;
       const truck = trucks.find((entry) => entry.group === t);
       if (truck) truck.steam.y = t.position.y + size.y * scale * 0.45;
@@ -595,13 +683,37 @@ for (const o of layer("trucks").objects) {
   const { x: lx, z: lz } = at(-w / 2 - 0.5 - (modelDef?.wings ?? 0), d / 2 + 0.4);
   const ly = heightAt(lx, lz);
   cyl(0.08, 0.12, 1.8, 0x55607a, lx, ly + 0.9, lz, null, 10); cyl(0.17, 0.2, 0.14, 0x55607a, lx, ly + 0.07, lz, null, 12);
-  const lb = M(SPH, glowM(0xffdc96), lx, ly + 2.02, lz); lb.scale.setScalar(0.22); lb.castShadow = false; cyl(0.15, 0.2, 0.1, 0x55607a, lx, ly + 2.24, lz, null, 12); M(SPH, 0xffffff, lx, ly + 2.3, lz).scale.set(0.15, 0.07, 0.15); glow(lx, ly + 2.0, lz, 1.5);
+  const lb = M(SPH, glowM(0xffdc96), lx, ly + 2.02, lz); lb.scale.setScalar(0.22); lb.castShadow = false; cyl(0.15, 0.2, 0.1, 0x55607a, lx, ly + 2.24, lz, null, 12); M(SPH, 0xffffff, lx, ly + 2.3, lz).scale.set(0.15, 0.07, 0.15);
+  addStreetLampEffect(lx, ly, lz, 2.02);
   const front = at(0, d / 2 + 0.55), steam = at(-0.4, 0.5);
   trucks.push({ id: o.name, def, name, group: t, front: new THREE.Vector3(front.x, 0, front.z), steam: new THREE.Vector3(steam.x, 1.2 + t.position.y, steam.z), color: C, obj: o });
 }
 
+// 실제 조명은 가까운 가로등 최대 6개만 사용하고 그림자를 추가하지 않는다.
+const streetLights = Array.from({ length: Math.min(6, streetLampEffects.length) }, () => {
+  const light = new THREE.PointLight(0xffd59a, 0, 5.5, 2); light.name = "street-lamp-light"; scene.add(light); return light;
+});
+let nextLampUpdate = 0;
+function updateStreetLights(time, night, focus) {
+  for (const effect of streetLampEffects) {
+    effect.halo.material.opacity = 0.12 + 0.38 * night;
+    effect.pool.material.opacity = 0.30 * night;
+    effect.pool.visible = effect.halo.visible = night > 0.001;
+  }
+  if (time >= nextLampUpdate || time < nextLampUpdate - 0.5) {
+    nextLampUpdate = time + 0.5;
+    for (const effect of streetLampEffects) effect.distance = focus ? (effect.position.x - focus.x) ** 2 + (effect.position.z - focus.z) ** 2 : 0;
+    streetLampEffects.sort((a, b) => a.distance - b.distance);
+    streetLights.forEach((light, i) => light.position.copy(streetLampEffects[i].position));
+  }
+  streetLights.forEach((light) => { light.intensity = 0.48 * night; });
+}
 
-    return { root, heightAt, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time) { waterMaterial.uniforms.uTime.value = time; }, dispose() {
+    return { root, heightAt, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time, night = 0, focus) {
+      waterMaterial.uniforms.uTime.value = time;
+      waterMaterial.uniforms.uNight.value = night;
+      updateStreetLights(time, night, focus);
+    }, dispose() {
       disposed = true;
       shopLibrary.dispose();
       const geometries = new Set(), materials = new Set(), textures = new Set();

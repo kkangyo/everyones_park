@@ -1,13 +1,22 @@
 # 폰 서버 앞단. 클라이언트 빌드 파일을 직접 주고, 게임 관련 경로는 Node 서버로 넘긴다.
 # 개발 때 Vite 프록시(apps/client/vite.config.ts)가 하던 일과 같다.
 # 환경변수는 deploy/ecosystem.config.cjs 에서 넣는다.
+#
+# 도메인(SITE_ADDRESS=everyones-park.com)이면 HTTPS 인증서(Let's Encrypt)를 자동으로 받는다.
+# 폰은 일반 사용자라 80/443 을 못 여니 폰 안에서는 HTTP_PORT(3080)·HTTPS_PORT(3443)로 듣고,
+# 공유기에서 바깥 80 → 3080, 바깥 443 → 3443 으로 넘긴다 (인증서 발급 확인도 바깥 80/443 으로 들어온다)
+# SITE_ADDRESS=:3100 처럼 포트만 주면 예전처럼 인증서 없이 HTTP 로만 연다
 
 {
 	# 관리 API 는 폰 안에서만
 	admin localhost:2019
+	http_port {$HTTP_PORT:3080}
+	https_port {$HTTPS_PORT:3443}
+	# 자동 HTTP→HTTPS 이동은 폰 안 포트(:3443)를 주소에 붙여 버리므로 끄고, 아래 http:// 블록에서 바깥 443 으로 보낸다
+	auto_https disable_redirects
 }
 
-{$SITE_ADDRESS::3100} {
+(park) {
 	encode zstd gzip
 
 	# Colyseus 매치메이킹 + 웹소켓. 앞의 /colyseus 는 떼고 넘긴다
@@ -30,4 +39,14 @@
 		header /park3d/* Cache-Control "no-cache"
 		file_server
 	}
+}
+
+{$SITE_ADDRESS::3100} {
+	import park
+}
+
+# http://도메인 으로 오면 https://도메인 (바깥 443) 으로. REDIRECT_HOST 는 도메인 모드면 도메인,
+# 포트만 쓰는 모드면 localhost 라서 위 블록과 겹치지 않는다 (ecosystem.config.cjs 가 정한다)
+http://{$REDIRECT_HOST:localhost} {
+	redir https://{host}{uri} permanent
 }

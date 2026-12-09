@@ -5,6 +5,7 @@
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
+const SITE = process.env.SITE_ADDRESS || "everyones-park.com";
 
 module.exports = {
   apps: [
@@ -28,9 +29,13 @@ module.exports = {
       args: ["run", "--config", path.join(root, "deploy/Caddyfile"), "--adapter", "caddyfile"],
       interpreter: "none",
       env: {
-        // HTTP :3100 (3000 은 폰에서 다른 프로그램이 사용 중). 공유기에서 3100 포워딩 필요.
-        // 도메인 + 80/443 포워딩이 준비되면 SITE_ADDRESS=park.example.com 으로 바꾸면 HTTPS 인증서를 자동으로 받는다
-        SITE_ADDRESS: process.env.SITE_ADDRESS || ":3100",
+        // 기본은 도메인 everyones-park.com: HTTPS 인증서를 자동으로 받는다. 폰 안에서는 3080·3443 으로 듣고,
+        // 공유기에서 바깥 80 → 3080, 바깥 443 → 3443 포워딩 필요 (Caddyfile 맨 위 설명).
+        // 도메인 없이 예전처럼 HTTP 포트 하나로 열려면 SITE_ADDRESS=:3100 pnpm deploy:phone
+        SITE_ADDRESS: SITE,
+        REDIRECT_HOST: SITE.startsWith(":") ? "localhost" : SITE,
+        HTTP_PORT: process.env.HTTP_PORT || "3080",
+        HTTPS_PORT: process.env.HTTPS_PORT || "3443",
         CLIENT_DIST: path.join(root, "apps/client/dist"),
         GAME_SERVER: "localhost:2567",
       },

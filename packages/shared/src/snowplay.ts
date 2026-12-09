@@ -1,5 +1,5 @@
 // 설원 놀이마당 (Phase 8). 서버(판정)와 클라이언트(버튼·표시)가 같은 구역·시간 규칙을 쓴다.
-// 놀이마당은 맵 landmarks 레이어의 "snow-meadow" 점을 가운데로 한 타원이다 (scripts/lib/winter-park-layout.ts 의 설원 타원과 같은 크기).
+// 놀이마당(화면 이름 "Play ground")은 맵 landmarks 레이어의 "snow-meadow" 점을 가운데로 한 타원이다. 지도의 눈밭(snow2)이 이 타원을 채운다
 
 import { TICK_RATE, WALK_SPEED } from "./constants";
 import { isBlockedTile, type CollisionGrid } from "./collision";
@@ -8,8 +8,8 @@ import { inputDirection, type Facing, type Vec2 } from "./movement";
 /** 놀이마당 가운데 점의 맵 오브젝트 name (landmarks 레이어) */
 export const SNOW_PLAY_LANDMARK = "snow-meadow";
 
-/** 놀이마당 타원 반지름 (타일). 둘레의 보조 순환로 안쪽 눈밭 */
-export const SNOW_PLAY_RADIUS_TILES = { x: 21, y: 11 } as const;
+/** 놀이마당 타원 반지름 (타일). 서·동·남쪽 둘레 길 안쪽 눈밭 (2026-12 에 21×11 → 26×16 으로 넓힘) */
+export const SNOW_PLAY_RADIUS_TILES = { x: 26, y: 16 } as const;
 
 /** 눈 뭉치기에 걸리는 시간 (초). 그동안 움직이면 그만둔다 */
 export const SNOW_SCOOP_SEC = 3.5;
