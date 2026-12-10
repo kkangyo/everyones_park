@@ -29,21 +29,27 @@ import {
   TICK_RATE,
   facingDirection,
   facingFromDirection,
-  isBlockedTile,
   isDizzy,
   canRollTo,
   canStackOn,
   grownRadius,
   holdsTongs,
   isInSnowPlay,
+  planSnowFlight,
   rollTarget,
-  snowballTravel,
+  snowballBlockAt,
+  snowballTouches,
+  snowmanHeight,
+  snowballDist,
+  snowballReachesBody,
+  snowballSec,
   throwRange,
   walkSpeed,
   type CollisionGrid,
   type Facing,
   type NoticeMessage,
   type SnowPlayZone,
+  type SnowTerrain,
   type Vec2,
 } from "@park/shared";
 import { createLogger } from "../logger";
@@ -71,7 +77,10 @@ const PATH_STEP_PX = 4;
  * 8-1 눈 뭉치기: 놀이마당 안에서 손이 비어 있으면 쭈그려 앉아 SNOW_SCOOP_SEC 동안 뭉쳐 눈덩이를 든다.
  * 뭉치는 중에 걷거나 앉으면 그만두고, 눈덩이를 든 채 놀이마당을 벗어나면 녹는다.
  * 8-2 던지기: 조준한 방향·거리로 (조준이 없으면 보는 방향으로 끝까지) 던진다. 팔을 젖히는 시간 뒤에 손을 떠나 날아가고, 막힌 칸(나무·바위…)에 부딪히거나
- * SNOW_THROW_RANGE_PX 를 가면 떨어진다. 화면은 같은 식(snowballTravel)으로 그리므로 위치는 보내지 않는다.
+ * SNOW_THROW_RANGE_PX 를 가면 떨어진다. 화면은 같은 식(snowflight.ts)으로 그리므로 위치는 보내지 않는다.
+ * 8-10 중력 눈덩이: 던질 때 손 높이·떨어질 자리 땅 높이로 궤적(planSnowFlight)을 정해 보낸다. 날아가는 동안 눈덩이 높이로 판정한다:
+ * 울타리·바위처럼 낮은 것은 넘어가고, 언덕 비탈에 닿으면 거기서 퍼지고, 사람은 몸 키(SNOW_BODY_M) 안을 지날 때만 맞는다.
+ * 8-11 맞은 자리: 눈사람·놓아둔 큰 눈덩이에도 맞고, 무엇에 맞았는지(obj)를 보내 화면이 맞은 것에 따라 크게 터뜨린다.
  * 8-3 맞히기: 날아가는 길에 놀이마당 안의 다른 사람(서 있는)이 있으면 맞고, SNOW_DIZZY_SEC 동안 헤롱헤롱하며 움직이지도
  * 눈 놀이를 하지도 못한다. 이미 헤롱헤롱 중인 사람은 눈덩이만 맞고 시간이 늘지 않는다.
  * 안고 있던 큰 눈덩이도 던질 수 있다: 클수록 가까이(throwRange) 가고, 크기만큼 맞는 범위가 넓다. SNOW_KNOCKDOWN_R 이상에 맞으면
@@ -103,6 +112,7 @@ export class SnowSystem {
     private readonly state: ParkState,
     private readonly zone: SnowPlayZone | null,
     private readonly grid: CollisionGrid,
+    private readonly terrain: SnowTerrain,
     private readonly notify: (sessionId: string, msg: NoticeMessage) => void,
   ) {
     this.scatterTongs();
@@ -182,14 +192,10 @@ export class SnowSystem {
     const dir = aim?.dir ?? facingDirection(player.facing as Facing);
     if (aim) player.facing = facingFromDirection(dir);
     const ball = new SnowballState(), max = throwRange(r);
+    const start = { x: player.x + dir.x * (SNOW_THROW_START_PX + r), y: player.y + dir.y * (SNOW_THROW_START_PX + r) };
+    Object.assign(ball, planSnowFlight(this.terrain, start, dir, Math.min(aim?.dist ?? max, max), r));
     ball.owner = sessionId;
-    ball.x = player.x + dir.x * (SNOW_THROW_START_PX + r);
-    ball.y = player.y + dir.y * (SNOW_THROW_START_PX + r);
-    ball.dx = dir.x;
-    ball.dy = dir.y;
     ball.launchTick = this.state.tick + WINDUP_TICKS;
-    ball.range = Math.min(aim?.dist ?? max, max);
-    ball.r = r;
     this.state.snowballs.set(String(this.nextId++), ball);
     this.set(player, "");
     log.debug(`throw ${sessionId} ${player.facing}`);
@@ -436,12 +442,14 @@ export class SnowSystem {
         return;
       }
       if (tick <= ball.launchTick) return;
-      const from = snowballTravel(ball.launchTick, tick - 1), to = Math.min(snowballTravel(ball.launchTick, tick), ball.range);
+      const from = snowballDist(ball, snowballSec(ball.launchTick, tick - 1)), to = snowballDist(ball, snowballSec(ball.launchTick, tick));
       for (let d = from; d <= to; d = d < to ? Math.min(to, d + PATH_STEP_PX) : to + 1) {
         const hit = this.playerAt(ball, d);
-        if (hit || d >= ball.range || this.blockedAt(ball, d)) {
+        const obj = hit ? "" : this.objectAt(ball, d) || snowballBlockAt(this.terrain, ball, d) || (d >= ball.range ? "ground" : "");
+        if (hit || obj) {
           ball.dist = d;
           ball.endTick = tick;
+          ball.obj = obj;
           if (hit) this.hit(ball, hit, tick);
           break;
         }
@@ -495,16 +503,28 @@ export class SnowSystem {
     this.dropTongs(sessionId, undefined, false);
   }
 
-  /** 그 거리에서 눈덩이에 닿는 사람 (던진 사람, 앉은 사람, 놀이마당 밖의 사람은 빼고). 가장 가까운 한 명 */
+  /** 그 거리에서 눈덩이에 닿는 사람 (던진 사람, 앉은 사람, 놀이마당 밖의 사람, 눈덩이가 머리 위로 지나가는 사람은 빼고). 가장 가까운 한 명 */
   private playerAt(ball: SnowballState, d: number): [string, PlayerState] | null {
     const x = ball.x + ball.dx * d, y = ball.y + ball.dy * d;
     let best: [string, PlayerState] | null = null, bestD = SNOW_HIT_RADIUS_PX + ball.r;
     this.state.players.forEach((p, id) => {
-      if (id === ball.owner || p.seatId !== "" || !isInSnowPlay(this.zone, p)) return;
+      if (id === ball.owner || p.seatId !== "" || !isInSnowPlay(this.zone, p) || !snowballReachesBody(this.terrain, ball, d, p)) return;
       const dist = Math.hypot(p.x - x, p.y - y);
       if (dist <= bestD) { bestD = dist; best = [id, p]; }
     });
     return best;
+  }
+
+  /** 그 거리에서 눈덩이에 닿는 놓인 사물 (8-11): 눈사람 · 놓아둔 큰 눈덩이. 없으면 "" */
+  private objectAt(ball: SnowballState, d: number): "" | "snowman" | "ball" {
+    let obj: "" | "snowman" | "ball" = "";
+    this.state.snowmen.forEach((s) => {
+      if (!obj && snowballTouches(this.terrain, ball, d, { x: s.x, y: s.y, radius: s.bottom, height: snowmanHeight(s.bottom, s.top) })) obj = "snowman";
+    });
+    this.state.bigballs.forEach((b) => {
+      if (!obj && b.roller === "" && snowballTouches(this.terrain, ball, d, { x: b.x, y: b.y, radius: b.r, height: (2 * b.r) / this.grid.tileSize })) obj = "ball";
+    });
+    return obj;
   }
 
   private hit(ball: SnowballState, [sessionId, player]: [string, PlayerState], tick: number): void {
@@ -523,11 +543,6 @@ export class SnowSystem {
       this.release(sessionId, player);
     }
     log.debug(`hit ${ball.owner} → ${sessionId}`);
-  }
-
-  private blockedAt(ball: SnowballState, d: number): boolean {
-    const x = ball.x + ball.dx * d, y = ball.y + ball.dy * d;
-    return isBlockedTile(this.grid, Math.floor(x / this.grid.tileSize), Math.floor(y / this.grid.tileSize));
   }
 
   private set(player: PlayerState, snow: string): void {

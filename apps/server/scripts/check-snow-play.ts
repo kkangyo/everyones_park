@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Server, type AuthContext } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { DEFAULT_APPEARANCE, SNOW_DUCK_FRONT_PX, SNOW_DUCK_MAX, SNOW_DUCK_STAMP_SEC, SNOW_TONGS_COUNT, SNOWMAN_KINDS, SNOWMAN_MAX, facingFromDirection, SNOW_ROLL_SLOW, SNOW_HEAVY_SPEED, SNOW_KNOCKDOWN_SEC, throwRange, canRollTo, rollTarget, SNOW_BIG_KEEP_SEC, SNOW_BIG_MAX, SNOW_ROLL_GAP, SNOW_ROLL_START_R, SNOW_THROW_MIN_PX, SNOW_DIZZY_SEC, SNOW_HIT_RADIUS_PX, SNOW_SCOOP_SEC, SNOW_THROW_RANGE_PX, SNOW_THROW_SPEED_PX, SNOW_THROW_START_PX, SNOW_THROW_WINDUP_SEC, TICK_RATE, facingDirection, isBlockedTile, isInSnowPlay, type AuthUser, type Facing, type NoticeMessage } from '@park/shared';
+import { DEFAULT_APPEARANCE, SNOW_DUCK_FRONT_PX, SNOW_DUCK_MAX, SNOW_DUCK_STAMP_SEC, SNOW_TONGS_COUNT, SNOWMAN_KINDS, SNOWMAN_MAX, facingFromDirection, SNOW_ROLL_SLOW, SNOW_HEAVY_SPEED, SNOW_KNOCKDOWN_SEC, throwRange, canRollTo, rollTarget, SNOW_BIG_KEEP_SEC, SNOW_BIG_MAX, SNOW_ROLL_GAP, SNOW_ROLL_START_R, SNOW_THROW_MIN_PX, SNOW_DIZZY_SEC, SNOW_HIT_RADIUS_PX, SNOW_SCOOP_SEC, SNOW_THROW_RANGE_PX, SNOW_THROW_SPEED_PX, SNOW_THROW_START_PX, SNOW_BODY_M, groundHeight, planSnowFlight, snowballReachesBody, snowballStopDist, type Vec2, SNOW_THROW_WINDUP_SEC, TICK_RATE, facingDirection, isBlockedTile, isInSnowPlay, type AuthUser, type Facing, type NoticeMessage } from '@park/shared';
 import { ParkRoom } from '../src/rooms/ParkRoom';
 import { loadParkMap } from '../src/map';
 import { HeldFoodState } from '../src/schema/ParkState';
@@ -27,8 +27,9 @@ const server=new Server({transport:new WebSocketTransport({pingInterval:0}),gree
 server.define('snow-test',TestRoom,{map,stats});
 const transport=server.transport as unknown as {server:{address():{port:number}}};
 const waitFor=async(fn:()=>boolean,ms=20000)=>{for(let i=0;i<ms/10;i++){if(fn())return;await delay(10);}throw Error('Timed out');};
-const PATH_STEP=4,snowballTravelTicks=(d:number)=>d/SNOW_THROW_SPEED_PX*TICK_RATE;
-const MEADOW={x:96.5*32,y:29.5*32},OUTSIDE={x:104.5*32,y:46.5*32};
+const PATH_STEP=4,flightTicks=(b:{range:number,flight:number},d:number)=>d/b.range*b.flight*TICK_RATE;
+// 평평한 눈밭 (8-9 언덕에서 떨어진 곳, 서쪽 4칸에 나무)
+const MEADOW={x:103.5*32,y:26.5*32},OUTSIDE={x:104.5*32,y:46.5*32};
 try {
   assert.ok(map.snowPlay,'landmarks 에 snow-meadow 가 있어야 한다');
   assert.ok(isInSnowPlay(map.snowPlay,MEADOW));assert.ok(!isInSnowPlay(map.snowPlay,OUTSIDE));
@@ -76,9 +77,8 @@ try {
   Object.assign(p,MEADOW);room.send('snow',{act:'throw'});await delay(300);assert.equal(balls.size,0);
   // 같은 식으로 장애물까지 거리를 따로 계산해서 서버 결과와 맞춰 본다
   const expected=(facing:Facing)=>{
-    const d0=facingDirection(facing),sx=MEADOW.x+d0.x*SNOW_THROW_START_PX,sy=MEADOW.y+d0.y*SNOW_THROW_START_PX;
-    for(let d=0;d<SNOW_THROW_RANGE_PX;d+=1)if(isBlockedTile(map.grid,Math.floor((sx+d0.x*d)/32),Math.floor((sy+d0.y*d)/32)))return d;
-    return SNOW_THROW_RANGE_PX;
+    const d0=facingDirection(facing),start={x:MEADOW.x+d0.x*SNOW_THROW_START_PX,y:MEADOW.y+d0.y*SNOW_THROW_START_PX};
+    return snowballStopDist(map.snowTerrain,planSnowFlight(map.snowTerrain,start,d0,SNOW_THROW_RANGE_PX,0),1);
   };
   const facings:Facing[]=['up','down','left','right','up-left','up-right','down-left','down-right'];
   const open=facings.find(f=>expected(f)===SNOW_THROW_RANGE_PX),blocked=facings.find(f=>expected(f)<SNOW_THROW_RANGE_PX-32);
@@ -91,7 +91,9 @@ try {
     assert.ok(Math.abs(b.launchTick-sent-Math.round(SNOW_THROW_WINDUP_SEC*TICK_RATE))<=2,`손을 떠나는 틱 ${b.launchTick-sent}`);
     await waitFor(()=>b.endTick>0);
     const want=expected(facing);assert.ok(Math.abs(b.dist-want)<=PATH_STEP,`${facing} 거리 ${b.dist} (기대 ${want})`);
-    assert.equal(b.endTick-b.launchTick,Math.ceil(snowballTravelTicks(b.dist)),`${facing} 떨어진 틱`);
+    assert.equal(b.obj,want<SNOW_THROW_RANGE_PX?'tree':'ground',`${facing} 맞은 것 ${b.obj}`);
+    assert.ok(Math.abs(b.flight-SNOW_THROW_RANGE_PX/SNOW_THROW_SPEED_PX)<1e-6,`평평한 곳은 가로 빠르기대로 ${b.flight}초`);
+    assert.equal(b.endTick-b.launchTick,Math.ceil(flightTicks(b,b.dist)-1e-9),`${facing} 떨어진 틱`);
     await waitFor(()=>!balls.has(id));
     console.log(`PASS: ${facing} 던지기 → ${Math.round(b.dist)}px ${want<SNOW_THROW_RANGE_PX?'에서 장애물에 맞음':'끝까지 날아감'}, 1초 뒤 정리`);
   }
@@ -399,6 +401,76 @@ try {
     assert.equal(v.knockdown,false);
     console.log('PASS: 작은 눈덩이에는 넘어지지 않고 헤롱헤롱만');
     await roomC.leave();big.clear();await waitFor(()=>balls.size===0);
+  }
+
+  // 중력 눈덩이 (8-10): 언덕(지도 높이)을 보고 올라갔다 떨어진다
+  {
+    await waitFor(()=>balls.size===0);await delay(1200);
+    const T=map.snowTerrain,zone=map.snowPlay!,unit=(a:Vec2,b:Vec2)=>{const l=Math.hypot(b.x-a.x,b.y-a.y);return {x:(b.x-a.x)/l,y:(b.y-a.y)/l};};
+    // 언덕 꼭대기: 놀이마당 안에서 가장 높은 칸
+    let top={x:0,y:0},topH=0;
+    for(const [k,h] of Object.entries(T.heights)){const i=Number(k),c={x:(i%T.cols+0.5)*32,y:(Math.floor(i/T.cols)+0.5)*32};if(h>topH&&isInSnowPlay(zone,c)){top=c;topH=h;}}
+    assert.ok(topH>1,'놀이마당에 언덕이 있어야 한다');
+    const center={x:zone.cx,y:zone.cy},toCenter=unit(top,center),throwAt=async(from:Vec2,dir:Vec2,dist:number)=>{
+      Object.assign(p,{x:from.x,y:from.y,snow:'ball',dizzyTick:0,knockdown:false});
+      room.send('snow',{act:'throw',dx:dir.x,dy:dir.y,dist});await waitFor(()=>balls.size===1);const b=[...balls.values()][0]!;
+      await waitFor(()=>b.endTick>0);const out={dist:b.dist,range:b.range,flight:b.flight,z0:b.z0,z1:b.z1,hit:b.hit,obj:b.obj};
+      await waitFor(()=>balls.size===0);await delay(400);return out;
+    };
+    // 언덕 아래에서 꼭대기로: 떨어질 자리보다 높이 올라갔다 내려와야 해서 평평한 곳보다 오래 날아가고, 꼭대기에 떨어진다
+    const below={x:top.x+toCenter.x*6*32,y:top.y+toCenter.y*6*32},up=unit(below,top),upDist=Math.hypot(top.x-below.x,top.y-below.y)-SNOW_THROW_START_PX;
+    const lob=await throwAt(below,up,upDist);
+    assert.ok(lob.z1>lob.z0,'꼭대기가 손보다 높다');assert.ok(lob.flight>lob.range/SNOW_THROW_SPEED_PX+0.05,`위로 던지면 더 오래 ${lob.flight.toFixed(2)}초`);
+    assert.ok(Math.abs(lob.dist-lob.range)<=PATH_STEP,`꼭대기까지 날아감 ${lob.dist}/${lob.range}`);
+    console.log(`PASS: 언덕 아래에서 꼭대기(${topH}m)로 ${(lob.flight).toFixed(2)}초 동안 높이 날아가 떨어짐 (평평하면 ${(lob.range/SNOW_THROW_SPEED_PX).toFixed(2)}초)`);
+    // 언덕 너머 땅으로 낮게 던지면 비탈에 막힌다
+    const across=await throwAt(below,up,SNOW_THROW_RANGE_PX);
+    const plan=planSnowFlight(T,{x:below.x+up.x*SNOW_THROW_START_PX,y:below.y+up.y*SNOW_THROW_START_PX},up,SNOW_THROW_RANGE_PX,0),want=snowballStopDist(T,plan,1);
+    assert.ok(want<SNOW_THROW_RANGE_PX,'시험 자리: 언덕에 막혀야 한다');assert.ok(Math.abs(across.dist-want)<=PATH_STEP,`비탈에 막힌 거리 ${across.dist} (기대 ${want})`);
+    console.log(`PASS: 언덕 너머로 던지면 ${Math.round(across.dist)}px 에서 비탈에 맞고 퍼짐`);
+    // 꼭대기에서 아래로: 머리 위로 지나가는 사람은 안 맞고, 떨어질 자리에 선 사람은 맞는다
+    const roomD=await sdk.joinOrCreate('snow-test',{userId:4});
+    await waitFor(()=>host.state.players.has(roomD.sessionId));const w=host.state.players.get(roomD.sessionId)!;
+    const down=toCenter,from=top,fl=planSnowFlight(T,{x:from.x+down.x*SNOW_THROW_START_PX,y:from.y+down.y*SNOW_THROW_START_PX},down,SNOW_THROW_RANGE_PX,0);
+    let over=-1;for(let d=40;d<SNOW_THROW_RANGE_PX-40;d+=2){const at={x:fl.x+down.x*d,y:fl.y+down.y*d};const r=SNOW_HIT_RADIUS_PX+PATH_STEP;let clear=snowballStopDist(T,fl,1)>d+r;for(let dd=d-r;clear&&dd<=d+r;dd+=1)if(snowballReachesBody(T,fl,dd,at))clear=false;if(clear){over=d;break;}}
+    assert.ok(over>0,'머리 위로 지나가는 자리를 찾지 못함');
+    Object.assign(w,{x:fl.x+down.x*over,y:fl.y+down.y*over,dizzyTick:0});
+    const high=await throwAt(from,down,SNOW_THROW_RANGE_PX);
+    assert.equal(high.hit,'');assert.equal(w.dizzyTick,0);
+    console.log(`PASS: 꼭대기에서 던지면 ${over}px 앞 사람(키 ${SNOW_BODY_M}m)의 머리 위로 지나감`);
+    const land=snowballStopDist(T,fl,1);Object.assign(w,{x:fl.x+down.x*land,y:fl.y+down.y*land,dizzyTick:0});
+    const low=await throwAt(from,down,SNOW_THROW_RANGE_PX);
+    assert.equal(low.hit,roomD.sessionId);
+    console.log(`PASS: 떨어지는 자리(${Math.round(land)}px)에 선 사람은 맞음`);
+    await roomD.leave();
+    // 울타리는 넘어간다: 울타리 칸 바로 앞에서 밖으로 던지면 울타리를 지나 더 멀리 떨어진다
+    let fenceTest:{from:Vec2,dir:Vec2,fence:number}|null=null;
+    for(let deg=0;deg<360&&!fenceTest;deg+=7){
+      const th=deg*Math.PI/180,dir={x:Math.cos(th),y:Math.sin(th)};
+      for(let k=0.8;k<0.97&&!fenceTest;k+=0.01){
+        const from={x:zone.cx+dir.x*zone.rx*k,y:zone.cy+dir.y*zone.ry*k};
+        if(!isInSnowPlay(zone,from)||isBlockedTile(map.grid,Math.floor(from.x/32),Math.floor(from.y/32))||groundHeight(T,from.x,from.y)>0)continue;
+        let fence=-1,tall=false;
+        for(let d=0;d<SNOW_THROW_RANGE_PX;d+=2){const g=T.obstacles[Math.floor((from.y+dir.y*d)/32)*T.cols+Math.floor((from.x+dir.x*d)/32)];if(g===8&&fence<0)fence=d;else if(g&&g!==8){tall=true;break;}}
+        if(fence>16&&fence<64&&!tall)fenceTest={from,dir,fence};
+      }
+    }
+    assert.ok(fenceTest,'울타리를 넘겨 볼 자리를 찾지 못함');
+    const ft=await throwAt(fenceTest.from,fenceTest.dir,SNOW_THROW_RANGE_PX);
+    assert.ok(ft.dist>fenceTest.fence+32,`울타리(${fenceTest.fence}px)를 넘어 ${ft.dist}px`);
+    console.log(`PASS: ${fenceTest.fence}px 앞 울타리를 넘어 ${Math.round(ft.dist)}px 에 떨어짐`);
+    // 맞은 자리 (8-11): 눈사람·놓아둔 큰 눈덩이에 맞으면 거기서 퍼지고 무엇에 맞았는지 알려 준다 (낮은 것은 궤적이 높은 가운데쯤이면 넘어가서 떨어지는 쪽에 둔다)
+    const dirS=facingDirection(open),men=host.state.snowmen;
+    const {SnowmanState,BigBallState:BigBall}=await import('../src/schema/ParkState');
+    const man=new SnowmanState();Object.assign(man,{x:MEADOW.x+dirS.x*120,y:MEADOW.y+dirS.y*120,bottom:18,top:12,kind:SNOWMAN_KINDS[0],tick:host.state.tick});men.set('target',man);
+    const sm=await throwAt(MEADOW,dirS,SNOW_THROW_RANGE_PX);
+    assert.equal(sm.obj,'snowman');assert.ok(Math.abs(sm.dist-(120-SNOW_THROW_START_PX-18))<=PATH_STEP+1,`눈사람에 맞은 거리 ${sm.dist}`);
+    men.delete('target');
+    console.log(`PASS: ${Math.round(sm.dist)}px 앞 눈사람에 맞아 퍼짐 (obj=snowman)`);
+    const bb=new BigBall();Object.assign(bb,{x:MEADOW.x+dirS.x*244,y:MEADOW.y+dirS.y*244,r:14,roller:'',tick:host.state.tick});host.state.bigballs.set('target',bb);
+    const hb=await throwAt(MEADOW,dirS,SNOW_THROW_RANGE_PX);
+    assert.equal(hb.obj,'ball');host.state.bigballs.delete('target');
+    console.log(`PASS: ${Math.round(hb.dist)}px 앞 큰 눈덩이에 맞아 퍼짐 (obj=ball)`);
   }
 
   // 이상한 메시지는 무시

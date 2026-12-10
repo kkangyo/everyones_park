@@ -16,7 +16,7 @@ export const SNOW_SCOOP_SEC = 3.5;
 
 /** 던지기 (8-2): 팔을 뒤로 젖히는 시간 (초). 던지기를 받은 틱 + 이만큼 뒤에 손을 떠난다 */
 export const SNOW_THROW_WINDUP_SEC = 0.25;
-/** 날아가는 빠르기 (px/초) */
+/** 날아가는 가로 빠르기 (px/초). 높은 곳으로 던지면 더 천천히 높이 날아간다 (snowflight.ts) */
 export const SNOW_THROW_SPEED_PX = 320;
 /** 가장 멀리 날아가는 거리 (px). 장애물이 없으면 여기서 눈밭에 떨어진다 */
 export const SNOW_THROW_RANGE_PX = 256;
@@ -43,11 +43,6 @@ export function dizzySec(knockdown: boolean): number {
 /** 그 서버 틱에 헤롱헤롱 중인지 (dizzyTick = 맞은 틱, 0 = 맞은 적 없음) */
 export function isDizzy(dizzyTick: number, atTick: number, knockdown = false): boolean {
   return dizzyTick > 0 && atTick >= dizzyTick && atTick - dizzyTick < dizzySec(knockdown) * TICK_RATE;
-}
-
-/** 손을 떠난 뒤 그 서버 시각(틱, 소수 가능)까지 날아간 거리 (px). 서버 판정과 화면이 같은 식을 쓴다 */
-export function snowballTravel(launchTick: number, atTick: number): number {
-  return Math.max(0, (atTick - launchTick) / TICK_RATE) * SNOW_THROW_SPEED_PX;
 }
 
 /** 보는 방향 → 던지는 방향 (단위 벡터, 화면 아래 = +y) */
@@ -204,4 +199,17 @@ export function isInSnowPlay(zone: SnowPlayZone | null, pos: Vec2): boolean {
   if (!zone) return false;
   const dx = (pos.x - zone.cx) / zone.rx, dy = (pos.y - zone.cy) / zone.ry;
   return dx * dx + dy * dy <= 1;
+}
+
+/**
+ * 놀이마당 울타리 둘레 (8-8): 가운데가 타원 안인 칸 중 상하좌우 이웃 칸 하나라도 가운데가 타원 밖인 칸들 (인덱스 = row * cols + col).
+ * 지도의 울타리 칸(scripts/add-playground-fence.ts)과 화면의 이어진 울타리가 같은 둘레를 쓴다
+ */
+export function playgroundFenceRing(zone: SnowPlayZone, cols: number, rows: number, tileSize: number): Set<number> {
+  const inside = (c: number, r: number) => isInSnowPlay(zone, { x: (c + 0.5) * tileSize, y: (r + 0.5) * tileSize });
+  const ring = new Set<number>();
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (inside(c, r) && (!inside(c + 1, r) || !inside(c - 1, r) || !inside(c, r + 1) || !inside(c, r - 1))) ring.add(r * cols + c);
+  }
+  return ring;
 }

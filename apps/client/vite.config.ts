@@ -41,6 +41,9 @@ const serverUrl = process.env.SERVER_URL ?? "http://localhost:2567";
 // 어느 쪽이든 PC 브라우저 주소는 http://localhost:15173 으로 같다.
 const port = Number(process.env.CLIENT_PORT ?? 5173);
 
+// IP·localhost 말고 이 이름으로 들어와도 받는다 (외부 개발: http://everyones-park.com:3100). 목록 밖 이름은 Vite 가 막는다
+const allowedHosts = ["everyones-park.com"];
+
 const proxy: Record<string, string | ProxyOptions> = {
   "/health": serverUrl,
   "/api": serverUrl,
@@ -64,6 +67,7 @@ export default defineConfig({
     port,
     // 포트가 이미 쓰이고 있으면 다른 포트로 몰래 바꾸지 말고 에러를 낸다 (터널 포트가 어긋나지 않게)
     strictPort: true,
+    allowedHosts,
     proxy,
   },
   // pnpm preview: 빌드 결과물로 운영과 같은 조건에서 시험
@@ -71,6 +75,7 @@ export default defineConfig({
     host: true,
     port,
     strictPort: true,
+    allowedHosts,
     proxy,
   },
   build: {

@@ -5,8 +5,7 @@
 # 도메인(SITE_ADDRESS=everyones-park.com)이면 HTTPS 인증서(Let's Encrypt)를 자동으로 받는다.
 # 폰은 일반 사용자라 80/443 을 못 여니 폰 안에서는 HTTP_PORT(3080)·HTTPS_PORT(3443)로 듣고,
 # 공유기에서 바깥 80 → 3080, 바깥 443 → 3443 으로 넘긴다 (인증서 발급 확인도 바깥 80/443 으로 들어온다)
-# SITE_ADDRESS=:3100 처럼 포트만 주면 예전처럼 인증서 없이 HTTP 로만 연다
-
+# SITE_ADDRESS=:3200 처럼 포트만 주면 인증서 없이 HTTP 로만 연다 (3100 은 외부 개발용 Vite 가 쓴다)
 {
 	# 관리 API 는 폰 안에서만
 	admin localhost:2019
@@ -41,7 +40,7 @@
 	}
 }
 
-{$SITE_ADDRESS::3100} {
+{$SITE_ADDRESS:everyones-park.com} {
 	import park
 }
 

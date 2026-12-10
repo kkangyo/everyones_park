@@ -29,16 +29,25 @@ pnpm build
 pnpm exec pm2 startOrReload deploy/ecosystem.config.cjs --update-env
 pnpm exec pm2 save
 
-# 배포 확인: Caddy 를 거쳐 서버 /health 가 응답하는지
-SITE="${SITE_ADDRESS:-:3100}"
-if [[ "$SITE" == :* ]]; then URL="http://localhost${SITE}"; else URL="https://${SITE}"; fi
+# 배포 확인: 게임 서버가 뜨고, Caddy 를 거쳐 /health 가 응답하는지 (폰 안에서 확인. 자기 공인 주소로 되돌아오는 접속은 공유기가 막기도 한다)
+SITE="${SITE_ADDRESS:-everyones-park.com}"
+up=""
 for _ in $(seq 1 20); do
-  if curl -fsS "${URL}/health" >/dev/null 2>&1; then
-    pnpm exec pm2 ls
-    echo "배포 완료: ${URL}"
-    exit 0
-  fi
+  if curl -fsS "http://localhost:2568/health" >/dev/null 2>&1; then up=1; break; fi
   sleep 0.5
 done
-echo "배포 후 헬스체크 실패 (${URL}/health). pnpm exec pm2 logs 로 확인하세요." >&2
-exit 1
+if [[ -z "$up" ]]; then echo "게임 서버 헬스체크 실패. pnpm exec pm2 logs park-server 로 확인하세요." >&2; exit 1; fi
+pnpm exec pm2 ls
+if [[ "$SITE" == :* ]]; then
+  curl -fsS "http://localhost${SITE}/health" >/dev/null && echo "배포 완료: http://<공인 IP>${SITE}" || { echo "Caddy 헬스체크 실패 (http://localhost${SITE}/health). pnpm exec pm2 logs park-caddy 로 확인하세요." >&2; exit 1; }
+  exit 0
+fi
+# 도메인: 인증서는 DNS(A 레코드)와 공유기 포워딩(80→3080, 443→3443)이 준비돼야 나온다. 처음엔 몇십 초 걸린다
+HTTPS="${HTTPS_PORT:-3443}"
+for _ in $(seq 1 30); do
+  if curl -fsS --resolve "${SITE}:${HTTPS}:127.0.0.1" "https://${SITE}:${HTTPS}/health" >/dev/null 2>&1; then echo "배포 완료: https://${SITE}"; exit 0; fi
+  sleep 2
+done
+echo "게임 서버는 떴지만 https://${SITE} 인증서가 아직 없습니다." >&2
+echo "  DNS: ${SITE} 의 A 레코드가 이 집 공인 IP 를 가리키는지, 공유기: 바깥 80→폰 ${HTTP_PORT:-3080}, 443→폰 ${HTTPS} 포워딩이 있는지 확인하세요." >&2
+echo "  Caddy 가 계속 다시 시도합니다. 진행 상황: pnpm exec pm2 logs park-caddy" >&2

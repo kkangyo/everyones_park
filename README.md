@@ -111,24 +111,28 @@ pnpm exec pm2 logs           # 로그
 pnpm deploy:stop             # 내리기
 ```
 
-- 기본 주소는 HTTP `:3100` (3000은 폰에서 다른 프로그램이 사용 중. 공유기에서 3100 포워딩 필요). 도메인과 80/443 포워딩이 준비되면 `SITE_ADDRESS=park.example.com pnpm deploy:phone` 으로 HTTPS 인증서를 자동으로 받는다.
+- 주소는 `https://everyones-park.com`. Caddy가 Let's Encrypt 인증서를 자동으로 받고 갱신한다. 폰은 일반 사용자라 80/443을 못 열어서 폰 안에서는 3080(HTTP)·3443(HTTPS)으로 듣는다. 준비할 것:
+  - DNS: 도메인 업체에서 `everyones-park.com` A 레코드 → 집 공인 IP (공인 IP가 바뀌면 다시 맞춘다)
+  - 공유기 포트 포워딩: 바깥 TCP 80 → 폰 3080, 바깥 TCP 443 → 폰 3443 (인증서 발급 확인도 이리로 들어온다). 3100 은 외부에서 개발할 때 쓰는 포트라 그대로 둔다
+  - `http://` 로 오면 `https://` 로 보낸다. 배포 확인은 폰 안에서 한다 (`deploy:phone` 마지막 줄)
+- 개발과 배포는 포트가 겹치지 않아 함께 띄울 수 있다: 개발은 Vite 3100(외부 개발용)·게임 서버 2567, 배포는 Caddy 3080·3443·게임 서버 2568
+- 도메인 없이 HTTP 포트 하나로만 열려면 `SITE_ADDRESS=:<포트> pnpm deploy:phone`. 3100 은 개발 서버가 쓰니 다른 포트를 고른다
 - Caddy 설치 (sudo 없이, arm64 정적 바이너리):
   ```bash
   mkdir -p ~/bin && curl -fL "https://caddyserver.com/api/download?os=linux&arch=arm64" -o ~/bin/caddy && chmod +x ~/bin/caddy
   ~/bin/caddy version
   ```
   `~/bin`이 PATH에 없으면 `CADDY_BIN=~/bin/caddy pnpm deploy:phone`.
-- 개발 서버(`pnpm dev`)와 운영 서버는 둘 다 2567 포트를 쓴다. 동시에 띄우지 않는다.
 - 운영 서버는 `AUTH_SECRET` 이 없으면 시작하지 않는다. `deploy:phone` 이 처음 한 번 만들어 `apps/server/.env` 에 저장한다 (바꾸면 발급된 토큰이 모두 무효 → 다시 로그인하면 됨).
 - 관리자 키 `ADMIN_KEY` 도 `deploy:phone` 이 처음 한 번 만들어 `apps/server/.env` 에 저장한다. 관리자 API (헤더 `x-admin-key`):
   ```bash
   KEY=$(grep '^ADMIN_KEY=' apps/server/.env | cut -d= -f2)
   # 공지 (모든 채널, 10초 표시)
-  curl -X POST localhost:2567/api/admin/notice -H "x-admin-key: $KEY" -H 'content-type: application/json' -d '{"text":"곧 서버 점검이 있어요"}'
+  curl -X POST localhost:2568/api/admin/notice -H "x-admin-key: $KEY" -H 'content-type: application/json' -d '{"text":"곧 서버 점검이 있어요"}'
   # 내보내기 (banMinutes 동안 다시 못 들어옴, 0 이면 내보내기만. 서버를 다시 켜면 풀림)
-  curl -X POST localhost:2567/api/admin/kick -H "x-admin-key: $KEY" -H 'content-type: application/json' -d '{"nickname":"닉네임","banMinutes":30}'
+  curl -X POST localhost:2568/api/admin/kick -H "x-admin-key: $KEY" -H 'content-type: application/json' -d '{"nickname":"닉네임","banMinutes":30}'
   # 통계 (최근 7일: 방문자, 방문 수, 평균 체류 시간, 간식별 개수)
-  curl localhost:2567/api/admin/stats?days=7 -H "x-admin-key: $KEY"
+  curl localhost:2568/api/admin/stats?days=7 -H "x-admin-key: $KEY"
   ```
   키를 5번 틀리면 그 IP 는 10분간 막힌다.
 - 계정 DB 는 `apps/server/data.db` (+ `-wal`, `-shm`). 백업할 때는 이 파일들을 같이 복사한다.

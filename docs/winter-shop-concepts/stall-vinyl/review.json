@@ -1,0 +1,17 @@
+{
+  "panels": [
+    "vinyl-rear-0",
+    "vinyl-rear-1",
+    "vinyl-rear-2",
+    "vinyl-side-left",
+    "vinyl-side-right"
+  ],
+  "opacity": 0.23,
+  "size": [
+    14.87320466455089,
+    6.15,
+    5.389250129160825
+  ],
+  "triangles": 14400,
+  "errors": []
+}

@@ -17,7 +17,8 @@ module.exports = {
       interpreter: process.execPath,
       env: {
         NODE_ENV: "production",
-        PORT: "2567",
+        // 개발 서버(pnpm dev)가 2567 을 쓰므로 배포 서버는 2568. 둘을 함께 띄울 수 있다
+        PORT: "2568",
         LOG_LEVEL: "info",
       },
       max_memory_restart: "300M",
@@ -31,13 +32,13 @@ module.exports = {
       env: {
         // 기본은 도메인 everyones-park.com: HTTPS 인증서를 자동으로 받는다. 폰 안에서는 3080·3443 으로 듣고,
         // 공유기에서 바깥 80 → 3080, 바깥 443 → 3443 포워딩 필요 (Caddyfile 맨 위 설명).
-        // 도메인 없이 예전처럼 HTTP 포트 하나로 열려면 SITE_ADDRESS=:3100 pnpm deploy:phone
+        // 도메인 없이 HTTP 포트 하나로 열려면 SITE_ADDRESS=:3200 pnpm deploy:phone (3100 은 외부 개발용 Vite 가 쓴다)
         SITE_ADDRESS: SITE,
         REDIRECT_HOST: SITE.startsWith(":") ? "localhost" : SITE,
         HTTP_PORT: process.env.HTTP_PORT || "3080",
         HTTPS_PORT: process.env.HTTPS_PORT || "3443",
         CLIENT_DIST: path.join(root, "apps/client/dist"),
-        GAME_SERVER: "localhost:2567",
+        GAME_SERVER: "localhost:2568",
       },
     },
   ],

@@ -229,7 +229,7 @@ export interface AnimalView {
   fxTick: number;
 }
 
-/** 날아가는 눈덩이 하나 (8-2). 위치는 보내지 않고 출발점·방향·출발 틱으로 서버와 화면이 같은 식(snowballTravel)으로 계산한다 */
+/** 날아가는 눈덩이 하나 (8-2). 위치는 보내지 않고 출발점·방향·출발 틱·궤적으로 서버와 화면이 같은 식(snowflight.ts)으로 계산한다 */
 export interface SnowballView {
   /** 던진 사람 sessionId */
   owner: string;
@@ -245,12 +245,18 @@ export interface SnowballView {
   range: number;
   /** 들고 있던 큰 눈덩이를 던졌으면 그 반지름 (px). 손에 든 작은 눈덩이는 0 */
   r: number;
+  /** 중력 궤적 (8-10): 손을 떠난 높이 · 떨어질 자리 높이 (눈덩이 가운데, m) · 날아가는 시간 (초) */
+  z0: number;
+  z1: number;
+  flight: number;
   /** 떨어진 서버 틱. 날아가는 중이면 0 */
   endTick: number;
   /** 떨어진 곳까지의 거리 (px, endTick 이 있을 때만) */
   dist: number;
   /** 맞은 사람 sessionId (8-3). 땅·장애물에 떨어졌으면 "" */
   hit: string;
+  /** 맞은 것 (8-11, shared SnowHitObject): ground · tree · fence · rock · wall · snowman · ball. 사람에 맞았거나 날아가는 중이면 "" */
+  obj: string;
 }
 
 /** 굴리거나 놓아둔 큰 눈덩이 (8-4) */

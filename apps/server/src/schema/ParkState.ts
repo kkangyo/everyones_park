@@ -77,6 +77,7 @@ export type TruckState = SchemaType<typeof TruckState>;
 export const AnimalState = schema(
   {
     kind: t.string().default("cat"),
+    coat: t.string().default("tabby"),
     name: t.string().default(""),
     x: t.number().default(0),
     y: t.number().default(0),
@@ -102,9 +103,13 @@ export const SnowballState = schema(
     launchTick: t.uint32().default(0),
     range: t.number().default(0),
     r: t.number().default(0),
+    z0: t.number().default(0),
+    z1: t.number().default(0),
+    flight: t.number().default(0),
     endTick: t.uint32().default(0),
     dist: t.number().default(0),
     hit: t.string().default(""),
+    obj: t.string().default(""),
   },
   "SnowballState",
 );

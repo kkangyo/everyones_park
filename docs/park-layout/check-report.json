@@ -7,76 +7,76 @@
     4608,
     5632
   ],
-  "walkableTiles": 14608,
-  "reachableWalkableTiles": 14608,
+  "walkableTiles": 14515,
+  "reachableWalkableTiles": 14515,
   "trucks": 4,
-  "benches": 42,
+  "benches": 44,
   "tables": 8,
-  "seats": 88,
+  "seats": 92,
   "landmarks": 10,
-  "checkedRoutes": 102,
+  "checkedRoutes": 106,
   "iceTiles": 1218,
   "bridgeTiles": 60,
   "mainLoopSegments": 18,
-  "loopLengthTiles": 357,
+  "loopLengthTiles": 358,
   "truckRoutes": [
     {
       "id": "eomuk",
-      "tiles": 92
+      "tiles": 98
     },
     {
       "id": "bungeoppang",
-      "tiles": 61
+      "tiles": 67
     },
     {
       "id": "hotteok",
-      "tiles": 68
+      "tiles": 74
     },
     {
       "id": "drink",
-      "tiles": 64
+      "tiles": 70
     }
   ],
   "landmarkRoutes": [
     {
       "id": "entrance",
-      "tiles": 6
+      "tiles": 1
     },
     {
       "id": "central-garden",
-      "tiles": 63
+      "tiles": 69
     },
     {
       "id": "north-pond",
-      "tiles": 74
+      "tiles": 80
     },
     {
       "id": "south-pond",
-      "tiles": 36
+      "tiles": 43
     },
     {
       "id": "amphitheater",
-      "tiles": 112
+      "tiles": 118
     },
     {
       "id": "snow-meadow",
-      "tiles": 134
+      "tiles": 140
     },
     {
       "id": "winter-grove",
-      "tiles": 26
+      "tiles": 33
     },
     {
       "id": "overlook",
-      "tiles": 66
+      "tiles": 72
     },
     {
       "id": "forest-walk",
-      "tiles": 84
+      "tiles": 90
     },
     {
       "id": "creek-bridge",
-      "tiles": 56
+      "tiles": 63
     }
   ],
   "errors": [],

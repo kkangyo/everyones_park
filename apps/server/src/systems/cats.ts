@@ -68,6 +68,8 @@ const FRIENDLY_EMOTES: ReadonlySet<string> = new Set(["heart", "hello", "thanks"
 const MAX_PATH_TILES = 26;
 /** 서버는 클라이언트 화면(보간 지연)만큼 조금 더 멀리서도 쓰다듬기를 받아 준다 */
 const PET_RANGE_SERVER_PX = PET_RANGE_PX + 14;
+const CAT_MEET_PX = 128, CAT_MEET_GAP = 40, CAT_CALM_GAP = 76;
+const CAT_APPROACH_SPEED = 12, CAT_BACKSTEP_SPEED = 18;
 
 /**
  * 고양이가 지금 하는 일. 그림(action)과는 다르다: 예를 들어 approach 는 걷기와 멈칫(앉기·서기)을 오간다.
@@ -75,7 +77,7 @@ const PET_RANGE_SERVER_PX = PET_RANGE_PX + 14;
  *   stepAway 한 발짝 물러남 · flee 도망 · watch 사람을 돌아봄
  *   approach 다가가기 · pause 다가가다 멈칫 · near 사람 옆에 있음 · beg 간식 조르기 · petted 쓰다듬어지는 중 · follow 따라가기
  */
-type Mode = "idle" | "wander" | "rest" | "zoom" | "stepAway" | "flee" | "watch" | "approach" | "pause" | "near" | "beg" | "petted" | "follow";
+type Mode = "idle" | "wander" | "rest" | "zoom" | "stepAway" | "flee" | "watch" | "approach" | "pause" | "near" | "beg" | "petted" | "follow" | "encounter";
 
 interface Seen {
   last: Vec2;
@@ -110,6 +112,17 @@ interface Cat {
   lastWaryTick: number;
   nextBegMeowTick: number;
   lastCuriousTick: number;
+  nextEncounterTick: number;
+  encounter?: CatEncounter;
+}
+
+interface CatEncounter {
+  first: Cat;
+  second: Cat;
+  retreating: Cat;
+  stage: "approach" | "hiss" | "retreat" | "calm";
+  until: number;
+  retreatTarget?: Vec2;
 }
 
 /**
@@ -124,6 +137,7 @@ interface Cat {
  */
 export class CatSystem {
   private readonly cats: Cat[] = [];
+  private readonly encounters = new Set<CatEncounter>();
   private tickNow = 0;
 
   constructor(
@@ -138,6 +152,7 @@ export class CatSystem {
       const home = this.nearestOpen(place.home);
       const s = new AnimalState();
       s.kind = place.kind;
+      s.coat = place.coat;
       s.name = place.name;
       s.x = home.x;
       s.y = home.y;
@@ -161,14 +176,18 @@ export class CatSystem {
         lastWaryTick: 0,
         nextBegMeowTick: 0,
         lastCuriousTick: -9999,
+        nextEncounterTick: 0,
       });
     }
   }
 
   tick(tick: number): void {
     this.tickNow = tick;
+    this.updateEncounters();
+    if (tick % sec(1) === 0) this.noticeOtherCats();
     for (const cat of this.cats) {
       this.perceive(cat);
+      if (cat.encounter) { this.applyAction(cat); continue; }
       this.react(cat);
       if (cat.path.length > 0) this.move(cat);
       else if (tick >= cat.until) this.decide(cat);
@@ -185,6 +204,7 @@ export class CatSystem {
     const cat = this.cats.find((c) => c.place.id === animalId);
     if (!player || !cat || cat.mode === "flee") return;
     if (dist(player, cat.state) > PET_RANGE_SERVER_PX) return;
+    if (cat.encounter) this.finishEncounter(cat.encounter);
     const trust = this.trustOf(cat, sessionId);
     const cameToYou = (cat.mode === "near" || cat.mode === "beg" || cat.mode === "petted") && cat.focus === sessionId;
     const asleep = cat.pose === "sleep" && cat.mode === "rest";
@@ -234,6 +254,121 @@ export class CatSystem {
   /** 테스트·디버그용: 지금 하는 일 */
   modeOf(animalId: string): string | undefined {
     return this.cats.find((c) => c.place.id === animalId)?.mode;
+  }
+
+  // ---- 다른 고양이와 마주침: 접근 → 하악질 → 한 마리만 뒷걸음 → 진정 ----
+
+  private noticeOtherCats(): void {
+    const available = (cat: Cat) => !cat.encounter && this.tickNow >= cat.nextEncounterTick
+      && (cat.mode === "idle" || cat.mode === "wander" || (cat.mode === "rest" && cat.pose !== "sleep"))
+      && !cat.focus;
+    for (let i = 0; i < this.cats.length; i++) {
+      const first = this.cats[i]!;
+      if (!available(first)) continue;
+      for (const second of this.cats.slice(i + 1)) {
+        const gap = dist(first.state, second.state);
+        if (!available(second) || gap < CAT_MEET_GAP || gap > CAT_MEET_PX) continue;
+        if (!this.clearEncounterSegment(first, second.state) || Math.random() > 0.3) continue;
+        const retreating = first.place.boldness === second.place.boldness ? (Math.random() < 0.5 ? first : second)
+          : first.place.boldness < second.place.boldness ? first : second;
+        const encounter: CatEncounter = { first, second, retreating, stage: "approach", until: this.tickNow + sec(4) };
+        for (const cat of [first, second]) {
+          this.setMode(cat, "encounter", "hissWalk", sec(12));
+          cat.encounter = encounter;
+          this.fx(cat, "hiss");
+        }
+        this.faceEachOther(encounter);
+        this.encounters.add(encounter);
+        break;
+      }
+    }
+  }
+
+  private updateEncounters(): void {
+    for (const encounter of this.encounters) {
+      const { first, second, retreating } = encounter;
+      // 바로 앞에 사람이 움직이면 기존 사람 반응으로 넘긴다.
+      if ([...this.state.players.values()].some((p) => p.moving && Math.min(dist(p, first.state), dist(p, second.state)) < STARTLE_PX)) {
+        this.finishEncounter(encounter); continue;
+      }
+      this.faceEachOther(encounter);
+      if (encounter.stage === "approach") {
+        const gap = dist(first.state, second.state);
+        if (gap <= CAT_MEET_GAP + 1 || this.tickNow >= encounter.until) {
+          encounter.stage = "hiss"; encounter.until = this.tickNow + sec(1.4);
+          first.pose = second.pose = "hiss";
+        } else {
+          const step = Math.min(CAT_APPROACH_SPEED * TICK_SEC, (gap - CAT_MEET_GAP) / 2);
+          const a = this.stepEncounterToward(first, second.state, step);
+          const b = this.stepEncounterToward(second, first.state, step);
+          if (!a && !b) { this.finishEncounter(encounter); continue; }
+        }
+      } else if (encounter.stage === "hiss" && this.tickNow >= encounter.until) {
+        const other = retreating === first ? second : first;
+        encounter.retreatTarget = this.encounterRetreatTarget(retreating, other.state);
+        if (!encounter.retreatTarget) { this.finishEncounter(encounter); continue; }
+        encounter.stage = "retreat"; encounter.until = this.tickNow + sec(5);
+        retreating.pose = "hissBackstep";
+        this.fx(retreating, "hiss");
+      } else if (encounter.stage === "retreat") {
+        const target = encounter.retreatTarget!;
+        const moved = this.stepEncounterToward(retreating, target, CAT_BACKSTEP_SPEED * TICK_SEC);
+        if (dist(first.state, second.state) >= CAT_CALM_GAP) {
+          retreating.pose = "backstep";
+          (retreating === first ? second : first).pose = "stand";
+        }
+        if (!moved || dist(retreating.state, target) < 1 || this.tickNow >= encounter.until) {
+          encounter.stage = "calm"; encounter.until = this.tickNow + sec(1.5);
+          first.pose = second.pose = "stand";
+        }
+      } else if (encounter.stage === "calm" && this.tickNow >= encounter.until) {
+        this.finishEncounter(encounter);
+      }
+      this.faceEachOther(encounter);
+    }
+  }
+
+  private faceEachOther({ first, second }: CatEncounter): void {
+    first.state.facing = facingToward(second.state.x - first.state.x, second.state.y - first.state.y, first.state.facing as Facing);
+    second.state.facing = facingToward(first.state.x - second.state.x, first.state.y - second.state.y, second.state.facing as Facing);
+  }
+
+  /** 선분 전체를 검사해 도착점이 비어 있어도 중간의 나무·울타리를 통과하지 않게 한다. */
+  private clearEncounterSegment(cat: Cat, target: Vec2): boolean {
+    const steps = Math.max(1, Math.ceil(dist(cat.state, target) / 4));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, p = { x: cat.state.x + (target.x - cat.state.x) * t, y: cat.state.y + (target.y - cat.state.y) * t };
+      if (!this.isOpen(p) || dist(p, cat.home) > cat.place.roamPx * 1.4) return false;
+    }
+    return true;
+  }
+
+  private stepEncounterToward(cat: Cat, target: Vec2, step: number): boolean {
+    const gap = dist(cat.state, target);
+    if (gap < 0.01) return false;
+    const t = Math.min(1, step / gap), p = { x: cat.state.x + (target.x - cat.state.x) * t, y: cat.state.y + (target.y - cat.state.y) * t };
+    if (!this.clearEncounterSegment(cat, p) || this.cats.some((other) => other !== cat && dist(other.state, p) < 22)) return false;
+    cat.state.x = p.x; cat.state.y = p.y;
+    return true;
+  }
+
+  private encounterRetreatTarget(cat: Cat, other: Vec2): Vec2 | undefined {
+    const base = Math.atan2(cat.state.y - other.y, cat.state.x - other.x);
+    for (const distance of [64, 48, 32]) for (const turn of [0, 0.4, -0.4, 0.8, -0.8]) {
+      const p = { x: cat.state.x + Math.cos(base + turn) * distance, y: cat.state.y + Math.sin(base + turn) * distance };
+      if (this.clearEncounterSegment(cat, p) && this.cats.every((c) => c === cat || dist(c.state, p) >= 22)) return p;
+    }
+    return undefined;
+  }
+
+  private finishEncounter(encounter: CatEncounter): void {
+    this.encounters.delete(encounter);
+    for (const cat of [encounter.first, encounter.second]) {
+      cat.encounter = undefined;
+      cat.nextEncounterTick = this.tickNow + sec(rand(60, 90));
+      this.setMode(cat, "rest", "sit", sec(rand(3, 5)));
+      cat.state.action = "sit";
+    }
   }
 
   // ---- 살피기·반응 ----

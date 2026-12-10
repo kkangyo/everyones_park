@@ -6,6 +6,22 @@ import type { Facing, Vec2 } from "./movement";
 export const ANIMAL_KINDS = ["cat"] as const;
 export type AnimalKind = (typeof ANIMAL_KINDS)[number];
 
+/** 고양이 외형. 맵과 서버가 같은 키를 쓰므로 모든 접속자에게 같은 모습으로 보인다. */
+export const CAT_COATS = {
+  tabby: { label: "고등어 태비", body: 0xa9a2b8, marking: 0x5f5873, bib: 0xf6f1ea, pattern: "tabby", longhair: false },
+  ginger: { label: "치즈 태비", body: 0xe6b274, marking: 0xb8753d, bib: 0xfff1d9, pattern: "tabby", longhair: false },
+  tuxedo: { label: "턱시도", body: 0x393c48, marking: 0x252735, bib: 0xf6f1ea, pattern: "solid", longhair: false },
+  calico: { label: "삼색", body: 0xf6f1ea, marking: 0x45404a, bib: 0xfff9ee, pattern: "calico", longhair: false },
+  white: { label: "흰 고양이", body: 0xf0eeea, marking: 0xc7c9d2, bib: 0xfff9f1, pattern: "solid", longhair: false },
+  black: { label: "검은 고양이", body: 0x41424e, marking: 0x292a36, bib: 0x535563, pattern: "solid", longhair: false },
+  "silver-longhair": { label: "은빛 장모", body: 0xb8c2cf, marking: 0x747f96, bib: 0xf4f2ed, pattern: "tabby", longhair: true },
+  "cream-longhair": { label: "크림 장모", body: 0xe4c9a2, marking: 0xbc9870, bib: 0xfff2df, pattern: "solid", longhair: true },
+} as const;
+export type CatCoat = keyof typeof CAT_COATS;
+export function isCatCoat(value: unknown): value is CatCoat {
+  return typeof value === "string" && Object.hasOwn(CAT_COATS, value);
+}
+
 /**
  * 고양이 행동 = 그림 애니메이션 이름.
  *   stand  : 서서 둘러보기 (꼬리 살랑)
@@ -18,8 +34,10 @@ export type AnimalKind = (typeof ANIMAL_KINDS)[number];
  *   stretch: 기지개 (한 번 하고 끝, 자고 일어날 때)
  *   meow   : 앉아서 냐옹 (입을 벌림, 한 번)
  *   hop    : 깜짝 놀라 뒤로 폴짝 (사람 쪽을 본 채로, 한 번)
+ *   hiss / hissWalk: 다른 고양이를 경계하며 하악질 / 천천히 접근
+ *   hissBackstep / backstep: 상대를 바라보며 물러남 / 하악질을 멈추고 물러남
  */
-export const CAT_ACTIONS = ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop"] as const;
+export const CAT_ACTIONS = ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop", "hiss", "hissWalk", "hissBackstep", "backstep"] as const;
 export type CatAction = (typeof CAT_ACTIONS)[number];
 
 /** 그림 방향. side 는 오른쪽을 보는 옆모습 (왼쪽은 뒤집어서 그린다), down = 앞모습, up = 뒷모습 */
@@ -52,7 +70,9 @@ export function catViewOf(facing: Facing): CatView {
 /** 그 행동·방향의 시트 행. 그 방향 그림이 없으면 있는 방향으로 (예: 잠은 옆모습뿐) */
 export function catRowOf(action: CatAction, facing: Facing): { row: number; view: CatView } {
   const want = catViewOf(facing);
-  const rows = CAT_SHEET_ROWS.map(([a, v], row) => ({ a, v, row })).filter((r) => r.a === action);
+  // 기존 2D 시트에는 새 3D 경계 동작이 없어 가장 가까운 자세로 보여 준다.
+  const sheetAction = action === "hiss" ? "meow" : ["hissWalk", "hissBackstep", "backstep"].includes(action) ? "walk" : action;
+  const rows = CAT_SHEET_ROWS.map(([a, v], row) => ({ a, v, row })).filter((r) => r.a === sheetAction);
   const hit = rows.find((r) => r.v === want) ?? rows.find((r) => r.v === "side") ?? rows[0]!;
   return { row: hit.row, view: hit.v };
 }
@@ -73,7 +93,7 @@ export const PET_RANGE_PX = 44;
  *   purr   : 쓰다듬어 줘서 골골 (하트)
  *   curious: 관심 '?' (사람이 가만히 있으면 다가오기 시작할 때)
  */
-export const CAT_FX = ["meow", "startle", "purr", "curious"] as const;
+export const CAT_FX = ["meow", "startle", "purr", "curious", "hiss"] as const;
 export type CatFx = (typeof CAT_FX)[number];
 
 /** 맵에 놓인 동물 하나 (animals 오브젝트 레이어의 점) */
@@ -82,6 +102,7 @@ export interface AnimalPlacement {
   kind: AnimalKind;
   /** 이름 (지금은 ko 만) */
   name: string;
+  coat: CatCoat;
   /** 사는 곳. 이 근처를 돌아다닌다 */
   home: Vec2;
   /** home 에서 이만큼(px)까지 돌아다닌다 */
@@ -110,12 +131,14 @@ export function animalsFromTiled(map: TiledAnimalMapLike, layerName: string, til
     const kind = prop("kind");
     const roam = prop("roam");
     const boldness = prop("boldness");
+    const coat = prop("coat") ?? "tabby";
     if (!o.name || ids.has(o.name)) throw new Error(`맵의 동물 이름 "${o.name}" 이(가) 비었거나 중복입니다`);
     if (!ANIMAL_KINDS.includes(kind as AnimalKind)) throw new Error(`맵의 동물 "${o.name}" 의 kind "${String(kind)}" 을(를) 모릅니다`);
     if (typeof roam !== "number" || roam < 1) throw new Error(`맵의 동물 "${o.name}" 의 roam 은 1 이상이어야 합니다`);
     if (typeof boldness !== "number" || boldness < 0 || boldness > 1) throw new Error(`맵의 동물 "${o.name}" 의 boldness 는 0–1 이어야 합니다`);
+    if (!isCatCoat(coat)) throw new Error(`맵의 동물 "${o.name}" 의 coat "${String(coat)}" 을(를) 모릅니다`);
     ids.add(o.name);
-    return { id: o.name, kind: kind as AnimalKind, name: String(prop("label") ?? o.name), home: { x: o.x, y: o.y }, roamPx: roam * tileSize, boldness };
+    return { id: o.name, kind: kind as AnimalKind, name: String(prop("label") ?? o.name), coat, home: { x: o.x, y: o.y }, roamPx: roam * tileSize, boldness };
   });
 }
 

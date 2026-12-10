@@ -1,6 +1,6 @@
 // Canonical 3D park scenery: the main game and map editor use this same builder.
 (function () {
-  function create(THREE, MAP, TRUCK_DEF, renderer) {
+  function create(THREE, MAP, TRUCK_DEF, renderer, { snowPlay = null, fenceRing = null } = {}) {
     const root = new THREE.Group(), scene = root;
     const MW = MAP.width, MH = MAP.height;
     const layer = (n) => MAP.layers.find((l) => l.name === n);
@@ -133,6 +133,27 @@ for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) {
   // 무대·목교는 가장자리만 살짝 깎은 단으로 (칸 경계의 꼭짓점은 반 높이)
   for (const t of [G.stage, G.bridge]) { let k = 0, b = 0; for (const [dx, dz] of [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]]) if (gAt(Math.floor(x + dx), Math.floor(z + dz)) === t) { k++; b = baseAt(Math.floor(x + dx), Math.floor(z + dz)); } if (k) h = h + (b + RAISED[t] - h) * (k / 4); }
   HEIGHT[j * HW + i] = h + bridgeLiftAt(x, z);
+}
+// 입구 앞 광장은 평지: 시작 위치에서 낮은 담·입구 문 줄을 넘지 않고 닿는 칸(scripts/decorate-entrance.ts 의 담 안)을 그 평균 높이로 고른다.
+// 높이 점마다 둘레 네 칸 중 광장 칸 비율만큼 섞어 가장자리는 부드럽게 이어진다
+{
+  const spawn = layer("spawns")?.objects?.find((o) => o.name === "entrance"), gate = layer("entrance-design")?.objects?.find((o) => o.type === "entrance-gate");
+  if (spawn && gate) {
+    const gateRow = Math.floor(gate.y / 32), yard = new Uint8Array(MW * MH), queue = [Math.floor(spawn.y / 32) * MW + Math.floor(spawn.x / 32)];
+    yard[queue[0]] = 1;
+    for (let n = 0; n < queue.length; n++) {
+      const t = queue[n], tx = t % MW, ty = (t / MW) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = tx + dx, ny = ty + dy, k = ny * MW + nx;
+        if (nx >= 0 && nx < MW && ny > gateRow && ny < MH && !yard[k] && GROUND[k] !== G.outside && OBST[k] !== G.fence) { yard[k] = 1; queue.push(k); }
+      }
+    }
+    const share = (x, z) => { let k = 0; for (const [ox, oz] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) { const tx = Math.floor(x + ox), ty = Math.floor(z + oz); if (tx >= 0 && ty >= 0 && tx < MW && ty < MH && yard[ty * MW + tx]) k++; } return k / 4; };
+    let sum = 0, n = 0;
+    for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) if (share(i / HR, j / HR) === 1) { sum += HEIGHT[j * HW + i]; n++; }
+    const level = n ? sum / n : 0;
+    for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) { const w = share(i / HR, j / HR); if (w) HEIGHT[j * HW + i] += (level - HEIGHT[j * HW + i]) * w; }
+  }
 }
 function editHeightAt(x, z) {
   const xx = x - 0.5, zz = z - 0.5, ix = Math.floor(xx), iz = Math.floor(zz), u = xx - ix, v = zz - iz;
@@ -306,11 +327,33 @@ function instanced(geo, color, items, fn, mat) {
 const SNOWM = new THREE.MeshLambertMaterial({ color: 0xf6f8fd });
 const BARE = window.ParkTrees.styles.filter((s) => s.id.startsWith("bare"));
 const trees = [], rocks = [], hedges = [], fences = [], pines = [], spruces = [], bare = BARE.map(() => []);
+// 남쪽 입구 울타리: landmarks "entrance" 점에서 ENTRANCE_FENCE.radius 칸 안의 공원 경계(밖 칸 중 상하좌우에 공원 안 칸이 있는 것).
+// 그 둘레 ENTRANCE_FENCE.clear 칸에는 바깥 숲 나무를 심지 않고, 아래에서 경계를 따라 돌기둥·철 난간 울타리를 세운다 (scripts/decorate-entrance.ts 와 같은 반지름)
+const ENTRANCE_FENCE = { radius: 30, clear: 9 };
+const entranceAt = layer("landmarks")?.objects?.find((o) => o.name === "entrance");
+const entranceFence = [];
+if (entranceAt) {
+  const ex = entranceAt.x / 32, ey = entranceAt.y / 32;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    if (inside[y * MW + x] || Math.hypot(x + 0.5 - ex, y + 0.5 - ey) > ENTRANCE_FENCE.radius) continue;
+    const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => inside[(y + dy) * MW + x + dx]);
+    if (near.length) entranceFence.push({ x, y, nx: near.reduce((a, [dx]) => a + dx, 0) / near.length, ny: near.reduce((a, [, dy]) => a + dy, 0) / near.length, a: Math.atan2(y + 0.5 - ey, x + 0.5 - ex) });
+  }
+}
+// 입구 앞 광장과 공원 안을 나누는 낮은 담: 같은 구역 안의 울타리 칸 (놀이마당 둘레 울타리는 빼고). 아래에서 돌담으로 그린다
+const isEntranceWall = (x, y) => !!entranceAt && OBST[y * MW + x] === G.fence && !fenceRing?.has(y * MW + x) && Math.hypot(x + 0.5 - entranceAt.x / 32, y + 0.5 - entranceAt.y / 32) <= ENTRANCE_FENCE.radius;
+const nearEntranceFence = (x, y) => entranceFence.some((f) => Math.abs(f.x - x) <= ENTRANCE_FENCE.clear && Math.abs(f.y - y) <= ENTRANCE_FENCE.clear && Math.hypot(f.x - x, f.y - y) <= ENTRANCE_FENCE.clear);
+// 공원 바깥에 놓인 가게(호떡 수레 등) 칸과 그 둘레 2칸에는 바깥 숲 나무를 심지 않는다 (가게 모델과 겹치지 않게)
+const TRUCK_CLEAR = 2;
+const nearTruck = (x, y) => layer("trucks").objects.some((o) => x >= o.x / 32 - TRUCK_CLEAR && x < (o.x + o.width) / 32 + TRUCK_CLEAR && y >= o.y / 32 - TRUCK_CLEAR && y < (o.y + o.height) / 32 + TRUCK_CLEAR);
+const entranceStones = (layer("entrance-design")?.objects || []).filter((o) => o.type === "entrance-stone");
+const inEntranceStone = (x, z) => entranceStones.some((o) => x >= o.x / 32 && x < (o.x + o.width) / 32 && z >= o.y / 32 && z < (o.y + o.height) / 32);
 for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+  if (inEntranceStone(x, y)) continue; // Its blocked tiles use the custom stone below.
   const o = OBST[y * MW + x], h = hash(x, y), h2 = hash(y * 3 + 7, x * 5 + 1), h3 = hash(x + 101, y + 57);
   let t = null, park = false;
   if (o === G.tree) { t = { x: x + 0.5 + (h - 0.5) * 0.4, z: y + 0.5 + (h2 - 0.5) * 0.4 }; park = true; }
-  else if (o === G.wall && !inside[y * MW + x] && edgeDist[y * MW + x] <= 8 && h < 0.22) t = { x: x + 0.5 + (h2 - 0.5) * 0.7, z: y + 0.5 + (h - 0.5) * 0.7 };
+  else if (o === G.wall && !inside[y * MW + x] && edgeDist[y * MW + x] <= 8 && h < 0.22 && !nearTruck(x, y) && !nearEntranceFence(x, y)) t = { x: x + 0.5 + (h2 - 0.5) * 0.7, z: y + 0.5 + (h - 0.5) * 0.7 };
   if (t) {
     const chosen = park && MAP.editor3d?.trees?.[y * MW + x];
     t.rot = chosen ? 0 : h3 * 6.28; t.v = chosen ? 0.5 : h2; trees.push(t);
@@ -340,7 +383,7 @@ for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
   }
   if (o === G.rock) rocks.push({ x: x + 0.5, z: y + 0.5, s: 0.7 + h * 0.4, rot: h * 6 });
   else if (o === G.garden) hedges.push({ x: x + 0.5 + (h2 - 0.5) * 0.3, z: y + 0.5 + (h3 - 0.5) * 0.3, s: 0.75 + h * 0.45, sy: 0.7 + h3 * 0.6, rot: h2 * 6.28, v: h3 });
-  else if (o === G.fence) fences.push({ x: x + 0.5, z: y + 0.5, rot: 0 });
+  else if (o === G.fence && !fenceRing?.has(y * MW + x) && !isEntranceWall(x, y)) fences.push({ x: x + 0.5, z: y + 0.5, rot: 0 }); // 놀이마당 둘레 울타리는 아래에서 따로
 }
 // Merge the branches of each species once, then instance the complete tree.
 const treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -366,6 +409,142 @@ const BUSH = SBALL;
 instanced(MOUND, 0, hedges, (t, p, s) => { p.set(t.x, 0.42 * t.sy + heightAt(t.x, t.z), t.z); s.set(0.4 * t.s, 0.16, 0.34 * t.s); }, SNOWM);
 instanced(new THREE.CylinderGeometry(0.1, 0.11, 0.5, 10), 0xb89070, fences, (t, p, s) => { p.set(t.x, 0.25 + heightAt(t.x, t.z), t.z); s.setScalar(1); });
 instanced(SBALL, 0xffffff, fences, (t, p, s) => { p.set(t.x, 0.53 + heightAt(t.x, t.z), t.z); s.set(0.12, 0.08, 0.12); });
+
+// ───────── 남쪽 입구 큰 울타리 ─────────
+// 경계 칸을 입구 점에서 본 각도 순으로 이어, 공원 쪽 칸 끝(nx·ny 쪽으로 0.45칸)에 놓고 부드럽게 다듬는다.
+// 돌기둥(눈 모자) 사이에 낮은 돌담 + 짙은 철 난간(창끝 살). 기둥은 ENTRANCE_WALL.pillar m 마다
+if (entranceFence.length > 1) {
+  const ENTRANCE_WALL = { pillar: 3.2, bar: 0.17, h: 1.55, stone: 0xd8cab6, cap: 0xb9a78f, iron: 0x2e3838 };
+  const chain = entranceFence.sort((p, q) => q.a - p.a).map((f) => ({ x: f.x + 0.5 + f.nx * 0.45, z: f.y + 0.5 + f.ny * 0.45 }));
+  // 계단처럼 꺾인 경계를 이웃 평균으로 다듬는다 (양 끝은 그대로)
+  let line = chain;
+  for (let pass = 0; pass < 3; pass++) line = line.map((p, i) => i === 0 || i === line.length - 1 ? p : { x: (line[i - 1].x + p.x * 2 + line[i + 1].x) / 4, z: (line[i - 1].z + p.z * 2 + line[i + 1].z) / 4 });
+  // 고르게 다시 나눈다: 난간 살 간격으로 점을 찍고, 기둥 간격마다 기둥
+  const pts = [line[0]];
+  for (let i = 1, carry = 0; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], len = Math.hypot(b.x - a.x, b.z - a.z);
+    for (let d = ENTRANCE_WALL.bar - carry; d <= len; d += ENTRANCE_WALL.bar) pts.push({ x: a.x + (b.x - a.x) * d / len, z: a.z + (b.z - a.z) * d / len });
+    carry = (carry + len) % ENTRANCE_WALL.bar;
+  }
+  const every = Math.round(ENTRANCE_WALL.pillar / ENTRANCE_WALL.bar), pillars = [], bars = [], spans = [];
+  pts.forEach((p, i) => { p.y = heightAt(p.x, p.z); if (i % every === 0 || i === pts.length - 1) pillars.push(p); else bars.push(p); });
+  for (let i = 1; i < pts.length; i++) spans.push([pts[i - 1], pts[i]]);
+  const yawOf = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+  const span = (h, sx, sy, color, mat) => instanced(BOX1, color, spans, ([a, b], p, s, q) => {
+    p.set((a.x + b.x) / 2, (a.y + b.y) / 2 + h, (a.z + b.z) / 2); q.setFromAxisAngle(UPV, yawOf(a, b)); s.set(sx, sy, Math.hypot(b.x - a.x, b.z - a.z) + 0.01);
+  }, mat);
+  const BOX1 = new THREE.BoxGeometry(1, 1, 1), UPV = new THREE.Vector3(0, 1, 0);
+  // 돌담 + 눈
+  span(0.14, 0.3, 0.28, ENTRANCE_WALL.stone); span(0.3, 0.34, 0.05, 0, SNOWM);
+  // 철 난간: 살 + 창끝, 위·아래 가로대
+  instanced(new THREE.CylinderGeometry(0.022, 0.022, 1, 6), ENTRANCE_WALL.iron, bars, (t, p, s) => { p.set(t.x, t.y + 0.28 + (ENTRANCE_WALL.h - 0.28) / 2, t.z); s.set(1, ENTRANCE_WALL.h - 0.28, 1); });
+  instanced(new THREE.ConeGeometry(0.045, 0.12, 6), ENTRANCE_WALL.iron, bars, (t, p, s) => { p.set(t.x, t.y + ENTRANCE_WALL.h + 0.06, t.z); s.setScalar(1); });
+  span(0.5, 0.04, 0.04, ENTRANCE_WALL.iron); span(ENTRANCE_WALL.h - 0.08, 0.04, 0.05, ENTRANCE_WALL.iron);
+  // 돌기둥 + 갓돌 + 눈 모자 + 동그란 꼭지
+  instanced(BOX1, ENTRANCE_WALL.stone, pillars, (t, p, s) => { p.set(t.x, t.y + 0.95, t.z); s.set(0.44, 1.9, 0.44); });
+  instanced(BOX1, ENTRANCE_WALL.cap, pillars, (t, p, s) => { p.set(t.x, t.y + 1.96, t.z); s.set(0.56, 0.12, 0.56); });
+  instanced(CAP, 0, pillars, (t, p, s) => { p.set(t.x, t.y + 2.02, t.z); s.set(0.3, 0.12, 0.3); }, SNOWM);
+  instanced(SBALL, ENTRANCE_WALL.cap, pillars, (t, p, s) => { p.set(t.x, t.y + 2.16, t.z); s.setScalar(0.1); });
+}
+
+// ───────── 입구 앞 광장 낮은 돌담 ─────────
+// 담 칸을 이웃(8방향)끼리 이어 줄로 만들고, 꺾이는 곳과 끝에는 작은 돌기둥. 큰 울타리와 같은 돌 색
+{
+  const LOW = { h: 0.62, t: 0.36, stone: 0xd8cab6, cap: 0xb9a78f, post: 4 };
+  const cells = new Set();
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (isEntranceWall(x, y)) cells.add(y * MW + x);
+  const nb = (i) => { const x = i % MW, y = (i / MW) | 0, out = []; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const j = (y + dy) * MW + x + dx; if (cells.has(j) && !(dx && dy && (cells.has(y * MW + x + dx) || cells.has((y + dy) * MW + x)))) out.push(j); } return out; };
+  const seen = new Set(), lines = [];
+  for (const start of [...cells].sort((a, b) => nb(a).length - nb(b).length)) {
+    if (seen.has(start)) continue;
+    const line = [start]; seen.add(start);
+    for (let cur = start, next; (next = nb(cur).find((j) => !seen.has(j))) !== undefined; cur = next) { line.push(next); seen.add(next); }
+    lines.push(line.map((i) => ({ x: (i % MW) + 0.5, z: ((i / MW) | 0) + 0.5 })));
+  }
+  const walls = [], posts = [], BOX1 = new THREE.BoxGeometry(1, 1, 1), UPV = new THREE.Vector3(0, 1, 0);
+  for (const line of lines) {
+    // 같은 방향으로 이어지는 칸은 한 덩어리로, 꺾이는 곳마다 기둥
+    let from = line[0]; posts.push(from);
+    for (let k = 1; k < line.length; k++) {
+      const a = line[k - 1], b = line[k], c = line[k + 1], turn = !c || Math.sign(c.x - b.x) !== Math.sign(b.x - a.x) || Math.sign(c.z - b.z) !== Math.sign(b.z - a.z);
+      if (turn || k % LOW.post === 0) { walls.push([from, b]); posts.push(b); from = b; }
+    }
+  }
+  for (const p of posts) p.y = heightAt(p.x, p.z);
+  const along = (h, sx, sy, color, mat) => instanced(BOX1, color, walls, ([a, b], p, s, q) => {
+    const ya = heightAt(a.x, a.z), yb = heightAt(b.x, b.z); p.set((a.x + b.x) / 2, (ya + yb) / 2 + h, (a.z + b.z) / 2);
+    q.setFromAxisAngle(UPV, Math.atan2(b.x - a.x, b.z - a.z)); s.set(sx, sy, Math.hypot(b.x - a.x, b.z - a.z));
+  }, mat);
+  along(LOW.h / 2, LOW.t, LOW.h, LOW.stone); along(LOW.h + 0.035, LOW.t + 0.1, 0.07, LOW.cap); along(LOW.h + 0.09, LOW.t + 0.02, 0.05, 0, SNOWM);
+  instanced(BOX1, LOW.stone, posts, (t, p, s) => { p.set(t.x, t.y + 0.43, t.z); s.set(0.5, 0.86, 0.5); });
+  instanced(BOX1, LOW.cap, posts, (t, p, s) => { p.set(t.x, t.y + 0.9, t.z); s.set(0.6, 0.09, 0.6); });
+  instanced(CAP, 0, posts, (t, p, s) => { p.set(t.x, t.y + 0.94, t.z); s.set(0.3, 0.1, 0.3); }, SNOWM);
+}
+
+// ───────── 공원 입구 문 (entrance-design 레이어 "entrance-gate") ─────────
+// 담이 끊긴 통로 양옆에 높은 돌기둥, 그 위를 잇는 짙은 철 아치. 기둥 위에 등불 (공원 이름은 문 앞 표지석에)
+for (const o of (layer("entrance-design")?.objects || []).filter((g) => g.type === "entrance-gate")) {
+  const x0 = o.x / 32 - 0.5, x1 = (o.x + o.width) / 32 + 0.5, z = (o.y + o.height / 2) / 32, gate = new THREE.Group();
+  gate.name = "entrance-gate"; scene.add(gate);
+  const stone = 0xd8cab6, cap = 0xb9a78f, iron = 0x2e3838, H = 3.1;
+  for (const x of [x0, x1]) {
+    const y = heightAt(x, z);
+    box(0.84, 0.3, 0.84, cap, x, y + 0.15, z, gate, 0.05);
+    box(0.7, H, 0.7, stone, x, y + H / 2, z, gate, 0.08);
+    box(0.86, 0.14, 0.86, cap, x, y + H + 0.07, z, gate, 0.04);
+    M(CAP, SNOWM, x, y + H + 0.14, z, gate).scale.set(0.42, 0.14, 0.42);
+    // 기둥 위 등불
+    cyl(0.05, 0.07, 0.3, iron, x, y + H + 0.3, z, gate, 8);
+    box(0.24, 0.3, 0.24, iron, x, y + H + 0.58, z, gate, 0.03);
+    const lamp = M(SPH, glowM(0xffdc96), x, y + H + 0.58, z, gate); lamp.scale.setScalar(0.1); lamp.castShadow = false;
+    M(CAP, SNOWM, x, y + H + 0.74, z, gate).scale.set(0.17, 0.07, 0.17);
+    glow(x, y + H + 0.58, z, 0.7, gate, 0.6).raycast = () => {};
+  }
+  // 철 아치: 두 기둥 꼭대기 사이를 위로 살짝 휜 두 줄
+  const yTop = Math.max(heightAt(x0, z), heightAt(x1, z)) + H - 0.05, mid = (x0 + x1) / 2;
+  for (const [dy, r] of [[0, 0.05], [-0.32, 0.035]]) {
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(x0, yTop + dy, z), new THREE.Vector3(mid, yTop + dy + 1.1, z), new THREE.Vector3(x1, yTop + dy, z));
+    M(new THREE.TubeGeometry(curve, 24, r, 6, false), iron, 0, 0, 0, gate);
+  }
+}
+
+// ───────── 놀이마당(Play ground) 둘레 울타리 (8-8) ─────────
+// 지도의 둘레 울타리 칸(scripts/add-playground-fence.ts)마다 말뚝 하나. 말뚝은 칸 가운데를 타원 위로 옮겨 매끈한 고리로 잇고,
+// 이웃한 칸끼리만 가로대로 잇는다. 비어 있는 둘레 칸(입구) 양옆은 키 큰 문기둥. 나무·바위가 선 둘레 칸은 말뚝 없이 비워 둔다
+if (snowPlay && fenceRing) {
+  const T = MAP.tilewidth, cx = snowPlay.cx / T, cy = snowPlay.cy / T, rx = snowPlay.rx / T, ry = snowPlay.ry / T, IN = 0.55;
+  const ring = [...fenceRing].map((i) => {
+    const c = i % MW, r = (i / MW) | 0, a = Math.atan2((r + 0.5 - cy) / ry, (c + 0.5 - cx) / rx);
+    return { c, r, a, o: OBST[i], x: cx + (rx - IN) * Math.cos(a), z: cy + (ry - IN) * Math.sin(a) };
+  }).sort((p, q) => p.a - q.a);
+  const POST_COLORS = [0xb0825a, 0xa0734d, 0xbb8e64]; // 나무색 (말뚝마다 결이 조금씩 다르게)
+  const posts = [], gatePosts = [], bars = [], dir = new THREE.Vector3();
+  ring.forEach((p, k) => {
+    if (p.o !== G.fence) return;
+    const prev = ring[(k + ring.length - 1) % ring.length], next = ring[(k + 1) % ring.length];
+    const gate = [prev, next].some((n) => n.o === 0);
+    p.y = heightAt(p.x, p.z);
+    (gate ? gatePosts : posts).push({ x: p.x, z: p.z, y: p.y, color: POST_COLORS[(p.c + p.r) % POST_COLORS.length] });
+    if (next.o === G.fence && Math.abs(next.c - p.c) <= 1 && Math.abs(next.r - p.r) <= 1) bars.push([p, next]);
+  });
+  // 말뚝: 둥근 기둥 + 같은 색 동그란 머리 + 눈 모자. 문기둥은 더 크고 굵다
+  const POST = new THREE.CylinderGeometry(0.065, 0.075, 1, 10);
+  for (const [list, h, r] of [[posts, 0.62, 0.11], [gatePosts, 0.9, 0.16]]) for (const color of POST_COLORS) {
+    const l = list.filter((t) => t.color === color); if (!l.length) continue;
+    instanced(POST, color, l, (t, p, s) => { p.set(t.x, t.y + h / 2, t.z); s.set(r / 0.11, h, r / 0.11); });
+    instanced(SBALL, color, l, (t, p, s) => { p.set(t.x, t.y + h + r * 0.35, t.z); s.setScalar(r); });
+    instanced(CAP, 0, l, (t, p, s) => { p.set(t.x, t.y + h + r * 0.75, t.z); s.set(r * 0.85, r * 0.55, r * 0.85); }, SNOWM);
+  }
+  // 가로대 두 줄(나무색)과 위 가로대에 얹힌 눈. 기울어진 땅을 따라 두 말뚝 사이를 잇는다
+  const BAR = new THREE.CylinderGeometry(1, 1, 1, 8).rotateZ(Math.PI / 2), from = new THREE.Vector3(1, 0, 0);
+  const barAt = (h, rad) => (b, p, s, q) => {
+    const [a, c] = b; dir.set(c.x - a.x, c.y - a.y, c.z - a.z); const len = dir.length();
+    p.set((a.x + c.x) / 2, (a.y + c.y) / 2 + h, (a.z + c.z) / 2); q.setFromUnitVectors(from, dir.normalize()); s.set(len, rad, rad);
+  };
+  instanced(BAR, 0xc99a6b, bars, barAt(0.22, 0.035));
+  instanced(BAR, 0xc99a6b, bars, barAt(0.45, 0.035));
+  instanced(BAR, 0, bars, barAt(0.49, 0.03), SNOWM);
+}
 
 // 바람에 쌓인 낮은 눈둔덕 (길에서 떨어진 넓은 눈밭에만 드문드문)·마른 풀 덤불·목교 난간
 const drifts = [], grass = [], rails = [], railBeams = [], railPosts = new Set(), tilt = new THREE.Quaternion(), ax = new THREE.Vector3();
@@ -405,6 +584,38 @@ for (const r of railBeams) {
     const beam = box(direction.length(), thickness, 0.10, color, center.x, center.y + offset, center.z, null, Math.min(0.025, thickness * 0.3));
     beam.name = offset === 0.77 ? "bridge-rail" : "bridge-structure";
     beam.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), direction.clone().normalize());
+  }
+}
+
+// ───────── 낮은 입구 표지석: 길을 가리지 않는 크림색 석재 ─────────
+for (const o of entranceStones) {
+  const x = (o.x + o.width / 2) / 32, z = (o.y + o.height / 2) / 32;
+  const w = o.width / 32 - 0.12, d = o.height / 32 - 0.12;
+  const stone = new THREE.Group(); stone.name = "entrance-stone";
+  stone.position.set(x, heightAt(x, z), z); scene.add(stone);
+  box(w, 0.16, d, 0xbab1a0, 0, 0.08, 0, stone, 0.07);
+  box(w - 0.12, 1.35, d - 0.14, 0xe3d9c5, 0, 0.78, 0, stone, 0.27);
+  box(w - 0.3, 0.09, d - 0.22, SNOWM, 0, 1.46, 0, stone, 0.04);
+  const canvas = document.createElement("canvas"); canvas.width = 1536; canvas.height = 640;
+  const ctx = canvas.getContext("2d"); ctx.fillStyle = "#354c3f"; ctx.textAlign = "center";
+  // Three simple evergreen silhouettes, followed by the exact requested name.
+  for (const [px, py, scale] of [[700, 140, 0.85], [768, 125, 1], [836, 140, 0.85]]) {
+    ctx.save(); ctx.translate(px, py); ctx.scale(scale, scale);
+    for (let n = 0; n < 3; n++) { ctx.beginPath(); ctx.moveTo(0, -75 + n * 30); ctx.lineTo(-30 - n * 7, -20 + n * 30); ctx.lineTo(30 + n * 7, -20 + n * 30); ctx.closePath(); ctx.fill(); }
+    ctx.fillRect(-6, 40, 12, 25); ctx.restore();
+  }
+  ctx.font = '600 128px Arial, sans-serif'; ctx.fillText(prop(o, "label") || "EVERYONE's PARK", 768, 355, 1390);
+  ctx.fillRect(665, 405, 206, 3);
+  ctx.font = '500 70px "Noto Sans KR", "Malgun Gothic", sans-serif'; ctx.fillText(prop(o, "subtitle") || "공원 입구", 768, 515);
+  const texture = new THREE.CanvasTexture(canvas); texture.encoding = THREE.sRGBEncoding;
+  texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const lettering = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.38, 1.04), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  lettering.name = "entrance-stone-lettering"; lettering.position.set(0, 0.83, (d - 0.14) / 2 + 0.006); stone.add(lettering);
+  // A narrow paving seam marks entry without adding a raised step.
+  for (let n = 0; n < 10; n++) {
+    const px = (o.x + o.width) / 32 + 0.25 + n * 0.5, pz = z + 0.5;
+    const seam = box(0.47, 0.025, 0.24, 0xc3bba9, px, heightAt(px, pz) + 0.012, pz, null, 0.009);
+    seam.name = "entrance-paving-seam"; seam.castShadow = false;
   }
 }
 
@@ -509,9 +720,47 @@ const SHOP_H = 6.15;
 const TRUCK_MODELS = {
   drink: { url: "/models/winter-food-truck-tea-optimized.glb", interior: true },
   bungeoppang: { url: "/models/winter-bungeoppang-shop-optimized.glb" },
-  eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45, stringLights: true, selfLitInterior: true },
+  eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45, stringLights: true, selfLitInterior: true, vinylCurtains: true },
   hotteok: { url: "/models/winter-hotteok-cart-optimized.glb", width: 7.1, metalness: 0.35, lamps: [[-0.25, 0.62, 0.15], [0, 0.62, 0.05], [0.25, 0.62, 0.15]] },
 };
+// Clear windbreaks hang from the rear and outer side canopy edges; the front stays open.
+function addStallVinylCurtains(parent, size) {
+  const root = new THREE.Group(); root.name = "stall-vinyl-curtains"; parent.add(root);
+  const vinyl = new THREE.MeshStandardMaterial({ color: 0xe4eeeb, transparent: true, opacity: 0.23, roughness: 0.24, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
+  const edging = new THREE.MeshStandardMaterial({ color: 0x855b42, roughness: 0.8, transparent: true, opacity: 0.8, depthWrite: false });
+  const glint = new THREE.MeshBasicMaterial({ color: 0xf2fcff, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+  const top = size.y * 0.605, bottom = 0.10, height = top - bottom;
+  const left = -size.x * 0.47, right = size.x * 0.47, back = -size.z * 0.47, front = size.z * 0.47;
+  function add(geometry, material, name) {
+    const mesh = new THREE.Mesh(geometry, material); mesh.name = name;
+    mesh.castShadow = false; mesh.receiveShadow = false;
+    mesh.raycast = () => {}; root.add(mesh); return mesh;
+  }
+  function panel(ax, az, bx, bz, name) {
+    const width = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / width, nz = (bx - ax) / width;
+    // Slightly uneven folds and a soft lower edge suggest flexible vinyl rather than glass.
+    function point(u, v, offset = 0) {
+      const fold = Math.sin(u * Math.PI * 16 + v * 1.4) * 0.025 * Math.sin(Math.PI * v) + offset;
+      const sag = Math.sin(Math.PI * u) * 0.045;
+      return new THREE.Vector3(ax + (bx - ax) * u + nx * fold, bottom + height * v - sag * (1 - v), az + (bz - az) * u + nz * fold);
+    }
+    const geo = new THREE.PlaneGeometry(width, height, 32, 24), pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const uv = geo.attributes.uv, p = point(uv.getX(i), uv.getY(i)); pos.setXYZ(i, p.x, p.y, p.z);
+    }
+    geo.computeVertexNormals(); geo.computeBoundingSphere(); add(geo, vinyl, name);
+    function seam(points, thickness, material, label) {
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, thickness, 4, false), material, label);
+    }
+    for (const v of [0, 1]) seam(Array.from({ length: 17 }, (_, i) => point(i / 16, v)), 0.018, edging, "vinyl-horizontal-hem");
+    for (const u of [0, 1]) seam([point(u, 0), point(u, 0.5), point(u, 1)], 0.012, edging, "vinyl-vertical-seam");
+    for (const u of [0.19, 0.53, 0.81]) seam(Array.from({ length: 13 }, (_, i) => point(u + Math.sin(i * 0.5) * 0.004, 0.08 + i / 12 * 0.84, 0.006)), 0.008, glint, "vinyl-fold-highlight");
+  }
+  const anchors = [left, -size.x * 0.17, size.x * 0.17, right];
+  for (let i = 0; i < 3; i++) panel(anchors[i], back, anchors[i + 1], back, `vinyl-rear-${i}`);
+  panel(left, front, left, back, "vinyl-side-left");
+  panel(right, back, right, front, "vinyl-side-right");
+}
 // 천막 앞뒤 기둥 사이로 늘어진 캠핑 전구. 가게 로컬 좌표에 붙여 회전·높이를 함께 따른다.
 function addStallStringLights(parent, size) {
   const lights = new THREE.Group(); lights.name = "stall-string-lights"; parent.add(lights);
@@ -671,6 +920,7 @@ for (const o of layer("trucks").objects) {
       if (modelDef.lamps) lightShopInterior(model, t, size.clone().multiplyScalar(scale), modelDef);
       if (modelDef.selfLitInterior) lightStallInterior(model, t, size.clone().multiplyScalar(scale));
       if (modelDef.stringLights) addStallStringLights(t, size.clone().multiplyScalar(scale));
+      if (modelDef.vinylCurtains) addStallVinylCurtains(t, size.clone().multiplyScalar(scale));
       t.userData.labelHeight = size.y * scale + 0.3;
       const truck = trucks.find((entry) => entry.group === t);
       if (truck) truck.steam.y = t.position.y + size.y * scale * 0.45;
@@ -709,7 +959,9 @@ function updateStreetLights(time, night, focus) {
   streetLights.forEach((light) => { light.intensity = 0.48 * night; });
 }
 
-    return { root, heightAt, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time, night = 0, focus) {
+    // 눈덩이가 맞은 자리를 줄기·바위 겉면에 붙이려고 (main.js splatSnow) 나무·바위 자리와 크기를 내보낸다
+    const treeSpots = trees.map((t) => ({ x: t.x, z: t.z, s: t.s })), rockSpots = rocks.map((r) => ({ x: r.x, z: r.z, s: r.s }));
+    return { root, heightAt, editHeightAt, treeSpots, rockSpots, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time, night = 0, focus) {
       waterMaterial.uniforms.uTime.value = time;
       waterMaterial.uniforms.uNight.value = night;
       updateStreetLights(time, night, focus);

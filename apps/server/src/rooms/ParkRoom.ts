@@ -203,7 +203,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     });
 
     // 설원 놀이마당 눈 놀이 (Phase 8)
-    this.snow = new SnowSystem(this.state, this.map.snowPlay, this.map.grid, (sessionId, msg) => this.notify(sessionId, msg));
+    this.snow = new SnowSystem(this.state, this.map.snowPlay, this.map.grid, this.map.snowTerrain, (sessionId, msg) => this.notify(sessionId, msg));
     this.on(MSG.snow, (client, message) => this.snow.handle(client.sessionId, message));
 
     // 3D SD 꾸미기 (접속해 있는 동안만)

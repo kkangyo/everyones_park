@@ -5,6 +5,7 @@
 // Three.js r128 과 스프라이트(이모티콘·간식 아이콘)는 /park3d/ 의 three.min.js · sprites-data.js 를 전역으로 쓴다.
 import {
   CAT_ACTIONS,
+  CAT_COATS,
   CAT_FX,
   CLOSE_CODE,
   DEFAULT_APPEARANCE,
@@ -32,7 +33,6 @@ import {
   SNOW_TONGS_PICK_PX,
   SNOW_SCOOP_SEC,
   SNOW_THROW_MIN_PX,
-  SNOW_THROW_RANGE_PX,
   SNOW_THROW_START_PX,
   SNOW_THROW_WINDUP_SEC,
   TICK_MS,
@@ -61,8 +61,15 @@ import {
   seatsFromTiled,
   seatsInRange,
   snowPlayZoneFromTiled,
+  playgroundFenceRing,
   rollTarget,
-  snowballTravel,
+  planSnowFlight,
+  snowballDist,
+  snowballSec,
+  snowballStopDist,
+  snowballZ,
+  snowmanHeight,
+  snowTerrainFromTiled,
   throwRange,
   walkSpeed,
   step,
@@ -76,6 +83,7 @@ import { BITES, loadFoodSprites } from "./food-sprites.js";
 import { createArmIK } from "./arm-ik.js";
 import { startEditor } from "./editor.js";
 import { parkDaylight } from "./daylight.js";
+import { loadLonghairCats } from "./longhair-cat.js";
 import { DEBUG, DEV_KEYS, LAG_MS } from "../debug";
 import { localized, t, translate } from "../i18n";
 import { PathFollower } from "../input/pathFollower";
@@ -116,6 +124,8 @@ const groundAt = (x, y) => GROUND[y * MW + x];
 const TRUCK_DEF = TRUCKS;
 // 서버와 같은 판정 자료 (px 단위)
 const GRID = collisionGridFromTiled(MAP, "obstacles");
+// 눈덩이가 보는 땅 높이(언덕)·막힌 칸 (8-10). 지도 편집기가 높이를 고치면 rebuildWorld() 에서 다시 만든다
+let SNOW_TERRAIN = snowTerrainFromTiled(MAP);
 const SEAT_DEFS = new Map(seatsFromTiled(MAP, "seats").map((s) => [s.id, s]));
 const SEAT_LIST = [...SEAT_DEFS.values()];
 const TRUCK_PLACES = new Map(truckPlacementsFromTiled(MAP, "trucks").map((p) => [p.def.id, p]));
@@ -164,14 +174,18 @@ let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 21474836
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // 공원 풍경(지형·나무·가게 모델)은 world.js. 지도 편집 모드에서는 지도를 고칠 때마다 rebuildWorld() 로 다시 세운다
-let world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer);
+// 놀이마당 둘레 울타리(8-8)는 지도의 울타리 칸을 타원을 따라 이어 그린다
+const worldOptions = () => ({ snowPlay: SNOW_PLAY, fenceRing: SNOW_PLAY && playgroundFenceRing(SNOW_PLAY, MAP.width, MAP.height, MAP.tilewidth) });
+let world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer, worldOptions());
 scene.add(world.root);
 let inside = world.inside;
+// 눈덩이 높이(snowflight.ts)는 지도 높이(editHeightAt) 기준이라, 화면 땅의 잔물결(바닥 높이)만 더해 그린다
+const snowBaseAt = (x, z) => world.heightAt(x, z) - world.editHeightAt(x, z);
 const heightAt = (x, z) => world.heightAt(x, z), SEATS = [...world.SEATS], trucks = [...world.trucks];
 function rebuildWorld() {
   world.dispose();
-  world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer); scene.add(world.root);
-  inside = world.inside;
+  world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer, worldOptions()); scene.add(world.root);
+  inside = world.inside; SNOW_TERRAIN = snowTerrainFromTiled(MAP);
   SEATS.splice(0, SEATS.length, ...world.SEATS); trucks.splice(0, trucks.length, ...world.trucks);
   // 트럭 칸(주문 자리·작은 지도)은 지도에서 다시 읽는다 (편집기가 트럭을 옮겼을 수 있다)
   const places = new Map(truckPlacementsFromTiled(MAP, "trucks").map((p) => [p.def.id, p]));
@@ -193,10 +207,10 @@ const snow = (() => {
   const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts); return mat.uniforms;
 })();
 const puffs = [];
-function puff(pos, { size = 0.12, life = 1.3, rise = 0.8, op = 0.7 } = {}) {
+function puff(pos, { size = 0.12, life = 1.3, rise = 0.8, op = 0.7, dx = rr(-0.06, 0.06), dz = 0 } = {}) {
   let p = puffs.find((q) => !q.alive);
-  if (!p) { if (puffs.length > 40) return; p = { m: M(new THREE.SphereGeometry(1, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })) }; p.m.castShadow = false; puffs.push(p); }
-  Object.assign(p, { alive: true, t: 0, life, rise, size, op, dx: rr(-0.06, 0.06) }); p.m.position.copy(pos); p.m.visible = true;
+  if (!p) { if (puffs.length > 80) return; p = { m: M(new THREE.SphereGeometry(1, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })) }; p.m.castShadow = false; puffs.push(p); }
+  Object.assign(p, { alive: true, t: 0, life, rise, size, op, dx, dz }); p.m.position.copy(pos); p.m.visible = true;
 }
 
 // ───────── 꾸미기 값: 서버와 주고받는 형식(점으로 이은 9칸, shared isLookKey)을 그대로 쓰고, 인형은 머리 모양 칸(hair)으로 정한다 ─────────
@@ -589,33 +603,57 @@ function updateSnowBall(c, m, scoop, holdBall) {
   }
 }
 const buildFood = await loadFoodSprites(THREE, MENU);
-/** 고등어 고양이 SD 인형 (발 = 원점, +z 를 본다) */
-function buildCat() {
-  const root = new THREE.Group(), C = 0xa9a2b8, D = 0x5f5873, W = 0xf6f1ea;
-  const body = pivot(0, 0.2, 0, root);
-  part(SPH, C, 0, 0, 0, body, 0.13, 0.12, 0.2);
-  part(SPH, W, 0, -0.035, 0.07, body, 0.09, 0.085, 0.13);
-  for (const z of [-0.11, -0.04, 0.03]) { const k = Math.sqrt(1 - (z / 0.2) ** 2); part(sgeo("stripe", () => new THREE.TorusGeometry(1, 0.13, 4, 14, Math.PI)), D, 0, 0, z, body, 0.13 * k + 0.004, 0.12 * k + 0.004, 0.12); }
-  const head = pivot(0, 0.33, 0.17, root);
-  part(SPH, C, 0, 0, 0, head, 0.14, 0.122, 0.125);
-  part(SPH, W, 0, -0.037, 0.083, head, 0.066, 0.046, 0.05);
-  part(SPH, glowM(0xe2788f), 0, -0.012, 0.127, head, 0.015, 0.01, 0.01);
-  for (const x of [-0.028, 0, 0.028]) part(SPH, D, x, 0.075, 0.075, head, 0.011, 0.03, 0.02);
-  const eyes = [-1, 1].map((s) => part(SPH, glowM(INK), s * 0.052, 0.012, 0.104, head, 0.018, 0.026, 0.012));
-  for (const s of [-1, 1]) { const e = part(sgeo("ear", () => new THREE.ConeGeometry(1, 1, 4)), C, s * 0.085, 0.12, -0.01, head, 0.062, 0.12, 0.04); e.rotation.z = -s * 0.3; const n = part(sgeo("ear", null), glowM(PINK), s * 0.083, 0.11, 0.012, head, 0.034, 0.075, 0.02); n.rotation.z = -s * 0.3; }
-  const mouth = part(SPH, glowM(0x8a3a4a), 0, -0.065, 0.1, head, 0.022, 0.001, 0.012);
-  const legs = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([s, f]) => { const g = pivot(s * 0.065, 0.16, f * 0.11, root); g.userData.f = f;
-    part(sgeo("catLeg", () => new THREE.CylinderGeometry(0.032, 0.03, 0.16, 8).translate(0, -0.08, 0)), C, 0, 0, 0, g);
-    part(SPH, W, 0, -0.158, 0.01, g, 0.038, 0.025, 0.045); return g; });
-  const tail = []; let p = pivot(0, 0.04, -0.18, body);
-  for (let i = 0; i < 4; i++) { part(sgeo("tail", () => new THREE.CylinderGeometry(0.022, 0.027, 0.085, 8).translate(0, 0.042, 0)), i % 2 ? D : C, 0, 0, 0, p); tail.push(p); p = pivot(0, 0.08, 0, p); }
-  head.scale.setScalar(1.12); root.scale.setScalar(1.15);
-  outline(root);
-  return { root, body, head, eyes, mouth, legs, tail };
+const LONGHAIR_CATS = await loadLonghairCats(THREE);
+/** 털색·무늬·장모를 조합한 고양이 SD 인형 (발 = 원점, +z 를 본다) */
+function buildCat(coat = "tabby") {
+  const style = Object.hasOwn(CAT_COATS, coat) ? CAT_COATS[coat] : CAT_COATS.tabby;
+  if (style.longhair) return LONGHAIR_CATS.create(coat);
+  const root = new THREE.Group(), C = style.body, D = style.marking, W = style.bib;
+  root.userData.coat = coat;
+  const body = pivot(0, .2, 0, root);
+  part(SPH, C, 0, 0, 0, body, .13, .12, .2);
+  part(SPH, W, 0, -.035, .07, body, .09, .085, .13);
+  if (style.pattern === "tabby") for (const z of [-.11, -.04, .03]) {
+    const k = Math.sqrt(1 - (z / .2) ** 2);
+    part(sgeo("stripe", () => new THREE.TorusGeometry(1, .13, 4, 14, Math.PI)), D, 0, 0, z, body, .13 * k + .004, .12 * k + .004, .12);
+  }
+  if (style.pattern === "calico") for (const side of [-1, 1]) {
+    part(SPH, side < 0 ? D : 0xd89851, side * .114, .02, -.065, body, .026, .075, .085);
+    part(SPH, side < 0 ? 0xd89851 : D, side * .119, -.015, .07, body, .022, .06, .06);
+  }
+  const head = pivot(0, .33, .17, root);
+  part(SPH, C, 0, 0, 0, head, .14, .122, .125);
+  part(SPH, W, 0, -.037, .083, head, .066, .046, .05);
+  part(SPH, glowM(0xe2788f), 0, -.012, .127, head, .015, .01, .01);
+  if (style.pattern === "tabby") for (const x of [-.028, 0, .028]) part(SPH, D, x, .075, .075, head, .011, .03, .02);
+  if (style.pattern === "calico") for (const side of [-1, 1]) part(SPH, side < 0 ? D : 0xd89851, side * .08, .06, .015, head, .065, .07, .10);
+  const eyes = [-1, 1].map((side) => part(SPH, glowM(INK), side * .052, .012, .104, head, .018, .026, .012));
+  const ears = [-1, 1].map((side) => {
+    const group = pivot(side * .085, .12, -.01, head);
+    const outer = part(sgeo("ear", () => new THREE.ConeGeometry(1, 1, 4)), C, 0, 0, 0, group, .062, .12, .04); outer.rotation.z = -side * .3;
+    const inner = part(sgeo("ear", null), glowM(PINK), -side * .002, -.01, .022, group, .034, .075, .02); inner.rotation.z = -side * .3;
+    return { group, side };
+  });
+  const mouth = part(SPH, glowM(0x8a3a4a), 0, -.065, .1, head, .022, .001, .012);
+  const fangs = pivot(0, -.065, .116, head); fangs.visible = false;
+  for (const side of [-1, 1]) { const fang = part(sgeo("catFang", () => new THREE.ConeGeometry(1, 1, 5)), glowM(0xfff8e8), side * .012, 0, 0, fangs, .005, .018, .005); fang.rotation.z = Math.PI; }
+  const legs = [[1,1],[-1,1],[1,-1],[-1,-1]].map(([side,front]) => {
+    const group = pivot(side * .065, .16, front * .11, root); group.userData.f = front;
+    part(sgeo("catLeg", () => new THREE.CylinderGeometry(.032, .03, .16, 8).translate(0, -.08, 0)), C, 0, 0, 0, group);
+    part(SPH, W, 0, -.158, .01, group, .038, .025, .045); return group;
+  });
+  const tail = []; let parent = pivot(0, .04, -.18, body);
+  for (let i = 0; i < 4; i++) {
+    part(sgeo("tail", () => new THREE.CylinderGeometry(.022, .027, .085, 8).translate(0, .042, 0)), style.pattern === "tabby" && i % 2 ? D : C, 0, 0, 0, parent);
+    tail.push(parent); parent = pivot(0, .08, 0, parent);
+  }
+  head.scale.setScalar(1.12); root.scale.setScalar(1.15); outline(root);
+  return { root, body, head, eyes, mouth, legs, tail, ears, fangs };
 }
 // 고양이 자세 (y 몸 높이 · bp 몸 기울기 · hy/hz 머리 · hp/hr 머리 숙임/갸웃 · fh/bh 앞/뒷다리 뿌리 · fl/bl 다리 각도 · fs/bs 다리 길이 · tt/tc 꼬리 들기/말기 · eye 눈 뜸 · mouth · paw 앞발 들기)
-const CP_STAND = { y: 0.2, bp: 0, bz: 0, hy: 0.33, hz: 0.17, hp: 0, hr: 0, fh: 0.16, bh: 0.16, fl: 0, bl: 0, fs: 1, bs: 1, tt: 0.9, tc: 0.25, eye: 1, mouth: 0, paw: 0 };
+const CP_STAND = { y: 0.2, bp: 0, bz: 0, hy: 0.33, hz: 0.17, hp: 0, hr: 0, fh: 0.16, bh: 0.16, fl: 0, bl: 0, fs: 1, bs: 1, tt: 0.9, tc: 0.25, eye: 1, mouth: 0, paw: 0, ears: 0, arch: 0 };
 const CP_SIT = { ...CP_STAND, y: 0.2, bp: -0.6, bz: -0.05, hy: 0.4, hz: 0.1, bh: 0.08, bl: -1.4, bs: 0.6, tt: 2.3, tc: 0.35 };
+const CP_HISS = { ...CP_STAND, y: 0.23, bp: -0.12, hy: 0.35, hz: 0.13, hp: -0.22, tt: 0.35, tc: 0.08, eye: 0.65, mouth: 0.85, ears: 0.85, arch: 0.22 };
 const CAT_POSE = {
   stand: CP_STAND, walk: CP_STAND, run: { ...CP_STAND, hz: 0.19, tt: 1.3, tc: 0.1 }, hop: { ...CP_STAND, tt: 0.4 }, sit: CP_SIT,
   loaf: { ...CP_STAND, y: 0.13, hy: 0.25, fh: 0.06, bh: 0.06, fs: 0.3, bs: 0.3, tt: 2.1, tc: 0.55, eye: 0.85 },
@@ -623,6 +661,8 @@ const CAT_POSE = {
   groom: { ...CP_SIT, hp: 0.5, hr: 0.35, paw: -1.6, eye: 0.4 },
   stretch: { ...CP_STAND, y: 0.18, bp: 0.35, bz: 0.02, hy: 0.19, hz: 0.25, hp: -0.15, fh: 0.1, fl: -1.1, tt: 0.5, tc: 0, eye: 0.3 },
   meow: { ...CP_SIT, hp: -0.45, mouth: 1 },
+  hiss: CP_HISS, hissWalk: CP_HISS, hissBackstep: { ...CP_HISS, hp: -0.1 },
+  backstep: { ...CP_STAND, hz: 0.14, tt: 0.65 },
 };
 
 /** 다른 사람의 꾸미기 조합: 인형을 정하는 머리 모양(첫 칸)만 읽는다 */
@@ -652,13 +692,21 @@ function dressPlayer() { if (player.model) dropModel(player.model); player.model
 
 /** 고양이 자세: 자세값을 부드럽게 옮겨 가고, 걷기·뛰기는 대각선 다리를 함께 흔든다. c = 동물 하나 { model, pos, facing, yaw, pp, action, animT } */
 function poseCat(c, dt, now) {
-  const m = c.model, P = CAT_POSE[c.action] || CP_SIT, q = c.pp, k = dt * 9;
+  const m = c.model;
+  if (m.gltf) {
+    c.yaw = turn(c.yaw, yawOf(c.facing), dt * 10);
+    m.root.position.copy(c.pos); m.root.rotation.y = c.yaw;
+    m.update(c.action, dt); return;
+  }
+  const P = CAT_POSE[c.action] || CP_SIT, q = c.pp, k = dt * 9;
   for (const key in P) q[key] = ease(q[key], P[key], k);
   c.yaw = turn(c.yaw, yawOf(c.facing), dt * 10);
-  const moving = ["walk", "run", "hop"].includes(c.action), fq = c.action === "run" ? 6.5 : c.action === "hop" ? 5 : 3.2, sw = moving ? Math.sin(c.animT * Math.PI * 2 * fq) : 0, amp = c.action === "run" ? 0.85 : 0.55;
+  const backwards = c.action === "hissBackstep" || c.action === "backstep", cautious = backwards || c.action === "hissWalk";
+  const hissing = c.action === "hiss" || c.action === "hissWalk" || c.action === "hissBackstep";
+  const moving = cautious || ["walk", "run", "hop"].includes(c.action), fq = cautious ? 1.6 : c.action === "run" ? 6.5 : c.action === "hop" ? 5 : 3.2, sw = moving ? Math.sin(c.animT * Math.PI * 2 * fq) * (backwards ? -1 : 1) : 0, amp = cautious ? 0.22 : c.action === "run" ? 0.85 : 0.55;
   const hop = c.action === "hop" ? Math.abs(Math.sin(c.animT * Math.PI * 2.5)) * 0.12 : c.action === "run" ? Math.abs(sw) * 0.03 : 0;
   m.root.position.set(c.pos.x, c.pos.y + hop, c.pos.z); m.root.rotation.y = c.yaw;
-  m.body.position.set(0, q.y, q.bz); m.body.rotation.x = q.bp; m.body.scale.y = 1 + (c.action === "sleep" || c.action === "loaf" ? Math.sin(now * 1.8) * 0.03 : 0);
+  m.body.position.set(0, q.y, q.bz); m.body.rotation.x = q.bp; m.body.scale.y = 1 + q.arch + (c.action === "sleep" || c.action === "loaf" ? Math.sin(now * 1.8) * 0.03 : 0);
   m.head.position.set(0, q.hy, q.hz); m.head.rotation.x = q.hp; m.head.rotation.z = q.hr + (c.action === "sit" ? Math.sin(now * 0.9) * 0.08 : 0);
   m.legs.forEach((g, i) => { const front = g.userData.f > 0, pair = i === 0 || i === 3 ? 1 : -1;
     g.position.y = front ? q.fh : q.bh; g.position.z = (front ? 0.11 : -0.11) + q.bz; g.scale.y = front ? q.fs : q.bs;
@@ -667,6 +715,8 @@ function poseCat(c, dt, now) {
   const blink = Math.sin(now * 0.7) > 0.985 ? 0.1 : 1;
   for (const e of m.eyes) e.scale.y = 0.026 * Math.min(q.eye, blink);
   m.mouth.scale.y = 0.001 + q.mouth * 0.018;
+  m.ears.forEach(({ group, side }) => { group.rotation.z = -side * q.ears; group.rotation.x = -q.ears * 0.4; });
+  m.fangs.visible = hissing;
 }
 
 // ───────── 이모티콘 (5-4·5-5): 머리 위 말풍선, 안녕=손 흔들기, 하하=폴짝, 추워=덜덜. 목록·순서는 shared/data/emotes.json ─────────
@@ -745,11 +795,15 @@ function dropModel(model) {
 }
 function removeRemote(id) { const r = remotes.get(id); if (!r) return; if (r.model) dropModel(r.model); scene.remove(r.shadow); r.tag.remove(); r.bubble.remove(); remotes.delete(id); }
 function addAnimal(id, a) {
-  const c = { id, name: a.name, model: buildCat(), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
+  const c = { id, name: a.name, model: buildCat(a.coat), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
     buffer: new SnapshotBuffer((s) => s), shownFx: a.fxTick };
   scene.add(c.model.root); animals.set(id, c); return c;
 }
-function removeAnimal(id) { const c = animals.get(id); if (!c) return; scene.remove(c.model.root); scene.remove(c.shadow); animals.delete(id); }
+function removeAnimal(id) {
+  const c = animals.get(id); if (!c) return;
+  c.model.dispose?.();
+  scene.remove(c.model.root); scene.remove(c.shadow); animals.delete(id);
+}
 function clearWorld() { for (const id of [...remotes.keys()]) removeRemote(id); for (const id of [...animals.keys()]) removeAnimal(id); for (const v of snowballs.values()) scene.remove(v.mesh); snowballs.clear(); for (const v of bigballs.values()) scene.remove(v.mesh); bigballs.clear(); for (const v of snowmen.values()) scene.remove(v.root); snowmen.clear(); for (const v of tongsViews.values()) { scene.remove(v.root); scene.remove(v.glow); } tongsViews.clear(); for (const v of duckViews.values()) scene.remove(v.root); duckViews.clear(); }
 
 function attachRoom(room) {
@@ -1082,6 +1136,7 @@ function catFx(c, kind) {
   if (kind === "meow") popAt(t("cat.meow"), c.pos, 0.95, "bub");
   else if (kind === "startle") popAt("!", c.pos, 0.9, "ex");
   else if (kind === "curious") popAt("?", c.pos, 0.9, "q");
+  else if (kind === "hiss") popAt("하악!", c.pos, 0.95, "ex");
   else if (kind === "purr") { popAt(t("cat.purr"), c.pos, 0.95, "purr", -0.3); for (let i = 0; i < 3; i++) setTimeout(() => popAt("♥", c.pos, 0.8, "heart", 0.15 + i * 0.12), i * 260); }
 }
 
@@ -1191,15 +1246,14 @@ function readAim(a) {
   }
   const n = Math.hypot(a.dir.x, a.dir.y); a.dir.x /= n; a.dir.y /= n;
 }
-/** 조준선: 서버와 같은 출발점·포물선, 막힌 칸(나무·바위)에 닿으면 거기서 끊고 주황 고리 */
+/** 조준선: 서버와 같은 출발점·중력 궤적(snowflight.ts), 나무·넘지 못한 울타리·언덕 비탈에 닿으면 거기서 끊고 주황 고리 */
 function updateAim() {
   if (aim && !canThrow()) aim = null;
   if (aim) readAim(aim);
   const show = !!aim?.dir; aimLine.visible = aimRing.visible = show; if (!show) return;
   const { dir, dist } = aim, r0 = myThrowR(), sx = sim.cur.x + dir.x * (SNOW_THROW_START_PX + r0), sy = sim.cur.y + dir.y * (SNOW_THROW_START_PX + r0);
-  let end = dist; for (let d = 0; d < dist; d += 4) if (isBlockedTile(GRID, Math.floor((sx + dir.x * d) / TILE_SIZE), Math.floor((sy + dir.y * d) / TILE_SIZE))) { end = d; break; }
-  const R0 = r0 / 32, h0 = r0 ? carryPos(player, true, r0).y - heightAt(sx / 32, sy / 32) : 0;
-  const pts = []; for (let i = 0; i <= 24; i++) { const d = end * i / 24, x = (sx + dir.x * d) / 32, z = (sy + dir.y * d) / 32; pts.push(new THREE.Vector3(x, heightAt(x, z) + flyHeight(d / dist, dist, R0, h0), z)); }
+  const fl = planSnowFlight(SNOW_TERRAIN, { x: sx, y: sy }, dir, dist, r0), end = snowballStopDist(SNOW_TERRAIN, fl);
+  const pts = []; for (let i = 0; i <= 24; i++) { const d = end * i / 24, x = (sx + dir.x * d) / 32, z = (sy + dir.y * d) / 32; pts.push(new THREE.Vector3(x, snowBaseAt(x, z) + snowballZ(fl, d), z)); }
   aimLine.geometry.setFromPoints(pts); aimLine.computeLineDistances();
   const ex = (sx + dir.x * end) / 32, ez = (sy + dir.y * end) / 32; aimRing.position.set(ex, heightAt(ex, ez) + 0.03, ez);
   aimRing.material.color.setHex(end < dist ? AIM.blocked : AIM.color);
@@ -1219,17 +1273,11 @@ function scoopSnow() {
   if (me.hands.length > 0 || me.orderTruck) { say(t("notice.SNOW_HANDS_BUSY")); return; }
   follower.cancel(); pending = null; send(MSG.snow, { act: "scoop" });
 }
-// 날아가는 눈덩이 (8-2): 출발점·방향·출발 틱으로 서버와 같은 식(snowballTravel)으로 그린다. 높이는 손(SNOW_FLY.hand)에서 포물선(arc)으로 사거리 끝 눈밭까지.
+// 날아가는 눈덩이 (8-2): 출발점·방향·출발 틱·궤적으로 서버와 같은 식(snowflight.ts)으로 그린다. 높이는 중력으로 올라갔다 떨어지는 궤적 (8-10).
 // 내가 던진 것은 서버 지금 시각으로, 다른 사람 것은 다른 사람 모습처럼 보간 지연만큼 과거로 그려서 팔 동작과 맞춘다. 떨어진 곳에는 눈 자국(mark)이 fade 초 동안 남는다
 // 손을 떠나는 순간 손 위치와 계산한 출발점의 차이(from)를 기억해 두고, 사거리 blend 만큼 날아가는 동안 서서히 줄여 손에서 나가는 것처럼 보이게 한다
-// 큰 눈덩이는 bigArc(m) 만큼만 떴다가 떨어진다
-const SNOW_FLY = { hand: 0.75, arc: 0.6, mark: 0.22, fade: 4, blend: 0.45, bigArc: 0.3 };
+const SNOW_FLY = { mark: 0.22, fade: 4, blend: 0.45 };
 const snowballs = new Map(), snowMarks = [];
-/**
- * 날아간 비율 f(0~1)에서 땅 위 높이. 가깝게 던지면 포물선도 낮다.
- * 큰 눈덩이(R = 반지름 m)는 안고 있던 높이 h0 에서 살짝(SNOW_FLY.bigArc) 떴다가 바닥(가운데 높이 = 반지름)으로 떨어진다
- */
-const flyHeight = (f, range, R = 0, h0 = 0) => R ? h0 * (1 - f) + R * f + SNOW_FLY.bigArc * 4 * f * (1 - f) : SNOW_FLY.hand * (1 - f) + SNOW_FLY.arc * (0.4 + 0.6 * range / SNOW_THROW_RANGE_PX) * 4 * f * (1 - f);
 const MARK_GEO = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
 function updateSnowballs(nowMs, dt) {
   for (const c of [player, ...remotes.values()]) c.throwP = c.aimYaw = c.throwBig = c.throwBall = null;
@@ -1246,18 +1294,16 @@ function updateSnowballs(nowMs, dt) {
     const at = (mine ? serverNow : serverNow - net.clock.interpolationDelay) / TICK_MS, p = (at - b.launchTick) * TICK_MS / 1000;
     // 던지는 동안은 조준한 방향을 본다 (서버 facing 은 가까운 8방향)
     if (owner && p < SNOW_THROW_POSE.end) { owner.throwP = Math.max(p, -SNOW_THROW_WINDUP_SEC); owner.aimYaw = Math.atan2(b.dx, b.dy); if (b.r) owner.throwBig = R; }
-    const end = b.endTick ? b.dist : b.range, d = Math.min(snowballTravel(b.launchTick, at), end), f = d / b.range;
-    const x = (b.x + b.dx * d) / 32, z = (b.y + b.dy * d) / 32, y = heightAt(x, z) + flyHeight(f, b.range);
+    const end = b.endTick ? b.dist : b.range, d = Math.min(snowballDist(b, snowballSec(b.launchTick, at)), end), f = d / b.range;
+    const x = (b.x + b.dx * d) / 32, z = (b.y + b.dy * d) / 32, y = snowBaseAt(x, z) + snowballZ(b, d);
     // 큰 눈덩이는 손을 떠나기 전까지 안은 자리에 (그 사람이 움직이면 따라간다)
     if (b.r && p < 0 && owner) { carryPos(owner, mine, b.r, v.mesh.position); owner.throwBall = { pos: v.mesh.position, r: R }; v.mesh.visible = !v.done; return; }
     const held = p >= 0 && !v.from ? (b.r ? v.mesh.position.clone() : owner?.model?.snowBall && !owner.hidden ? owner.model.snowBall.getWorldPosition(new THREE.Vector3()) : null) : null;
-    // 큰 눈덩이: 손을 떠날 때 높이(땅 위)를 기억해 그 높이에서 출발하는 포물선으로. 어긋남은 가로만 맞춘다
-    if (b.r && v.h0 === undefined) { const sx = b.x / 32, sz = b.y / 32; v.h0 = held ? held.y - heightAt(sx, sz) : carryPos(owner || player, mine, b.r).y - heightAt(sx, sz); }
-    v.mesh.position.set(x, b.r ? heightAt(x, z) + flyHeight(f, b.range, R, v.h0) : y, z);
-    if (p >= 0 && !v.from) { v.from = held ? held.sub(v.mesh.position) : new THREE.Vector3(); if (b.r) v.from.y = 0; }
+    v.mesh.position.set(x, y, z);
+    if (p >= 0 && !v.from) v.from = held ? held.sub(v.mesh.position) : new THREE.Vector3();
     if (v.from) v.mesh.position.addScaledVector(v.from, Math.max(0, 1 - f / SNOW_FLY.blend));
     v.mesh.visible = p >= 0 && !v.done;
-    if (!v.done && b.endTick && d >= end) { v.done = true; v.mesh.visible = false; splatSnow(x, v.mesh.position.y, z, !b.hit && f >= 1, R); }
+    if (!v.done && b.endTick && d >= end) { v.done = true; v.mesh.visible = false; splatSnow(x, v.mesh.position.y, z, b.hit ? "" : b.obj || "ground", R, b.dx, b.dy); }
   });
   for (let i = snowMarks.length - 1; i >= 0; i--) { const m = snowMarks[i]; m.t += dt; m.mesh.material.opacity = 0.9 * (1 - m.t / SNOW_FLY.fade); if (m.t >= SNOW_FLY.fade) { scene.remove(m.mesh); m.mesh.material.dispose(); snowMarks.splice(i, 1); } }
 }
@@ -1403,6 +1449,8 @@ function updateSnowmen(dt) {
     v.t += dt;
     const x = s.x / 32, z = s.y / 32, pop = v.t < 0.5 ? 1 + Math.sin(v.t / 0.5 * Math.PI) * 0.15 : 1;
     v.root.position.set(x, heightAt(x, z) - 0.03, z); v.root.rotation.y = s.yaw; v.root.scale.set(1 / pop, pop, 1 / pop);
+    // 눈덩이에 맞으면 (8-11) 잠깐 흔들린다
+    if (v.wob > 0) { v.wob = Math.max(0, v.wob - dt * 1.6); v.root.rotation.z = Math.sin(v.t * 28) * 0.09 * v.wob; v.root.rotation.x = Math.cos(v.t * 23) * 0.05 * v.wob; }
   });
 }
 // ───────── 눈오리 집게 (8-6): 놓인 것은 땅에 두고 밑에 은은하게 반짝인다. 든 것은 그 사람 오른손에서 오리 틀이 앞을 향한다 ─────────
@@ -1515,13 +1563,85 @@ function grabbableNear() {
   net.room?.state?.bigballs?.forEach((b) => { if (b.roller === "" && Math.hypot(b.x - sim.cur.x, b.y - sim.cur.y) - b.r <= SNOW_GRAB_PX) ok = true; });
   return ok;
 }
-/** 눈덩이가 퍼짐: 눈가루, 바닥에 떨어졌으면 눈 자국 */
-function splatSnow(x, y, z, ground, R = 0) {
+// 맞은 자리 터지기 (8-11): 서버가 알려 준 맞은 것(obj, shared SnowHitObject)에 따라 터지는 모양을 고른다.
+// 눈가루(puff)에 더해 눈 조각(chunk)이 튀어 중력으로 떨어져 땅에 잠깐 남고, 사물에 맞으면 맞은 쪽에 눈 얼룩(stain)이 붙었다 녹는다.
+// 나무는 가지의 눈이 후드득 떨어지고, 눈사람은 흔들린다. 가까우면 퍽 소리 (멀수록 작게)
+const SPLAT = {
+  ground: { puffs: 8, chunks: 8, speed: 1.4, up: 1.6, back: 0 },
+  person: { puffs: 10, chunks: 8, speed: 1.6, up: 1.8, back: 0.6 },
+  object: { puffs: 16, chunks: 14, speed: 2.2, up: 2.4, back: 1.2 },
+  gravity: 9.8, chunkLife: 1.6, chunkMax: 140, stainLife: 5, hearTiles: 10,
+};
+const CHUNK_GEO = new THREE.IcosahedronGeometry(1, 0), CHUNK_M = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true });
+const STAIN_GEO = new THREE.SphereGeometry(1, 12, 8);
+const chunks = [], stains = [];
+function chunk(pos, vel, size) {
+  let c = chunks.find((q) => !q.alive);
+  if (!c) { if (chunks.length >= SPLAT.chunkMax) return; c = { m: new THREE.Mesh(CHUNK_GEO, CHUNK_M.clone()) }; c.m.castShadow = false; scene.add(c.m); chunks.push(c); }
+  Object.assign(c, { alive: true, t: 0, v: vel, rest: false }); c.m.position.copy(pos); c.m.scale.setScalar(size); c.m.rotation.set(rr(0, 6), rr(0, 6), 0); c.m.material.opacity = 1; c.m.visible = true;
+}
+/**
+ * 서버는 눈덩이가 장애물 칸에 들어서거나 사물 둘레에 닿는 순간 멈추므로, 나무·바위·눈사람은 실제 겉면(줄기·돌·몸통)까지 옮겨 붙인다.
+ * 가장 가까운 것의 가운데에서 날아온 쪽으로 반지름만큼. 높이는 그 사물 키 안으로. 못 찾으면 그대로
+ */
+const TRUNK_R = 0.13, ROCK_R = 0.38;
+function contactPoint(obj, x, y, z, dx, dy) {
+  let best = null, bd = 1.3;
+  const near = (cx, cz, r, top) => { const d = Math.hypot(cx - x, cz - z); if (d < bd) { bd = d; best = { cx, cz, r, top }; } };
+  if (obj === "tree") for (const t of world.treeSpots) near(t.x, t.z, TRUNK_R * t.s, 2.2 * t.s);
+  else if (obj === "rock") for (const r of world.rockSpots) near(r.x, r.z, ROCK_R * r.s, 0.3 * r.s);
+  else if (obj === "snowman") net.room?.state?.snowmen?.forEach((s) => near(s.x / 32, s.y / 32, s.bottom / 32 * 0.95, snowmanHeight(s.bottom, s.top)));
+  if (!best) return { x, y, z };
+  const g = heightAt(best.cx, best.cz), cx = best.cx - dx * best.r, cz = best.cz - dy * best.r;
+  return { x: cx, y: Math.min(Math.max(y, g + 0.12), g + best.top), z: cz };
+}
+/** 눈덩이가 퍼짐. obj = 맞은 것 ("" = 사람, ground = 땅, 나머지 = 사물), dx·dy = 날아온 방향 */
+function splatSnow(x, y, z, obj, R = 0, dx = 0, dy = 0) {
+  ({ x, y, z } = contactPoint(obj, x, y, z, dx, dy));
   const k = 1 + R * 4; // 큰 눈덩이는 더 크게 퍼진다
-  for (let i = 0; i < 5 + R * 12; i++) puff(new THREE.Vector3(x + rr(-0.1, 0.1) * k, y + rr(0, 0.1) * k, z + rr(-0.1, 0.1) * k), { size: 0.05 * k, life: 0.7, rise: 0.3, op: 0.9 });
-  if (!ground) return;
-  const mesh = new THREE.Mesh(MARK_GEO, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
-  mesh.position.set(x, heightAt(x, z) + 0.02, z); mesh.scale.set(SNOW_FLY.mark * k, 1, SNOW_FLY.mark * 0.8 * k); mesh.rotation.y = rr(0, Math.PI); scene.add(mesh); snowMarks.push({ mesh, t: 0 });
+  const kind = obj === "ground" ? SPLAT.ground : obj === "" ? SPLAT.person : SPLAT.object, at = new THREE.Vector3(x, y, z);
+  // 눈가루: 사방으로 퍼지며 피어오른다
+  for (let i = 0; i < kind.puffs + R * 12; i++) {
+    const a = rr(0, Math.PI * 2), s = rr(0.2, 0.7) * k;
+    puff(at.clone().add(new THREE.Vector3(rr(-0.08, 0.08) * k, rr(0, 0.12) * k, rr(-0.08, 0.08) * k)), { size: rr(0.05, 0.09) * k, life: rr(0.6, 1), rise: rr(0.2, 0.6), op: 0.95, dx: Math.cos(a) * s - dx * kind.back * 0.3, dz: Math.sin(a) * s - dy * kind.back * 0.3 });
+  }
+  // 눈 조각: 사물에 맞으면 맞은 반대쪽(던진 쪽)과 옆으로 튀고, 땅이면 고리처럼 퍼진다
+  for (let i = 0; i < kind.chunks + R * 10; i++) {
+    const a = rr(0, Math.PI * 2), s = rr(0.4, 1) * kind.speed;
+    chunk(at, new THREE.Vector3(Math.cos(a) * s - dx * kind.back * rr(0.5, 1.5), rr(0.5, 1) * kind.up, Math.sin(a) * s - dy * kind.back * rr(0.5, 1.5)), rr(0.025, 0.05) * k);
+  }
+  if (obj === "ground") {
+    const mesh = new THREE.Mesh(MARK_GEO, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
+    mesh.position.set(x, heightAt(x, z) + 0.02, z); mesh.scale.set(SNOW_FLY.mark * 1.4 * k, 1, SNOW_FLY.mark * 1.1 * k); mesh.rotation.y = rr(0, Math.PI); scene.add(mesh); snowMarks.push({ mesh, t: 0 });
+  } else if (obj !== "") {
+    // 맞은 쪽에 납작한 눈 얼룩 (날아온 쪽을 본다)
+    const stain = new THREE.Mesh(STAIN_GEO, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true }));
+    stain.position.set(x - dx * 0.01, y, z - dy * 0.01); stain.rotation.y = Math.atan2(dx, dy); stain.scale.set(0.15 * k, 0.12 * k, 0.04 * k); stain.castShadow = false;
+    scene.add(stain); stains.push({ mesh: stain, t: 0 });
+    // 나무: 가지에 쌓인 눈이 후드득
+    if (obj === "tree") for (let i = 0; i < 10; i++) chunk(new THREE.Vector3(x + rr(-0.6, 0.6), heightAt(x, z) + rr(1.4, 2.6), z + rr(-0.6, 0.6)), new THREE.Vector3(rr(-0.2, 0.2), rr(-0.5, 0.2), rr(-0.2, 0.2)), rr(0.03, 0.06));
+    // 눈사람: 맞은 눈사람이 흔들린다
+    if (obj === "snowman") { let best = null, bd = 2; for (const v of snowmen.values()) { const d = Math.hypot(v.root.position.x - x, v.root.position.z - z); if (d < bd) { bd = d; best = v; } } if (best) best.wob = 1; }
+  }
+  if (obj !== "") { const d = Math.hypot(player.pos.x - x, player.pos.z - z); if (d < SPLAT.hearTiles) sound.play("pop", 0.55 * (1 - d / SPLAT.hearTiles)); }
+}
+/** 눈 조각(중력으로 떨어져 땅에서 잠깐 남았다 사라짐)·눈 얼룩(서서히 녹음) */
+function updateSplats(dt) {
+  for (const c of chunks) {
+    if (!c.alive) continue;
+    c.t += dt; const p = c.m.position;
+    if (!c.rest) {
+      c.v.y -= SPLAT.gravity * dt; p.addScaledVector(c.v, dt); c.m.rotation.x += dt * 6;
+      const g = heightAt(p.x, p.z) + c.m.scale.x * 0.5; if (p.y <= g && c.v.y < 0) { p.y = g; c.rest = true; }
+    }
+    const k = c.t / SPLAT.chunkLife; if (k >= 1) { c.alive = false; c.m.visible = false; continue; }
+    c.m.material.opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+  }
+  for (let i = stains.length - 1; i >= 0; i--) {
+    const s = stains[i]; s.t += dt; const k = s.t / SPLAT.stainLife;
+    s.mesh.material.opacity = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
+    if (k >= 1) { scene.remove(s.mesh); s.mesh.material.dispose(); stains.splice(i, 1); }
+  }
 }
 /** 서버 눈 놀이 상태를 화면용으로 (바뀐 뒤 흐른 시간 t). 다 뭉치면 폴짝, 뭉치는 동안 눈가루 */
 function syncSnow(c, p, dt) {
@@ -1586,7 +1706,7 @@ let shadowTick = 0;
 function updateCamera(dt) {
   if (dt > 0) { tmp.subVectors(state.pos, lastPos).divideScalar(dt).setY(0); if (tmp.lengthSq() > 36) tmp.set(0, 0, 0); vel.lerp(tmp, 1 - Math.exp(-dt * 3)); } lastPos.copy(state.pos);
   const pick = state.mode === "pick", k = 1 - Math.exp(-dt * 6);
-  // 고르는 동안은 얼굴 앞 가까이, 들어가면 저장한 시점으로 물러난다
+  // 고르는 동안은 얼굴 앞 가까이, 들어가면 공원 안쪽을 보는 시점으로 물러난다
   want.set(state.pos.x, state.pos.y + (pick ? 0.8 : 0.6), state.pos.z); if (!pick && state.mode !== "edit") want.addScaledVector(vel, 0.35);
   camTarget.lerp(want, 1 - Math.exp(-dt * (pick ? 6 : 4.5)));
   camS.yaw = turn(camS.yaw, pick ? yawOf("down") : view.yawT, k * 1.2); camS.pitch = ease(camS.pitch, pick ? 0.14 : view.pitchT, k * 1.2);
@@ -2039,7 +2159,18 @@ async function enterAsGuest() {
   let seen = false; try { seen = !!localStorage.getItem("parkSdHelp"); } catch {}
   if (!seen) openHelp(); else toast(`${state.nick}, 어서 와요! 바닥을 누르면 걸어요`, 3000);
 }
-function startPlay() { state.mode = "play"; document.body.classList.remove("picking"); $("pick").classList.add("hidden"); player.hop = 0.45; sound.start(); }
+function startPlay() {
+  state.mode = "play"; document.body.classList.remove("picking"); $("pick").classList.add("hidden");
+  // 선택 화면의 정면 시점이나 저장된 회전값과 무관하게, 입장할 때는 항상 안쪽을 본다.
+  sim.facing = player.facing = ENTRANCE_FACING;
+  player.yaw = yawOf(ENTRANCE_FACING); player.model.root.rotation.y = player.yaw;
+  const direction = facingDirection(ENTRANCE_FACING);
+  view.yawT = Math.atan2(-direction.x, -direction.y); view.pitchT = 0.62;
+  Object.assign(camS, { yaw: view.yawT, pitch: view.pitchT, dist: view.distT, off: 0 });
+  placePlayer(1); camTarget.copy(player.pos).y += 0.6; lastPos.copy(player.pos); vel.set(0, 0, 0);
+  updateCamera(0); renderer.shadowMap.needsUpdate = true;
+  player.hop = 0.45; sound.start();
+}
 $("muteBtn").onclick = () => { updateSettings({ muted: !getSettings().muted }); applySound(); };
 applySound(); void refreshToday(); setInterval(() => void refreshToday(), 60_000);
 for (const b of document.querySelectorAll("#lobbyTabs button")) b.onclick = () => setLobbyMode(b.dataset.mode);
@@ -2144,12 +2275,13 @@ function update(dt, now, nowMs) {
   renderOthers(nowMs, dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
   dest.visible = follower.active && state.mode === "play";
   if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); }
-  for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
+  for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.z += p.dz * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
   snow.uTime.value = now; snow.uCenter.value.set(camTarget.x, camTarget.y - 1, camTarget.z);
   updateCamera(dt);
   posePerson(player, dt, now);
   for (const r of remotes.values()) if (r.model && !r.hidden) posePerson(r, dt, now);
   for (const a of animals.values()) poseCat(a, dt, now);
+  updateSplats(dt);
   placeShadow(player); for (const r of remotes.values()) placeShadow(r); for (const a of animals.values()) placeShadow(a);
   updateDebug(dt);
 }

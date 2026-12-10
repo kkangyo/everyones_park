@@ -30,6 +30,7 @@
 import { writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PARK_CATS as ANIMALS } from "./lib/park-cats";
 import { Canvas, CLEAR, encodePng, hex } from "./lib/png";
 import { MAP_W, MAP_H, WINTER_TILE as T, EMPTY, ENTRANCE, LANDMARKS, benchSize, buildWinterParkLayout } from "./lib/winter-park-layout";
 
@@ -37,12 +38,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TILE = 32;
 const COLUMNS = 8;
 const ROWS = 2;
-
-/**
- * 공원 동물이 사는 곳 (5A-2). 고등어: 사진 속 고등어 태비. 입구 광장 서쪽 벤치 근처라 들어오면 바로 만난다.
- * 조금 낯을 가리는 편 (boldness 0.45)
- */
-const ANIMALS = [{ name: "cat-godeungeo", kind: "cat", label: "고등어", col: 62, row: 157, roam: 9, boldness: 0.45 }] as const;
 
 /** 트럭 크기 (타일). trucks/<id>.png 그림의 아래쪽 이 크기만큼이 트럭 몸체 */
 const TRUCK_W = 3;
@@ -354,6 +349,7 @@ const map = {
         properties: [
           { name: "kind", type: "string", value: a.kind },
           { name: "label", type: "string", value: a.label },
+          { name: "coat", type: "string", value: a.coat },
           { name: "roam", type: "int", value: a.roam },
           { name: "boldness", type: "float", value: a.boldness },
         ],

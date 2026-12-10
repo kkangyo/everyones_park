@@ -12,3 +12,4 @@ export * from "./seats";
 export * from "./emotes";
 export * from "./animals";
 export * from "./snowplay";
+export * from "./snowflight";
