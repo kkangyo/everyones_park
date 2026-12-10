@@ -5,6 +5,8 @@
 // Three.js r128 과 스프라이트(이모티콘·간식 아이콘)는 /park3d/ 의 three.min.js · sprites-data.js 를 전역으로 쓴다.
 import {
   CAT_ACTIONS,
+  DOG_ACTIONS,
+  DOG_FX,
   CAT_COATS,
   CAT_FX,
   CLOSE_CODE,
@@ -83,12 +85,14 @@ import { BITES, loadFoodSprites } from "./food-sprites.js";
 import { createArmIK } from "./arm-ik.js";
 import { startEditor } from "./editor.js";
 import { parkDaylight } from "./daylight.js";
+import { loadDogs } from "./dog.js";
 import { loadLonghairCats } from "./longhair-cat.js";
 import { DEBUG, DEV_KEYS, LAG_MS } from "../debug";
 import { localized, t, translate } from "../i18n";
 import { PathFollower } from "../input/pathFollower";
 import { ApiFailure, checkNickname, fetchChannels, fetchRandomNickname, fetchStatsToday, login, signup } from "../net/api";
 import { ParkSound } from "../audio/ParkSound";
+import { AnimalFeedback } from "../audio/AnimalFeedback";
 import { CREDITS, CREDITS_CHANGES } from "../assets";
 import { joinChannel, joinPark, stateCallbacks } from "../net/connection";
 import { checkHealth } from "../net/health";
@@ -603,7 +607,7 @@ function updateSnowBall(c, m, scoop, holdBall) {
   }
 }
 const buildFood = await loadFoodSprites(THREE, MENU);
-const LONGHAIR_CATS = await loadLonghairCats(THREE);
+const [LONGHAIR_CATS, DOGS] = await Promise.all([loadLonghairCats(THREE), loadDogs(THREE)]);
 /** 털색·무늬·장모를 조합한 고양이 SD 인형 (발 = 원점, +z 를 본다) */
 function buildCat(coat = "tabby") {
   const style = Object.hasOwn(CAT_COATS, coat) ? CAT_COATS[coat] : CAT_COATS.tabby;
@@ -756,7 +760,7 @@ placePlayer(1); dressPlayer();
 
 const FACE_VEC = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0], "down-left": [-1, 1], "down-right": [1, 1], "up-left": [-1, -1], "up-right": [1, -1] };
 const toFacing = (v) => (FACINGS.includes(v) ? v : "down");
-const toCatAction = (v) => (CAT_ACTIONS.includes(v) ? v : "stand");
+const toCatAction = (v) => ([...CAT_ACTIONS, ...DOG_ACTIONS].includes(v) ? v : "stand");
 
 // ───────── 서버 연결: 로그인 토큰으로 채널(ParkRoom)에 들어가 상태를 받는다. 다른 사람·고양이는 서버 시간 기준으로 조금 과거를 보간해서 그린다 ─────────
 const net = { room: null, user: null, token: "", status: "off", leaveReason: undefined, leaveCode: undefined, clock: new ServerClock(), lag: new LagSim(LAG_MS), prediction: new Prediction(), corrections: 0, lastCorrection: 0, health: "checking" };
@@ -795,12 +799,13 @@ function dropModel(model) {
 }
 function removeRemote(id) { const r = remotes.get(id); if (!r) return; if (r.model) dropModel(r.model); scene.remove(r.shadow); r.tag.remove(); r.bubble.remove(); remotes.delete(id); }
 function addAnimal(id, a) {
-  const c = { id, name: a.name, model: buildCat(a.coat), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
+  const c = { id, name: a.name, kind: a.kind, model: a.kind === "dog" ? DOGS.create(a.coat) : buildCat(a.coat), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
     buffer: new SnapshotBuffer((s) => s), shownFx: a.fxTick };
   scene.add(c.model.root); animals.set(id, c); return c;
 }
 function removeAnimal(id) {
   const c = animals.get(id); if (!c) return;
+  animalFeedback.forget(id);
   c.model.dispose?.();
   scene.remove(c.model.root); scene.remove(c.shadow); animals.delete(id);
 }
@@ -881,6 +886,8 @@ function attachRoom(room) {
     const leaveReason = code === CLOSE_CODE.duplicateLogin ? "duplicateLogin" : code === CLOSE_CODE.kicked ? "kicked" : "disconnected";
     Object.assign(net, { status: "offline", leaveCode: code, leaveReason });
     clearWorld(); closeMenu(); closeHandMenu();
+    // 같은 계정으로 다른 창에서 들어와 끊겼으면 저절로 다시 들어가지 않고(서로 밀어내지 않게) 여기서 계속할지 묻는다
+    if (leaveReason === "duplicateLogin") showDupLogin();
   });
 }
 
@@ -980,7 +987,7 @@ function steerInput() {
 // 화면 아래쪽(CONTROL_ZONE.y 보다 아래)을 누르고 끌면: 왼쪽(CONTROL_ZONE.x 보다 왼쪽)은 조이스틱, 오른쪽은 시점 돌리기.
 // 조이스틱은 누른 자리를 가운데로 반투명하게 뜨고, 끄는 쪽으로 걷는다 (WASD 처럼 시점 기준: 위 = 화면 위쪽).
 // 위쪽을 끌면 지금처럼 손가락이 가리키는 땅 쪽으로 걷는다. 끌지 않고 떼면 어디서든 그곳으로 걸어가기
-const CONTROL_ZONE = { x: 0.5, y: 0.5 }, JOY_R = 44, JOY_DEAD = 10;
+const CONTROL_ZONE = { x: 0.5, y: 0.7 }, JOY_R = 44, JOY_DEAD = 10; // 아래 30% 만 (화면 조작 안내 #ctrlGuide 도 이 값으로 칠한다)
 const controlAt = (x, y) => (y <= innerHeight * CONTROL_ZONE.y ? null : x < innerWidth * CONTROL_ZONE.x ? "joy" : "look");
 let joy = null;
 function joyInput() {
@@ -1122,7 +1129,7 @@ function goSit(def, click) {
   if (walkTo(seatStandPoint(def, nearestSlot(def, click), GRID))) pending = { kind: "seat", seat: def };
 }
 
-// ───────── 고양이 (5A): 행동은 서버, 화면은 보간해서 인형으로. 가까우면 쓰다듬고, 멀면 걸어간다 ─────────
+// ───────── 공원 동물: 행동은 서버, 화면은 보간해서 인형으로. 가까우면 쓰다듬고, 멀면 걸어간다 ─────────
 function animalNear(range) { let best = null, bd = range; for (const [id, a] of animals) { const d = Math.hypot(a.px.x - sim.cur.x, a.px.y - sim.cur.y); if (d <= bd) { bd = d; best = id; } } return best; }
 function petNearby() { const id = animalNear(PET_RANGE_PX); if (id) send(MSG.pet, { animal: id }); }
 function petAnimal(id) {
@@ -1132,13 +1139,13 @@ function petAnimal(id) {
   if (sim.seated) return;
   if (walkTo(a.px)) pending = { kind: "animal", id };
 }
-function catFx(c, kind) {
-  if (kind === "meow") popAt(t("cat.meow"), c.pos, 0.95, "bub");
-  else if (kind === "startle") popAt("!", c.pos, 0.9, "ex");
-  else if (kind === "curious") popAt("?", c.pos, 0.9, "q");
-  else if (kind === "hiss") popAt("하악!", c.pos, 0.95, "ex");
-  else if (kind === "purr") { popAt(t("cat.purr"), c.pos, 0.95, "purr", -0.3); for (let i = 0; i < 3; i++) setTimeout(() => popAt("♥", c.pos, 0.8, "heart", 0.15 + i * 0.12), i * 260); }
-}
+const animalFeedback = new AnimalFeedback(
+  sound,
+  () => state.mode === "play" ? sim.cur : null,
+  (id) => animals.get(id)?.px,
+  (id, text, height, cls, dx) => popAt(text, animals.get(id).pos, height, cls, dx),
+);
+function catFx(c, kind) { animalFeedback.emit(c.id, kind); }
 
 // ───────── 설원 놀이마당 (Phase 8): 놀이마당 안에서 빈손이면 눈 뭉치기. 시간·취소·녹기는 서버가 정한다 ─────────
 const inSnowPlay = () => isInSnowPlay(SNOW_PLAY, sim.cur);
@@ -1915,7 +1922,7 @@ const FINE = matchMedia("(pointer: fine)").matches; // 키보드·마우스가 �
 let toastTimer;
 function toast(text, ms, bar) { const el = $("toast"); el.textContent = text; if (bar) el.insertAdjacentHTML("beforeend", '<div class="barp"><i></i></div>'); el.classList.remove("off"); clearTimeout(toastTimer); if (ms) toastTimer = setTimeout(() => el.classList.add("off"), ms); }
 const toScreen = (p, h) => { const [x, y] = project(p, h); return [x, y]; };
-function popAt(text, pos, h, cls, dx = 0) { const [x, y] = toScreen(pos, h); const el = document.createElement("div"); el.className = "pop " + cls; el.textContent = text; el.style.left = x + dx * 40 + "px"; el.style.top = y + "px"; document.body.append(el); setTimeout(() => el.remove(), 1600); }
+function popAt(text, pos, h, cls, dx = 0) { const [x, y] = toScreen(pos, h); const el = document.createElement("div"); el.className = "pop " + cls; el.textContent = text; el.style.left = x + dx * 40 + "px"; el.style.top = y + "px"; document.body.append(el); setTimeout(() => el.remove(), 1600); return el; }
 function popText(text, pos, h, dx = 0) { const [x, y] = toScreen(pos, h); const el = document.createElement("div"); el.className = "pop"; el.textContent = text; el.style.left = x + dx * 40 + "px"; el.style.top = y + "px"; document.body.append(el); setTimeout(() => el.remove(), 1300); }
 const ui = {};
 function setText(id, text) { const el = $(id); if (ui[id] !== text) { ui[id] = text; el.textContent = text; } return el; }
@@ -2000,6 +2007,28 @@ async function switchChannel(roomId) {
 }
 $("status").onclick = toggleChannels;
 
+// 같은 계정으로 다른 창에서 들어와 여기가 끊겼을 때 (서버 CLOSE_CODE.duplicateLogin): '여기서 계속하기' 로 캐릭터를 이 창으로 다시 가져온다.
+// 들어가면 서버가 다른 창을 끊는다. 토큰이 만료됐으면 손님 계정은 다시 로그인해서 들어간다
+function showDupLogin() {
+  setText("dupTitle", t("dup.title")); setText("dupBody", t("dup.body")); setText("dupGo", t("dup.go"));
+  $("dupGo").disabled = false; $("dupLogin").classList.remove("hidden");
+}
+async function resumeHere() {
+  $("dupGo").disabled = true;
+  try {
+    let room;
+    try { room = await joinPark(net.token, lookKey(state.look)); }
+    catch (err) {
+      if (ACCOUNT_FORM) throw err;
+      const res = await guestLogin(); Object.assign(net, { user: res.user, token: res.token });
+      room = await joinPark(res.token, lookKey(state.look));
+    }
+    follower.cancel(); pending = afterStand = null; tickAcc = 0;
+    attachRoom(room); $("dupLogin").classList.add("hidden");
+  } catch (err) { console.warn("[net] 여기서 계속하기 실패", err); toast(t("dup.failed"), 4000); $("dupGo").disabled = false; }
+}
+$("dupGo").onclick = () => void resumeHere();
+
 // 설정 (6-5): 닉네임 표시·소리 크기·숨긴 사람 다시 보기 (6-6). 바꾸면 바로 적용되고 브라우저에 저장된다
 function buildSettings() {
   const s = getSettings(), box = $("settings");
@@ -2024,13 +2053,18 @@ function openPlayerMenu(nickname, x, y) {
 }
 $("pmHide").onclick = () => { if (!menuNick) return; hidePlayer(menuNick); toast(t("player.hidden", { nickname: menuNick }), 3000); closePanels(); };
 function closePanels() { for (const id of ["channels", "settings", "playerMenu"]) $(id).classList.add("hidden"); clearInterval(channelTimer); }
-$("helpLine").textContent = "WASD·클릭 이동 · Space 주문 · Q 먹기 (내 캐릭터 클릭: 고르기) · E·자리 클릭 앉기/일어나기 · 1–8 이모티콘 · F 고양이 쓰다듬기 · M 지도 · Z/X 돌리기";
+$("helpLine").textContent = "WASD·클릭 이동 · Space 주문 · Q 먹기 (내 캐릭터 클릭: 고르기) · E·자리 클릭 앉기/일어나기 · 1–8 이모티콘 · F 동물 쓰다듬기 · M 지도 · Z/X 돌리기";
 $("helpLine").classList.toggle("hidden", !FINE);
 
 document.body.style.setProperty("--emotes", `url(${SPR.emotes})`); document.body.style.setProperty("--emote-btn", `url(${SPR["emote-button"]})`);
 $("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button>`;
 const openHelp = () => $("help").classList.remove("hidden"), closeHelp = () => { $("help").classList.add("hidden"); try { localStorage.setItem("parkSdHelp", "1"); } catch {} };
-$("helpBtn").onclick = openHelp; $("helpClose").onclick = closeHelp; $("helpGo").onclick = closeHelp;
+// 안내 다음에는 화면 조작 안내: 조이스틱·시점 구역을 실제 CONTROL_ZONE 그대로 화면에 칠해 보여 준다
+const ctrlGuide = $("ctrlGuide");
+ctrlGuide.style.setProperty("--zx", `${CONTROL_ZONE.x * 100}%`); ctrlGuide.style.setProperty("--zy", `${CONTROL_ZONE.y * 100}%`);
+$("ctrlPc").classList.toggle("hidden", !FINE);
+ctrlGuide.onclick = () => ctrlGuide.classList.add("hidden");
+$("helpBtn").onclick = openHelp; $("helpClose").onclick = closeHelp; $("helpGo").onclick = () => { closeHelp(); ctrlGuide.classList.remove("hidden"); };
 // 크레딧 (저작자 표기): 라이선스가 요구하는 곡·작가·라이선스·원본·바꾼 점. 설정 창과 도움말에서 연다
 function openCredits() {
   $("creditsTitle").textContent = t("credits.title"); $("creditsMusic").textContent = t("credits.music"); $("creditsGo").textContent = t("credits.close");
@@ -2240,11 +2274,12 @@ function renderOthers(now, dt) {
     if (s) {
       a.px = { x: s.x, y: s.y }; a.facing = s.facing;
       if (s.action !== a.action) { a.action = s.action; a.animT = 0; }
-      if (s.fxTick > a.shownFx) { a.shownFx = s.fxTick; if (CAT_FX.includes(s.fx)) catFx(a, s.fx); }
+      if (s.fxTick > a.shownFx) { a.shownFx = s.fxTick; if ([...CAT_FX, ...DOG_FX].includes(s.fx)) catFx(a, s.fx); }
     }
     a.pos.set(a.px.x / 32, heightAt(a.px.x / 32, a.px.y / 32), a.px.y / 32); a.animT += dt;
-    if (a.action === "sleep" && (a.zzz -= dt) <= 0) { a.zzz = 1.4; popAt("z", a.pos, 0.7, "zz", 0.25); }
+    if (a.action === "sleep" && (a.zzz -= dt) <= 0) { a.zzz = 1.4; animalFeedback.emit(a.id, "sleep"); }
   }
+  animalFeedback.update();
 }
 // 144Hz 모니터에서도 초당 60번만 그린다 (같은 PC 의 다른 창·탭이 GPU 를 나눠 쓸 수 있게)
 const FRAME_MS = 1000 / 60;

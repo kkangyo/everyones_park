@@ -30,7 +30,9 @@
 import { writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARK_CATS as ANIMALS } from "./lib/park-cats";
+import { PARK_CATS } from "./lib/park-cats";
+import { PARK_DOGS } from "./lib/park-dogs";
+const ANIMALS = [...PARK_CATS, ...PARK_DOGS];
 import { Canvas, CLEAR, encodePng, hex } from "./lib/png";
 import { MAP_W, MAP_H, WINTER_TILE as T, EMPTY, ENTRANCE, LANDMARKS, benchSize, buildWinterParkLayout } from "./lib/winter-park-layout";
 

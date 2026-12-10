@@ -61,13 +61,56 @@ for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
   BASE[i] = ((vnoise(x * 0.055 + 3.7, y * 0.055 + 11.2) - 0.5) * 3 + (vnoise(x * 0.13 + 50, y * 0.13 + 20) - 0.5) * 0.7
     + smooth(0, 7, Math.min(9, edgeDist[i])) * (1.3 + vnoise(x * 0.08 + 7, y * 0.08) * 1.4)) * smooth(0, 5, border);
 }
-// 평평하게 고를 덩어리: 1 = 연못(얼음·목교), 2 = 광장·무대·트럭과 벤치 둘레. 이어진 덩어리마다 바탕 높이를 평균으로 맞춘다
+// 물(얼음 칸)은 둘레 땅보다 낮게. 이어진 물(얼음·목교)마다 물가 땅 바탕 높이의 아래쪽 WATER_BED.shoreRank 쯤으로 물 높이를 내리고,
+// 그래도 물보다 낮은 물가 땅은 물에서 WATER_BED.reach 칸에 걸쳐 서서히 올린다 (물가만 둑처럼 솟지 않고 둘레가 넓게 높아지게). 물가 땅은 물 바탕보다 WATER_BED.rim 이상.
+// 목교는 물 높이가 아니라 다리마다 양쪽 물가 땅 평균에 놓는다. WATER_LEVEL = 칸마다 가장 가까운 물의 높이 (물 표면을 평평하게 그린다)
+const WATER_BED = { shoreRank: 0.3, rim: 0.05, reach: 10 };
+const WATER_LEVEL = new Float32Array(MW * MH);
+{
+  const wet = (i) => GROUND[i] === G.ice || GROUND[i] === G.bridge, N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const near = (i, f) => { const x = i % MW, y = (i / MW) | 0; for (const [dx, dy] of N4) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < MW && yy < MH) f(yy * MW + xx); } };
+  const done = new Uint8Array(MW * MH), levelOf = new Float32Array(MW * MH), from = [];
+  for (let i0 = 0; i0 < MW * MH; i0++) {
+    if (!wet(i0) || done[i0]) continue;
+    const body = [i0]; done[i0] = 1;
+    for (let h = 0; h < body.length; h++) near(body[h], (j) => { if (wet(j) && !done[j]) { done[j] = 1; body.push(j); } });
+    const ice = body.filter((i) => GROUND[i] === G.ice), shore = new Set();
+    for (const i of ice) near(i, (j) => { if (!wet(j) && inside[j]) shore.add(j); });
+    const heights = [...shore].map((j) => BASE[j]).sort((a, b) => a - b);
+    const avg = body.reduce((s, i) => s + BASE[i], 0) / body.length;
+    const level = heights.length ? Math.min(avg, heights[Math.floor(WATER_BED.shoreRank * (heights.length - 1))] - WATER_BED.rim) : avg;
+    // 물에서 떨어진 거리(칸)만큼 덜 올린다
+    const dist = new Float32Array(MW * MH).fill(Infinity), queue = [...ice];
+    for (const i of ice) dist[i] = 0;
+    for (let h = 0; h < queue.length; h++) { const i = queue[h]; if (dist[i] >= WATER_BED.reach) continue; near(i, (j) => { if (!wet(j) && dist[j] === Infinity) { dist[j] = dist[i] + 1; queue.push(j); } }); }
+    for (const i of queue) {
+      if (wet(i)) continue;
+      const need = level + WATER_BED.rim - BASE[i];
+      if (need > 0) BASE[i] += need * (1 - smooth(1, WATER_BED.reach, dist[i]));
+    }
+    for (const i of body) { levelOf[i] = level; from.push(i); }
+    for (const i of ice) BASE[i] = level;
+    // 목교: 다리마다 닿는 물가 땅(올린 뒤) 평균
+    const bridgeDone = new Uint8Array(MW * MH);
+    for (const b0 of body) {
+      if (GROUND[b0] !== G.bridge || bridgeDone[b0]) continue;
+      const deck = [b0]; bridgeDone[b0] = 1; let sum = 0, n = 0;
+      for (let h = 0; h < deck.length; h++) near(deck[h], (j) => { if (GROUND[j] === G.bridge && !bridgeDone[j]) { bridgeDone[j] = 1; deck.push(j); } else if (!wet(j) && inside[j]) { sum += BASE[j]; n++; } });
+      for (const i of deck) BASE[i] = n ? Math.max(sum / n, level + WATER_BED.rim) : level + WATER_BED.rim;
+    }
+  }
+  // 물 밖 칸은 가장 가까운 물의 높이를 이어받는다 (물 표면 가장자리가 땅 쪽으로 들뜨지 않게)
+  const seen = new Uint8Array(MW * MH);
+  for (const i of from) { seen[i] = 1; WATER_LEVEL[i] = levelOf[i]; }
+  for (let h = 0; h < from.length; h++) { const i = from[h]; near(i, (j) => { if (!seen[j]) { seen[j] = 1; WATER_LEVEL[j] = WATER_LEVEL[i]; from.push(j); } }); }
+}
+// 평평하게 고를 덩어리: 1 = 연못(얼음), 3 = 목교, 2 = 광장·무대·트럭과 벤치 둘레. 이어진 덩어리마다 바탕 높이를 평균으로 맞춘다
 {
   const cls = new Uint8Array(MW * MH);
   const pad = (l, t, r, b) => { for (let y = Math.max(0, t); y <= Math.min(MH - 1, b); y++) for (let x = Math.max(0, l); x <= Math.min(MW - 1, r); x++) cls[y * MW + x] = 2; };
   for (const o of layer("trucks").objects) pad(Math.floor(o.x / 32) - 2, Math.floor(o.y / 32) - 2, Math.ceil((o.x + o.width) / 32) + 2, Math.ceil((o.y + o.height) / 32) + 2);
   for (const o of [...layer("seats").objects, ...(layer("tables")?.objects || [])]) pad(Math.floor(o.x / 32) - 1, Math.floor(o.y / 32) - 1, Math.ceil((o.x + o.width) / 32), Math.ceil((o.y + o.height) / 32));
-  for (let i = 0; i < MW * MH; i++) { const t = GROUND[i]; if (t === G.ice || t === G.bridge) cls[i] = 1; else if (t === G.plaza || t === G.stage) cls[i] = 2; }
+  for (let i = 0; i < MW * MH; i++) { const t = GROUND[i]; if (t === G.ice) cls[i] = 1; else if (t === G.bridge) cls[i] = 3; else if (t === G.plaza || t === G.stage) cls[i] = 2; }
   const seen = new Uint8Array(MW * MH);
   for (let i0 = 0; i0 < MW * MH; i0++) {
     if (!cls[i0] || seen[i0]) continue;
@@ -169,7 +212,7 @@ function heightAt(x, z) {
 // Collision/character height stays on the deck; the rendered riverbed is below the water.
 const isWaterTile = (tile) => tile === G.ice || tile === G.bridge;
 function waterHeightAt(x, z) {
-  return fieldAt(BASE, x, z) - 0.32 + editHeightAt(x, z);
+  return fieldAt(WATER_LEVEL, x, z) - 0.32 + editHeightAt(x, z);
 }
 function terrainHeightAt(x, z) {
   const touching = [-0.01, 0.01].flatMap((dx) => [-0.01, 0.01].map((dz) => gAt(Math.floor(x + dx), Math.floor(z + dz))));

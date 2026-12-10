@@ -1,6 +1,11 @@
 import { MUSIC, SOUNDS } from "../assets";
 
-type SoundId = keyof typeof SOUNDS;
+export type SoundId = keyof typeof SOUNDS;
+export interface SoundVoice {
+  readonly playing: boolean;
+  setVolume(volume: number): void;
+  stop(): void;
+}
 type MusicZone = "field" | "snow";
 
 /** 조리 소리가 커지고 작아지는 빠르기 (초당 변화량) */
@@ -77,15 +82,27 @@ export class ParkSound {
     this.musicGain.gain.value = MUSIC_VOLUME * this.musicFade;
   }
 
-  play(id: SoundId, volume: number): void {
-    const buffer = this.buffers.get(id);
-    if (!this.ctx || !this.master || !buffer || this.ctx.state !== "running") return;
-    const src = this.ctx.createBufferSource();
-    const gain = this.ctx.createGain();
+  play(id: SoundId, volume: number): SoundVoice | undefined {
+    const buffer = this.buffers.get(id), ctx = this.ctx;
+    if (!ctx || !this.master || !buffer || ctx.state !== "running") return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    let playing = true;
     gain.gain.value = volume;
     src.buffer = buffer;
     src.connect(gain).connect(this.master);
+    src.onended = () => { playing = false; src.disconnect(); gain.disconnect(); };
     src.start();
+    return {
+      get playing() { return playing; },
+      setVolume(value) { if (playing) gain.gain.setTargetAtTime(Math.max(0, value), ctx.currentTime, .04); },
+      stop() {
+        if (!playing) return;
+        playing = false;
+        gain.gain.cancelScheduledValues(ctx.currentTime);
+        gain.gain.setTargetAtTime(0, ctx.currentTime, .01);
+        src.stop(ctx.currentTime + .04);
+      },
+    };
   }
 
   private async unlock(): Promise<void> {
@@ -98,8 +115,11 @@ export class ParkSound {
       const ctx = this.ctx;
       await Promise.all(
         (Object.keys(SOUNDS) as SoundId[]).map(async (id) => {
-          const data = await (await fetch(`/${SOUNDS[id].url}`)).arrayBuffer();
-          this.buffers.set(id, await ctx.decodeAudioData(data));
+          try {
+            const response = await fetch(`/${SOUNDS[id].url}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            this.buffers.set(id, await ctx.decodeAudioData(await response.arrayBuffer()));
+          } catch (err) { console.warn(`[sound] ${id} 소리를 받지 못함`, err); }
         }),
       );
       this.startLoops();

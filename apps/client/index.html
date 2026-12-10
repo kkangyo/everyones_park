@@ -43,6 +43,15 @@
   #help .note { font-size: 13px; opacity: .7; margin: 8px 0 10px; }
   #help .go { width: 100%; height: 46px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 17px; }
   #help .note a { color: inherit; }
+  #dupLogin .note { font-size: 15px; line-height: 1.5; margin: 0 0 14px; }
+  #ctrlGuide { position: absolute; inset: 0; z-index: 40; --zx: 50%; --zy: 70%; color: #fff; text-align: center; font-size: 15px; line-height: 1.45; }
+  #ctrlGuide > div { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px; box-sizing: border-box; text-shadow: 0 1px 3px rgba(30, 25, 50, .6); }
+  #ctrlGuide b { font-size: 18px; }
+  #ctrlGuide .cg-top { left: 0; top: 0; right: 0; height: var(--zy); background: rgba(30, 25, 50, .45); }
+  #ctrlGuide .cg-top .go { width: 180px; height: 46px; margin-top: 14px; font-size: 17px; text-shadow: none; }
+  #ctrlGuide .cg-joy { left: 0; top: var(--zy); width: var(--zx); bottom: 0; background: rgba(95, 190, 160, .55); border: 3px dashed rgba(255, 255, 255, .85); }
+  #ctrlGuide .cg-look { left: var(--zx); top: var(--zy); right: 0; bottom: 0; background: rgba(150, 130, 220, .55); border: 3px dashed rgba(255, 255, 255, .85); }
+  #ctrlGuide .cg-pc { left: 50%; top: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); font-size: 13px; background: rgba(43, 40, 64, .7); border-radius: 10px; padding: 6px 12px; }
   /* 크레딧 (저작자 표기) */
   #credits h3 { margin: 0 0 6px; font-size: 15px; font-weight: normal; opacity: .7; }
   #credits ul { margin: 0; padding: 0; list-style: none; }
@@ -239,16 +248,22 @@
 <div id="handMenu" class="modal hidden"><div class="sheet"><header><span id="handTitle"></span><button id="handClose" aria-label="닫기">✕</button></header><div class="foods" id="handList" style="grid-template-columns: 1fr"></div></div></div>
 <div id="menu" class="modal hidden"><div class="sheet"><header><span id="menuTitle"></span><button id="menuClose" aria-label="닫기">✕</button></header><div class="foods" id="foods"></div></div></div>
 <div id="help" class="modal hidden"><div class="sheet"><header><span>모두의 쉼터 둘러보기</span><button id="helpClose" aria-label="닫기">✕</button></header>
-<ul><li><span>👆</span><span>바닥을 누르면 걸어가요. 누른 채 끌면 그쪽으로 계속 걸어요</span></li>
-<li><span>🍢</span><span>트럭·벤치·고양이를 누르면 다가가서 주문하고, 앉고, 쓰다듬어요</span></li>
-<li><span>❄️</span><span>맨 위 Play ground(눈 놀이 구역)에서는 빈손으로 눈을 뭉쳐 던질 수 있어요. 던지기 버튼을 누른 채 끌면 방향·거리를 조준해요 (PC: R 을 누른 채 마우스). 눈덩이를 굴리면(T) 걸을수록 커지고, 놓아둔 눈덩이는 안아 들어(G) 옮기고, 다른 눈덩이 위에 올리면 눈사람이 돼요. 반짝이는 눈오리 집게를 주워(Y) 눈오리를 찍어(R) 보세요</span></li>
-<li><span>🕹</span><span>화면 왼쪽 아래를 누른 채 끌면 조이스틱처럼 걸어요. 오른쪽 아래를 끌면 시점이 돌고 기울어져요</span></li>
-<li><span>✌️</span><span>두 손가락으로 벌리거나 오므리면 가까이·멀리 봐요</span></li>
-<li><span>🖱</span><span>컴퓨터는 오른쪽 버튼으로 끌어 돌리고, 휠로 확대·축소해요</span></li>
-<li><span>👋</span><span>같은 채널 친구들이 보여요. 왼쪽 위 채널을 누르면 다른 채널로 옮겨요</span></li>
-<li><span>⚙️</span><span>설정에서 닉네임 표시를 끄거나, 숨긴 사람을 다시 볼 수 있어요. 다른 사람을 누르면 숨길 수 있어요</span></li></ul>
-<p class="note">고른 친구는 이 기기에 저장되고, 들어와 있는 동안 다른 사람에게 보여요. · <a href="#" id="helpCredits">음악 · 저작자 표기</a></p>
-<button class="go" id="helpGo">둘러보기</button></div></div>
+<ul><li><span>👆</span><span>바닥을 누르면 그곳으로 걸어가요</span></li>
+<li><span>🍢</span><span>트럭·벤치·고양이를 누르면 주문하고, 앉고, 쓰다듬어요</span></li>
+<li><span>❄️</span><span>맨 위 Play ground 에서는 눈을 뭉쳐 던지고 눈사람을 만들어요</span></li>
+<li><span>👋</span><span>같은 채널 친구들이 보여요. 왼쪽 위에서 채널을 바꿔요</span></li>
+<li><span>❓</span><span>오른쪽 위 ? 를 누르면 이 안내를 다시 볼 수 있어요</span></li></ul>
+<p class="note"><a href="#" id="helpCredits">음악 · 저작자 표기</a></p>
+<button class="go" id="helpGo">다음 · 화면 조작 보기</button></div></div>
+<!-- 화면 조작 안내: 실제로 누를 수 있는 구역(main.js CONTROL_ZONE)을 화면 위에 그대로 칠해 보여 준다 -->
+<div id="ctrlGuide" class="hidden">
+<div class="cg-top"><b>👆 화면 위쪽</b><span>누르면 그곳으로 걸어가요<br>두 손가락으로 벌리면 가까이 봐요</span><button class="go" id="ctrlGo">알겠어요</button></div>
+<div class="cg-joy"><b>🕹 왼쪽 아래</b><span>누른 채 끌면<br>조이스틱처럼 걸어요</span></div>
+<div class="cg-look"><b>🔄 오른쪽 아래</b><span>누른 채 끌면<br>시점이 돌고 기울어요</span></div>
+<div class="cg-pc" id="ctrlPc">컴퓨터: WASD 이동 · 오른쪽 버튼으로 끌어 돌리기 · 휠로 확대·축소</div>
+</div>
+<!-- 같은 계정으로 다른 창에서 들어와 여기가 끊겼을 때: 여기서 계속하기 (main.js resumeHere) -->
+<div id="dupLogin" class="modal hidden"><div class="sheet"><header><span id="dupTitle"></span></header><p id="dupBody" class="note"></p><button class="go" id="dupGo"></button></div></div>
 <div id="credits" class="modal hidden"><div class="sheet"><header><span id="creditsTitle"></span><button id="creditsClose" aria-label="닫기">✕</button></header>
 <h3 id="creditsMusic"></h3><ul id="creditsList"></ul><p class="note" id="creditsNote"></p><button class="go" id="creditsGo"></button></div></div>
 <div id="pick" class="hidden"><div class="ptitle">누구로 놀러 갈까요?</div>

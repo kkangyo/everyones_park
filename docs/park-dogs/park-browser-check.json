@@ -1,0 +1,14 @@
+{
+  "checks": [
+    "four GLBs and 44 clips loaded",
+    "same room, two clients",
+    "approach and raised paw",
+    "F-key petting replicated",
+    "real walking and player position replication",
+    "no page/shader/model/texture errors"
+  ],
+  "softwarePreview": {
+    "pixelRatio": 0.8,
+    "shadows": false
+  }
+}

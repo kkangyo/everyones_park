@@ -223,7 +223,7 @@ export interface AnimalView {
   x: number;
   y: number;
   facing: Facing;
-  /** shared CAT_ACTIONS */
+  /** shared CAT_ACTIONS / DOG_ACTIONS */
   action: string;
   fx: string;
   fxTick: number;

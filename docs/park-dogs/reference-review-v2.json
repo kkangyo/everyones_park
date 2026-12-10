@@ -1,0 +1,302 @@
+[
+  {
+    "breed": "shiba",
+    "pose": "stand",
+    "view": "front",
+    "size": [
+      0.49461540970876394,
+      0.8116392268778087,
+      0.8395469106521238
+    ],
+    "minY": 0.0024999864399433136,
+    "triangles": 80836,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "shiba",
+    "pose": "stand",
+    "view": "side",
+    "size": [
+      0.8395469106521238,
+      0.8116392268778087,
+      0.49461540970876383
+    ],
+    "minY": 0.0024999864399433136,
+    "triangles": 80836,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "shiba",
+    "pose": "paw",
+    "view": "three-quarter",
+    "size": [
+      0.6385018627876102,
+      0.8916258964152994,
+      1.0065772925945211
+    ],
+    "minY": -0.049557496488359026,
+    "triangles": 80836,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "retriever",
+    "pose": "stand",
+    "view": "front",
+    "size": [
+      0.5748073026961533,
+      0.7076309621334076,
+      1.0248005548745824
+    ],
+    "minY": 0.002500005066394806,
+    "triangles": 79328,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "retriever",
+    "pose": "stand",
+    "view": "side",
+    "size": [
+      1.0248005548745822,
+      0.7076309621334076,
+      0.5748073026961533
+    ],
+    "minY": 0.002500005066394806,
+    "triangles": 79328,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "retriever",
+    "pose": "paw",
+    "view": "three-quarter",
+    "size": [
+      0.6836852706428459,
+      0.7912887452471403,
+      1.1362016090652618
+    ],
+    "minY": -0.047964194763062754,
+    "triangles": 79328,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "corgi",
+    "pose": "stand",
+    "view": "front",
+    "size": [
+      0.5378269585478053,
+      0.8147322426667447,
+      0.8341564825984518
+    ],
+    "minY": 0.0024999864399433136,
+    "triangles": 82448,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "corgi",
+    "pose": "stand",
+    "view": "side",
+    "size": [
+      0.8341564825984518,
+      0.8147322426667447,
+      0.5378269585478053
+    ],
+    "minY": 0.0024999864399433136,
+    "triangles": 82448,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "corgi",
+    "pose": "paw",
+    "view": "three-quarter",
+    "size": [
+      0.6822742575911467,
+      0.9406842399302725,
+      1.0030910297224913
+    ],
+    "minY": -0.0946914678763481,
+    "triangles": 82448,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "dalmatian",
+    "pose": "stand",
+    "view": "front",
+    "size": [
+      0.5724512178458188,
+      0.7252893596887589,
+      0.8726463769641333
+    ],
+    "minY": 0.002500005066394806,
+    "triangles": 75280,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "dalmatian",
+    "pose": "stand",
+    "view": "side",
+    "size": [
+      0.8726463769641333,
+      0.7252893596887589,
+      0.5724512178458188
+    ],
+    "minY": 0.002500005066394806,
+    "triangles": 75280,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "dalmatian",
+    "pose": "paw",
+    "view": "three-quarter",
+    "size": [
+      0.6592710417984777,
+      0.8198123873022646,
+      1.0324513541070903
+    ],
+    "minY": -0.059291180096630716,
+    "triangles": 75280,
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  }
+]

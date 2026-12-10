@@ -6,12 +6,12 @@ import { CatSystem } from "../apps/server/src/systems/cats";
 import { PARK_CATS } from "./lib/park-cats";
 
 const map = JSON.parse(readFileSync("assets/maps/park.json", "utf8"));
-const placements = animalsFromTiled(map, "animals", 32);
+const placements = animalsFromTiled(map, "animals", 32).filter(p => p.kind === "cat");
 const grid = collisionGridFromTiled(map, "obstacles");
 const start = tileOf(map.layers.find((l: { name: string }) => l.name === "spawns").objects[0], 32);
 assert.equal(placements.length, PARK_CATS.length);
 assert.equal(new Set(placements.map((p) => p.coat)).size, 8);
-assert.equal(placements.filter((p) => CAT_COATS[p.coat].longhair).length, 2);
+assert.equal(placements.filter((p) => CAT_COATS[p.coat as keyof typeof CAT_COATS].longhair).length, 2);
 for (const place of placements) {
   assert.ok(findPath(grid, start, tileOf(place.home, 32)), `${place.id}: 입구에서 접근할 수 있어야 함`);
   assert.deepEqual(place.home, { x: PARK_CATS.find((p) => p.name === place.id)!.col * 32 + 16, y: PARK_CATS.find((p) => p.name === place.id)!.row * 32 + 16 });

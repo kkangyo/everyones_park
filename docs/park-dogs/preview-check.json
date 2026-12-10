@@ -1,0 +1,66 @@
+[
+  {
+    "breed": "shiba",
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "retriever",
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "corgi",
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  },
+  {
+    "breed": "dalmatian",
+    "clips": [
+      "stand",
+      "walk",
+      "run",
+      "sit",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch"
+    ]
+  }
+]

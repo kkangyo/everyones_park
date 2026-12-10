@@ -2,8 +2,8 @@
 
 import type { Facing, Vec2 } from "./movement";
 
-/** 동물 종류. 지금은 고양이만 */
-export const ANIMAL_KINDS = ["cat"] as const;
+/** 동물 종류. 고양이와 강아지 */
+export const ANIMAL_KINDS = ["cat", "dog"] as const;
 export type AnimalKind = (typeof ANIMAL_KINDS)[number];
 
 /** 고양이 외형. 맵과 서버가 같은 키를 쓰므로 모든 접속자에게 같은 모습으로 보인다. */
@@ -21,6 +21,18 @@ export type CatCoat = keyof typeof CAT_COATS;
 export function isCatCoat(value: unknown): value is CatCoat {
   return typeof value === "string" && Object.hasOwn(CAT_COATS, value);
 }
+
+export const DOG_COATS = {
+  shiba: { label: "시바", asset: "/models/dog-shiba.glb" },
+  retriever: { label: "골든 리트리버", asset: "/models/dog-retriever.glb" },
+  corgi: { label: "웰시 코기", asset: "/models/dog-corgi.glb" },
+  dalmatian: { label: "달마시안", asset: "/models/dog-dalmatian.glb" },
+} as const;
+export type DogCoat = keyof typeof DOG_COATS;
+export const DOG_ACTIONS = ["stand", "walk", "run", "sit", "curl", "sleep", "bark", "paw", "sniff", "playBow", "stretch"] as const;
+export type DogAction = (typeof DOG_ACTIONS)[number];
+export const DOG_FX = ["bark", "howl", "heart", "play", "startle", "curious"] as const;
+export const DOG_BEHAVIOR = { notice: 250, near: 34, giveUp: 380, walk: 48, run: 142, meet: 120, catGap: 42, cuddleGap: 18 } as const;
 
 /**
  * 고양이 행동 = 그림 애니메이션 이름.
@@ -87,13 +99,14 @@ export const CAT_SPEED = { walk: 34, run: 118, hop: 100 } as const;
 export const PET_RANGE_PX = 44;
 
 /**
- * 고양이 주변 효과 (5A-3~5A-5). 서버가 fx·fxTick 을 바꾸면 클라이언트가 한 번 보여 준다
- *   meow   : '냐옹' 말풍선
+ * 고양이 소리·주변 효과. 서버 이벤트를 각 클라이언트가 거리 범위 안에서 한 번 재생·표시한다
+ *   meow   : 일반 울음 소리
+ *   hungry : 간식을 조르는 울음 소리
  *   startle: 깜짝 놀람 '!'
- *   purr   : 쓰다듬어 줘서 골골 (하트)
+ *   purr   : 쓰다듬어 줘서 좋아함 (하트, 소리형 텍스트 없음)
  *   curious: 관심 '?' (사람이 가만히 있으면 다가오기 시작할 때)
  */
-export const CAT_FX = ["meow", "startle", "purr", "curious", "hiss"] as const;
+export const CAT_FX = ["meow", "hungry", "startle", "purr", "curious", "hiss"] as const;
 export type CatFx = (typeof CAT_FX)[number];
 
 /** 맵에 놓인 동물 하나 (animals 오브젝트 레이어의 점) */
@@ -102,7 +115,7 @@ export interface AnimalPlacement {
   kind: AnimalKind;
   /** 이름 (지금은 ko 만) */
   name: string;
-  coat: CatCoat;
+  coat: CatCoat | DogCoat;
   /** 사는 곳. 이 근처를 돌아다닌다 */
   home: Vec2;
   /** home 에서 이만큼(px)까지 돌아다닌다 */
@@ -131,14 +144,14 @@ export function animalsFromTiled(map: TiledAnimalMapLike, layerName: string, til
     const kind = prop("kind");
     const roam = prop("roam");
     const boldness = prop("boldness");
-    const coat = prop("coat") ?? "tabby";
+    const coat = prop("coat") ?? (kind === "dog" ? "shiba" : "tabby");
     if (!o.name || ids.has(o.name)) throw new Error(`맵의 동물 이름 "${o.name}" 이(가) 비었거나 중복입니다`);
     if (!ANIMAL_KINDS.includes(kind as AnimalKind)) throw new Error(`맵의 동물 "${o.name}" 의 kind "${String(kind)}" 을(를) 모릅니다`);
     if (typeof roam !== "number" || roam < 1) throw new Error(`맵의 동물 "${o.name}" 의 roam 은 1 이상이어야 합니다`);
     if (typeof boldness !== "number" || boldness < 0 || boldness > 1) throw new Error(`맵의 동물 "${o.name}" 의 boldness 는 0–1 이어야 합니다`);
-    if (!isCatCoat(coat)) throw new Error(`맵의 동물 "${o.name}" 의 coat "${String(coat)}" 을(를) 모릅니다`);
+    if (!(kind === "dog" ? typeof coat === "string" && Object.hasOwn(DOG_COATS, coat) : isCatCoat(coat))) throw new Error(`맵의 동물 "${o.name}" 의 coat "${String(coat)}" 을(를) 모릅니다`);
     ids.add(o.name);
-    return { id: o.name, kind: kind as AnimalKind, name: String(prop("label") ?? o.name), coat, home: { x: o.x, y: o.y }, roamPx: roam * tileSize, boldness };
+    return { id: o.name, kind: kind as AnimalKind, name: String(prop("label") ?? o.name), coat: coat as CatCoat | DogCoat, home: { x: o.x, y: o.y }, roamPx: roam * tileSize, boldness };
   });
 }
 

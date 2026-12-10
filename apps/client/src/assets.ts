@@ -27,4 +27,8 @@ export const SOUNDS = {
   sizzle: { key: "sfx-sizzle", url: "sounds/sizzle.wav" },
   ready: { key: "sfx-ready", url: "sounds/ready.wav" },
   pop: { key: "sfx-pop", url: "sounds/pop.wav" },
+  catMeow: { key: "sfx-cat-meow", url: "sounds/cat_myow.mp3" },
+  catHungry: { key: "sfx-cat-hungry", url: "sounds/cat_hungry.mp3" },
+  dogBark: { key: "sfx-dog-bark", url: "sounds/dog_bark.mp3" },
+  dogHowl: { key: "sfx-dog-howl", url: "sounds/dog-howling.mp3" },
 } as const;

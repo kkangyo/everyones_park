@@ -31,6 +31,7 @@ import { config } from "../config";
 import { createLogger } from "../logger";
 import type { ParkMap } from "../map";
 import { ParkState, PlayerState } from "../schema/ParkState";
+import { DogSystem } from "../systems/dogs";
 import { CatSystem } from "../systems/cats";
 import { EmoteSystem } from "../systems/emotes";
 import { HandsSystem } from "../systems/hands";
@@ -136,6 +137,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private seats!: SeatSystem;
   private emotes!: EmoteSystem;
   private cats!: CatSystem;
+  private dogs!: DogSystem;
   private snow!: SnowSystem;
   private stats!: StatsService;
   /** 요청 횟수 제한 (7-1). 넘치면 버리고 로그 */
@@ -193,13 +195,17 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.emotes = new EmoteSystem(this.state);
     this.on(MSG.emote, (client, message) => {
       const emote = this.emotes.emote(client.sessionId, message);
-      if (emote) this.cats.onEmote(client.sessionId, emote);
+      if (emote) { this.cats.onEmote(client.sessionId, emote); this.dogs.onEmote(client.sessionId, emote); }
     });
 
     // 공원 동물 (Phase 5A). 친밀도는 계정마다 기억한다 (서버를 다시 켜면 처음부터)
     this.cats = new CatSystem(this.state, this.map.animals, this.map.grid, (sessionId) => this.clients.get(sessionId)?.auth?.userId);
+    this.dogs = new DogSystem(this.state, this.map.animals, this.map.grid);
     this.on(MSG.pet, (client, message) => {
-      if (typeof message === "object" && message !== null) this.cats.pet(client.sessionId, (message as Record<string, unknown>).animal);
+      if (typeof message === "object" && message !== null) {
+        const animal = (message as Record<string, unknown>).animal;
+        this.cats.pet(client.sessionId, animal); this.dogs.pet(client.sessionId, animal);
+      }
     });
 
     // 설원 놀이마당 눈 놀이 (Phase 8)
@@ -315,6 +321,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.limiter.forget(client.sessionId);
     this.trucks.cancel(client.sessionId);
     this.cats.onLeave(client.sessionId);
+    this.dogs.onLeave(client.sessionId);
     this.snow.onLeave(client.sessionId);
     const player = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
@@ -378,6 +385,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.trucks.tick(this.state.tick);
     this.hands.tick(this.state.tick);
     this.cats.tick(this.state.tick);
+    this.dogs.tick(this.state.tick);
     this.snow.tick(this.state.tick);
   }
 

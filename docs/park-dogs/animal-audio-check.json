@@ -1,0 +1,46 @@
+{
+  "clips": [
+    {
+      "id": "catMeow",
+      "duration": 2.0399773242630386,
+      "channels": 2,
+      "sampleRate": 44100,
+      "peak": 0.45973867177963257,
+      "balancedPeak": 0.3448040038347244
+    },
+    {
+      "id": "catHungry",
+      "duration": 8.097959183673469,
+      "channels": 2,
+      "sampleRate": 44100,
+      "peak": 0.09067994356155396,
+      "balancedPeak": 0.25390384197235105
+    },
+    {
+      "id": "dogBark",
+      "duration": 1.0319954648526077,
+      "channels": 2,
+      "sampleRate": 44100,
+      "peak": 0.7727651596069336,
+      "balancedPeak": 0.34774432182312015
+    },
+    {
+      "id": "dogHowl",
+      "duration": 1.593469387755102,
+      "channels": 2,
+      "sampleRate": 44100,
+      "peak": 0.6135948896408081,
+      "balancedPeak": 0.33747718930244447
+    }
+  ],
+  "running": true,
+  "voiceCount": 1,
+  "shown": [
+    "♥"
+  ],
+  "stopped": true,
+  "remaining": 0,
+  "noReplay": true,
+  "muted": true,
+  "volume": true
+}

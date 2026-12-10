@@ -139,6 +139,7 @@ export class CatSystem {
   private readonly cats: Cat[] = [];
   private readonly encounters = new Set<CatEncounter>();
   private tickNow = 0;
+  private dogNotice = new Map<Cat, number>();
 
   constructor(
     private readonly state: ParkState,
@@ -189,6 +190,14 @@ export class CatSystem {
       this.perceive(cat);
       if (cat.encounter) { this.applyAction(cat); continue; }
       this.react(cat);
+      if (cat.pose !== "sleep" && !cat.path.length && tick >= (this.dogNotice.get(cat) ?? 0)) {
+        const dog = [...this.state.animals.values()].find(d => d.kind === "dog" && dist(d, cat.state) < 72 && this.clearEncounterSegment(cat, d));
+        if (dog) {
+          this.dogNotice.set(cat, tick + sec(18));
+          cat.state.facing = facingToward(dog.x - cat.state.x, dog.y - cat.state.y, cat.state.facing as Facing);
+          if (Math.random() > cat.place.boldness) { this.flash(cat, "hiss", sec(1.8)); this.fx(cat, "hiss"); }
+        }
+      }
       if (cat.path.length > 0) this.move(cat);
       else if (tick >= cat.until) this.decide(cat);
       this.noticeStillPeople(cat);
@@ -665,7 +674,7 @@ export class CatSystem {
     else action = cat.pose;
     if (action !== s.action) {
       s.action = action;
-      if (action === "meow") this.fx(cat, "meow");
+      if (action === "meow") this.fx(cat, cat.mode === "beg" ? "hungry" : "meow");
     }
   }
 

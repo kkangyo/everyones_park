@@ -82,9 +82,9 @@ export const AnimalState = schema(
     x: t.number().default(0),
     y: t.number().default(0),
     facing: t.string().default("down"),
-    /** shared CAT_ACTIONS */
+    /** shared CAT_ACTIONS / DOG_ACTIONS */
     action: t.string().default("stand"),
-    /** 한 번 보여 주는 효과 (shared CAT_FX). fxTick 이 바뀌면 새 효과 */
+    /** 한 번 보여 주는 효과 (shared CAT_FX / DOG_FX). fxTick 이 바뀌면 새 효과 */
     fx: t.string().default(""),
     fxTick: t.uint32().default(0),
   },
