@@ -1,4 +1,4 @@
-import { DOG_BEHAVIOR as B, PET_RANGE_PX, TICK_RATE, TICK_SEC, facingToward, findPath, tileCenter, tileOf, isBlockedTile, type AnimalPlacement, type CollisionGrid, type DogAction, type Facing, type Vec2 } from "@park/shared";
+import { DOG_BEHAVIOR as B, FEED_FOLLOW, PET_RANGE_PX, TICK_RATE, TICK_SEC, facingToward, findPath, tileCenter, tileOf, isBlockedTile, type AnimalPlacement, type CollisionGrid, type DogAction, type Facing, type Vec2 } from "@park/shared";
 import { AnimalState, type ParkState } from "../schema/ParkState";
 
 const sec = (n: number) => Math.round(n * TICK_RATE);
@@ -8,6 +8,10 @@ type Mode = "rest" | "wander" | "approach" | "follow" | "paw" | "petted" | "snif
 interface Dog {
   place: AnimalPlacement; state: AnimalState; mode: Mode; until: number; path: Vec2[]; speed: number;
   focus?: string; partner?: Dog; cat?: AnimalState; nextSocial: number; nextMeet: number; nextPath: number; socialUntil: number;
+  /** Whoever last gave a treat, and until when the dog keeps following them. */
+  fedBy?: string; fedUntil: number;
+  /** The piece lands at eatFrom; the dog eats it off the ground until eatUntil. */
+  eatFrom: number; eatUntil: number;
 }
 
 /** Server owns all social choices, pair reservations and collision-aware movement. */
@@ -21,26 +25,41 @@ export class DogSystem {
       const state = new AnimalState();
       Object.assign(state, { kind: "dog", coat: place.coat, name: place.name, x: home.x, y: home.y, action: "sit", facing: "down" });
       this.state.animals.set(place.id, state);
-      this.dogs.push({ place: { ...place, home }, state, mode: "rest", until: sec(rand(2, 5)), path: [], speed: B.walk, nextSocial: 0, nextMeet: 0, nextPath: 0, socialUntil: 0 });
+      this.dogs.push({ place: { ...place, home }, state, mode: "rest", until: sec(rand(2, 5)), path: [], speed: B.walk, nextSocial: 0, nextMeet: 0, nextPath: 0, socialUntil: 0, fedUntil: 0, eatFrom: 0, eatUntil: 0 });
     }
   }
   modeOf(id: string): string | undefined { return this.dogs.find(d => d.place.id === id)?.mode; }
   pet(id: string, animalId: unknown): void {
     const p = this.state.players.get(id), d = this.dogs.find(d => d.place.id === animalId);
     if (!p || !d || gap(p, d.state) > PET_RANGE_PX + 14 || d.mode === "flee" || !this.clear(d.state, p)) return;
-    this.release(d); d.cat = undefined; d.focus = id; d.socialUntil = this.now + sec(12);
-    this.set(d, "petted", "sit", 4); this.fx(d, "heart");
+    this.release(d); d.cat = undefined; d.focus = id; d.socialUntil = Math.max(this.now + sec(12), this.fedUntil(d, id));
+    this.set(d, "petted", "petted", 4); this.fx(d, "heart");
+    Object.assign(d.state, { petter: id, petTick: this.now });
+  }
+  /** A treat wakes the dog, which waits for the piece, eats it off the ground, then follows the giver for a while. */
+  feed(id: string, animalId: unknown, item: string): boolean {
+    const p = this.state.players.get(id), d = this.dogs.find(d => d.place.id === animalId);
+    if (!p || !d || gap(p, d.state) > PET_RANGE_PX + 14 || d.mode === "flee" || !this.clear(d.state, p)) return false;
+    const from = Math.max(this.now, this.fedUntil(d, id));
+    d.fedBy = id; d.fedUntil = Math.min(from + sec(FEED_FOLLOW.sec), this.now + sec(FEED_FOLLOW.maxSec));
+    this.release(d); d.cat = undefined; d.focus = id; d.socialUntil = d.fedUntil;
+    this.face(d, p); this.set(d, "petted", "sit", FEED_FOLLOW.giveSec + FEED_FOLLOW.eatSec); this.fx(d, "heart");
+    d.eatFrom = this.now + sec(FEED_FOLLOW.giveSec); d.eatUntil = d.until;
+    Object.assign(d.state, { treat: item, feeder: id, treatTick: this.now });
+    return true;
   }
   onEmote(id: string, emote: string): void {
     if (!["heart", "hello", "thanks"].includes(emote)) return;
     const p = this.state.players.get(id); if (!p) return;
     for (const d of this.dogs) if (gap(d.state, p) <= B.notice && ["rest", "wander"].includes(d.mode) && d.state.action !== "sleep" && this.now >= d.nextSocial) this.greet(d, id);
   }
-  onLeave(id: string): void { for (const d of this.dogs) if (d.focus === id) this.finish(d); }
+  onLeave(id: string): void { for (const d of this.dogs) { if (d.fedBy === id) d.fedBy = undefined; if (d.focus === id) this.finish(d); } }
   tick(tick: number): void {
     this.now = tick;
     for (const d of this.dogs) {
       if (d.mode === "flee") { this.move(d); if (tick >= d.until || !d.path.length) this.finish(d); continue; }
+      // After a scare a fed dog goes back to the person who fed it.
+      if (!d.focus && d.fedBy && this.fedUntil(d, d.fedBy) > tick) { d.focus = d.fedBy; d.socialUntil = d.fedUntil; d.mode = "follow"; d.nextPath = 0; }
       // Hissing always interrupts investigation, play or an attempted cuddle.
       const hissing = [...this.state.animals.values()].find(c => c.kind === "cat" && c.action.startsWith("hiss") && gap(c, d.state) < 100 && this.clear(d.state, c));
       if (hissing) { this.release(d); d.focus = undefined; d.cat = undefined; this.set(d, "flee", "run", 5); this.fx(d, "startle"); this.away(d, hissing); continue; }
@@ -62,17 +81,21 @@ export class DogSystem {
     this.set(d, "approach", "walk", 22); this.fx(d, "heart");
   }
   private person(d: Dog): void {
-    const p = this.state.players.get(d.focus!);
-    if (!p || gap(d.state, p) > B.giveUp || gap(d.state, d.place.home) > d.place.roamPx * 1.4 || this.now >= d.socialUntil) return this.finish(d);
+    // With people there is no home range; the dog only walks home again once it is alone.
+    const p = this.state.players.get(d.focus!), fed = this.fedUntil(d, d.focus!) > this.now;
+    if (!p || gap(d.state, p) > (fed ? FEED_FOLLOW.giveUpPx : B.giveUp) || this.now >= d.socialUntil) { d.fedBy = undefined; return this.finish(d); }
+    // Stay with the piece on the ground until it is eaten, even if the person steps away.
+    if (this.now < d.eatUntil) { d.path = []; d.state.action = this.now >= d.eatFrom ? "eat" : "sit"; return; }
     this.face(d, p);
+    // Petting reaches a little further than "near": hold still while still within petting reach instead of walking in.
+    if (d.mode === "petted" && this.now < d.until && gap(d.state,p) <= PET_RANGE_PX + 14) { d.path = []; return; }
     if (gap(d.state,p) <= B.near + 8 && this.clear(d.state,p)) {
-      if (d.mode === "petted" && this.now < d.until) return;
       if (d.mode !== "paw") { this.set(d, "paw", "paw", 4); this.fx(d, "heart"); }
       else if (this.now >= d.until) this.set(d, "paw", d.state.action === "paw" ? "sit" : "paw", 3);
     } else if (this.now >= d.nextPath) {
       const target = this.openNear(p, B.near - 6, d);
       d.nextPath = this.now + sec(.65);
-      if (!target || !this.go(d,target,gap(d.state,p) > 80 ? B.run : B.walk)) return this.finish(d);
+      if (!target || !this.go(d,target,gap(d.state,p) > 80 ? B.run : B.walk,fed)) { if (!fed) return this.finish(d); }
       d.mode = d.mode === "approach" ? "approach" : "follow";
     }
   }
@@ -121,7 +144,7 @@ export class DogSystem {
   private decide(d: Dog): void {
     if (d.state.action === "sleep") { this.set(d,"rest","stretch",2); return; }
     if (gap(d.state,d.place.home) > d.place.roamPx * .85) {
-      this.set(d,"wander","walk",15); if(this.go(d,d.place.home,B.walk)) return;
+      this.set(d,"wander","walk",15); if(this.go(d,d.place.home,B.walk,true)) return;
     }
     const n=Math.random();
     if (n < .36) { this.set(d,"wander","walk",8); const q=this.randomSpot(d,d.state,160); if(q) this.go(d,q,Math.random()<.2 ? B.run : B.walk); }
@@ -138,6 +161,7 @@ export class DogSystem {
     }
     else this.set(d,"rest","stand",rand(3,6));
   }
+  private fedUntil(d: Dog, id: string): number { return d.fedBy === id ? d.fedUntil : 0; }
   private finish(d: Dog): void {
     this.release(d); d.focus=undefined; d.cat=undefined; d.nextSocial=this.now+sec(10); d.nextMeet=this.now+sec(15);
     this.set(d,"rest","sit",rand(3,6));
@@ -146,7 +170,7 @@ export class DogSystem {
     const p=d.partner; d.partner=undefined;
     if(p) { p.partner=undefined; p.nextMeet=this.now+sec(15); p.nextSocial=this.now+sec(5); this.set(p,"rest","sit",4); }
   }
-  private set(d: Dog, mode: Mode, action: DogAction, seconds: number): void { d.mode=mode; d.state.action=action; d.until=this.now+sec(seconds); d.path=[]; }
+  private set(d: Dog, mode: Mode, action: DogAction, seconds: number): void { d.eatUntil=0; d.mode=mode; d.state.action=action; d.until=this.now+sec(seconds); d.path=[]; }
   private fx(d: Dog, value: string): void { d.state.fx=value; d.state.fxTick=this.now; }
   private face(d: Dog, p: Vec2): void { d.state.facing=facingToward(p.x-d.state.x,p.y-d.state.y,d.state.facing as Facing); }
   private open(p: Vec2): boolean { const t=tileOf(p,this.grid.tileSize); return t.col>=0 && t.row>=0 && t.col<this.grid.cols && t.row<this.grid.rows && !isBlockedTile(this.grid,t.col,t.row); }
@@ -165,11 +189,14 @@ export class DogSystem {
   }
   private randomSpot(d: Dog,p: Vec2,r: number): Vec2 | undefined { for(let i=0;i<20;i++) { const a=rand(0,Math.PI*2),q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r}; if(this.open(q) && gap(q,d.place.home)<=d.place.roamPx) return q; } }
   private away(d: Dog,p: Vec2): void { const angle=Math.atan2(d.state.y-p.y,d.state.x-p.x); for(const turn of [0,.6,-.6,1.2,-1.2,Math.PI]) { const q={x:d.state.x+Math.cos(angle+turn)*140,y:d.state.y+Math.sin(angle+turn)*140}; if(this.go(d,q,B.run)) return; } }
-  private go(d: Dog,p: Vec2,speed: number): boolean {
+  /** partial: a far goal is walked in legs of 32 tiles instead of being refused. */
+  private go(d: Dog,p: Vec2,speed: number,partial=false): boolean {
     if(!this.open(p)) return false;
-    const tiles=findPath(this.grid,tileOf(d.state,this.grid.tileSize),tileOf(p,this.grid.tileSize));
-    if(!tiles || tiles.length>32) return false;
-    const points=tiles.map(t=>tileCenter(t,this.grid.tileSize)); if(points.length) points[points.length-1]=p; else points.push(p);
+    let tiles=findPath(this.grid,tileOf(d.state,this.grid.tileSize),tileOf(p,this.grid.tileSize));
+    const far=!!tiles && tiles.length>32;
+    if(!tiles || (far && !partial)) return false;
+    if(far) tiles=tiles.slice(0,32);
+    const points=tiles.map(t=>tileCenter(t,this.grid.tileSize)); if(!far) { if(points.length) points[points.length-1]=p; else points.push(p); }
     // Check every segment, including the off-center first/last waypoint.
     let prev: Vec2=d.state; for(const q of points) { if(!this.clear(prev,q)) return false; prev=q; }
     d.path=points; d.speed=speed; return true;

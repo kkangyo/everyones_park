@@ -29,10 +29,15 @@ export const DOG_COATS = {
   dalmatian: { label: "달마시안", asset: "/models/dog-dalmatian.glb" },
 } as const;
 export type DogCoat = keyof typeof DOG_COATS;
-export const DOG_ACTIONS = ["stand", "walk", "run", "sit", "curl", "sleep", "bark", "paw", "sniff", "playBow", "stretch"] as const;
+export const DOG_ACTIONS = ["stand", "walk", "run", "sit", "curl", "sleep", "bark", "paw", "sniff", "playBow", "stretch", "eat", "petted"] as const;
 export type DogAction = (typeof DOG_ACTIONS)[number];
 export const DOG_FX = ["bark", "howl", "heart", "play", "startle", "curious"] as const;
-export const DOG_BEHAVIOR = { notice: 250, near: 34, giveUp: 380, walk: 48, run: 142, meet: 120, catGap: 42, cuddleGap: 18 } as const;
+/**
+ * 간식 주기. 사람이 쭈그려 앉아 한 조각을 떼어 바닥에 놓는 데 giveSec, 동물이 바닥에서 먹는 데 eatSec.
+ * 받아먹은 동물은 준 사람을 sec 초 더 따라다닌다 (여러 번 주면 maxSec 까지 쌓임). giveUpPx 보다 멀어지면 포기
+ */
+export const FEED_FOLLOW = { giveSec: 0.9, eatSec: 2.8, sec: 60, maxSec: 180, giveUpPx: 640 } as const;
+export const DOG_BEHAVIOR = { notice: 250, near: 34, giveUp: 380, walk: 48, run: 105, meet: 120, catGap: 42, cuddleGap: 18 } as const;
 
 /**
  * 고양이 행동 = 그림 애니메이션 이름.
@@ -49,7 +54,7 @@ export const DOG_BEHAVIOR = { notice: 250, near: 34, giveUp: 380, walk: 48, run:
  *   hiss / hissWalk: 다른 고양이를 경계하며 하악질 / 천천히 접근
  *   hissBackstep / backstep: 상대를 바라보며 물러남 / 하악질을 멈추고 물러남
  */
-export const CAT_ACTIONS = ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop", "hiss", "hissWalk", "hissBackstep", "backstep"] as const;
+export const CAT_ACTIONS = ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop", "hiss", "hissWalk", "hissBackstep", "backstep", "eat", "petted"] as const;
 export type CatAction = (typeof CAT_ACTIONS)[number];
 
 /** 그림 방향. side 는 오른쪽을 보는 옆모습 (왼쪽은 뒤집어서 그린다), down = 앞모습, up = 뒷모습 */
@@ -83,7 +88,7 @@ export function catViewOf(facing: Facing): CatView {
 export function catRowOf(action: CatAction, facing: Facing): { row: number; view: CatView } {
   const want = catViewOf(facing);
   // 기존 2D 시트에는 새 3D 경계 동작이 없어 가장 가까운 자세로 보여 준다.
-  const sheetAction = action === "hiss" ? "meow" : ["hissWalk", "hissBackstep", "backstep"].includes(action) ? "walk" : action;
+  const sheetAction = action === "hiss" ? "meow" : action === "eat" ? "groom" : action === "petted" ? "sit" : ["hissWalk", "hissBackstep", "backstep"].includes(action) ? "walk" : action;
   const rows = CAT_SHEET_ROWS.map(([a, v], row) => ({ a, v, row })).filter((r) => r.a === sheetAction);
   const hit = rows.find((r) => r.v === want) ?? rows.find((r) => r.v === "side") ?? rows[0]!;
   return { row: hit.row, view: hit.v };

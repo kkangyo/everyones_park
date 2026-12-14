@@ -18,6 +18,7 @@ import {
   tileCenter,
   tileOf,
   nicknameKey,
+  treatIndex,
   type AnnounceMessage,
   type AuthUser,
   type Axis,
@@ -204,7 +205,12 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.on(MSG.pet, (client, message) => {
       if (typeof message === "object" && message !== null) {
         const animal = (message as Record<string, unknown>).animal;
-        this.cats.pet(client.sessionId, animal); this.dogs.pet(client.sessionId, animal);
+        // 간식(마실 것 말고)을 들고 있으면 쓰다듬는 대신 한 조각 떼어 준다 (그림이 한 단계 줄고, 마지막 조각이면 손에서 사라진다)
+        const player = this.state.players.get(client.sessionId);
+        const treat = player ? treatIndex(Array.from(player.hands)) : -1;
+        const item = treat >= 0 ? player!.hands[treat]!.item : "";
+        if (player && item && (this.cats.feed(client.sessionId, animal, item) || this.dogs.feed(client.sessionId, animal, item))) this.hands.giveBite(player, treat);
+        else { this.cats.pet(client.sessionId, animal); this.dogs.pet(client.sessionId, animal); }
       }
     });
 

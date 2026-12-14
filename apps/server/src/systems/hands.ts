@@ -1,4 +1,4 @@
-import { HANDS_MAX, MENU, TICK_SEC, eatStage, freeHand, occupiedHands, canHoldFood } from "@park/shared";
+import { EAT_STAGES, HANDS_MAX, MENU, TICK_SEC, eatStage, freeHand, occupiedHands, canHoldFood } from "@park/shared";
 import { HeldFoodState, type ParkState, type PlayerState } from "../schema/ParkState";
 
 /**
@@ -36,7 +36,16 @@ export class HandsSystem {
     const food = hand === undefined ? player.hands.find((f) => !f.eating) : player.hands[hand];
     if (!food) return;
     food.eating = true;
-    this.eatStartTick.set(food, tick);
+    // 간식을 떼어 줘서 줄어든 만큼은 이미 먹은 것으로 친다
+    this.eatStartTick.set(food, tick - Math.round((food.stage / EAT_STAGES) * MENU.get(food.item)!.eatSec / TICK_SEC));
+  }
+
+  /** 간식 한 조각을 떼어 준다: 그림이 한 단계 줄고, 마지막 조각이면 손에서 사라진다 */
+  giveBite(player: PlayerState, index: number): void {
+    const food = player.hands[index];
+    if (!food || food.eating) return;
+    if (food.stage + 1 >= EAT_STAGES) player.hands.splice(index, 1);
+    else food.stage += 1;
   }
 
   /** 틱마다: 먹는 중인 간식의 단계를 올리고, 다 먹었으면 손에서 뺀다 */

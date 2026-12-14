@@ -254,21 +254,25 @@ def build(silver):
     tail_mesh=a.mesh('Skinned plume',(v,f),a.coat,paint='tail',skin=(indices,weights,0))
     a.doc['nodes'][0]['children'].remove(tail_mesh);a.doc['scenes'][0]['nodes'].append(tail_mesh)
 
-    names=['stand','walk','run','sit','loaf','sleep','groom','stretch','meow','hop','hiss','hissWalk','hissBackstep','backstep']
+    names=['stand','walk','run','sit','loaf','sleep','groom','stretch','meow','hop','hiss','hissWalk','hissBackstep','backstep','eat','petted']
     for action in names:
-        duration=1.2 if action in ['walk','hissWalk','hissBackstep','backstep'] else .65 if action=='run' else .45 if action=='hop' else 3.2
+        duration=1.0 if action=='eat' else 4.0 if action=='petted' else 1.2 if action in ['walk','hissWalk','hissBackstep','backstep'] else .65 if action=='run' else .45 if action=='hop' else 3.2
         def pose(t,action=action,duration=duration):
             hiss=action in ['hiss','hissWalk','hissBackstep'];back=action in ['hissBackstep','backstep']
             moving=action in ['walk','run','hissWalk','hissBackstep','backstep'];cautious=action in ['hissWalk','hissBackstep','backstep']
-            sit=action in ['sit','groom','meow'];low=action in ['sleep','loaf'];phase=t/duration*TAU
+            sit=action in ['sit','groom','meow','petted'];low=action in ['sleep','loaf'];phase=t/duration*TAU
             sway=math.sin(phase);data={}
+            # eat: crouched over a treat on the ground, nose down, small nibbles (three a second)
+            eat=action=='eat';chew=max(0,math.sin(phase*3)) if eat else 0
+            # petted: sits still and slowly pushes the head up into the hand, leaning one way then the other, eyes closed
+            pet=action=='petted';lean=math.sin(phase) if pet else 0
             data[(0,'translation')]=[0,.10*max(0,math.sin(math.pi*t/duration)) if action=='hop' else 0,0]
-            by=.13 if low else .22;hy=.20 if low else .28 if action=='stretch' else .415 if sit else .37
-            bp=-.3 if sit else .22 if action=='stretch' else -.10 if hiss else 0
+            by=.13 if low else .19 if eat else .22;hy=.20 if low else .28 if action=='stretch' else .415 if sit else .20+.006*chew if eat else .37
+            bp=-.3 if sit else .22 if action=='stretch' else -.10 if hiss else .20 if eat else 0
             data[(body,'translation')]=[0,by+(abs(sway)*.01 if moving else math.sin(phase)*.003),-.035 if sit else 0]
-            data[(body,'rotation')]=quat(x=bp)
-            data[(head,'translation')]=[0,hy,.13 if sit else .145]
-            data[(head,'rotation')]=quat(x=.35 if action=='sleep' else -.16 if hiss else .16*sway if action=='groom' else 0,z=.025*math.sin(phase))
+            data[(body,'rotation')]=quat(x=bp,z=.05*lean)
+            data[(head,'translation')]=[0,hy,.13 if sit else .20 if eat else .145]
+            data[(head,'rotation')]=quat(x=.35 if action=='sleep' else .75-.08*chew if eat else -.22-.08*(.5+.5*math.sin(phase*2)) if pet else -.16 if hiss else .16*sway if action=='groom' else 0,z=.16*lean if pet else .025*math.sin(phase))
             for leg,front,s in legs:
                 swing=(.22 if cautious else .68 if action=='run' else .4)*math.sin(phase+(0 if s*front>0 else math.pi))*(-1 if back else 1) if moving else 0
                 angle=-1.15 if sit and front<0 else -1.1 if action=='groom' and front>0 and s<0 else swing
@@ -276,11 +280,11 @@ def build(silver):
                 data[(leg,'rotation')]=quat(x=angle)
                 data[(leg,'scale')]=[1,.36 if low else 1,1]
             for i,bone in enumerate(bones):data[(bone,'rotation')]=quat(x=-(.35 if hiss else 1.45 if sit or low else .85) if i==0 else -.22,y=0,z=(.035 if hiss else .09)*math.sin(phase+i*.5))
-            for ear_node,s in ears:data[(ear_node,'rotation')]=quat(x=-.35 if hiss else 0,z=-s*(.95 if hiss else .18))
-            blink=.08 if action=='sleep' or math.cos(phase)>.985 else 1
+            for ear_node,s in ears:data[(ear_node,'rotation')]=quat(x=-.35 if hiss else -.12 if pet else 0,z=-s*(.95 if hiss else .30 if pet else .18))
+            blink=.08 if action=='sleep' or pet or math.cos(phase)>.985 else 1
             for label in ['L','R']:
                 node=next(i for i,n in enumerate(a.doc['nodes']) if n['name']=='Eye'+label);data[(node,'scale')]=[1,blink,1]
-            data[(jaw,'scale')]=[1,.85 if hiss else .7 if action=='meow' else .025,1]
+            data[(jaw,'scale')]=[1,.85 if hiss else .7 if action=='meow' else .025+.35*chew if eat else .025,1]
             data[(fangs,'scale')]=[1,1,1] if hiss else [.001,.001,.001]
             return data
         a.animation(action,duration,pose)

@@ -1,5 +1,6 @@
 import {
   CAT_SPEED,
+  FEED_FOLLOW,
   PET_RANGE_PX,
   TICK_RATE,
   TICK_SEC,
@@ -62,6 +63,7 @@ const TRUST_NEAR_PER_SEC = 0.01;
 const TRUST_PET = 0.12;
 const TRUST_PET_REFUSED = 0.03;
 const TRUST_EMOTE = 0.05;
+const TRUST_FEED = 0.2;
 /** 친해지는 이모티콘 (하트·안녕·고마워) */
 const FRIENDLY_EMOTES: ReadonlySet<string> = new Set(["heart", "hello", "thanks"]);
 /** 한 번 길찾기에서 받아들이는 최대 칸 수 (너무 먼 곳은 포기) */
@@ -114,6 +116,11 @@ interface Cat {
   lastCuriousTick: number;
   nextEncounterTick: number;
   encounter?: CatEncounter;
+  /** 간식을 준 사람과, 그 사람을 따라다니는 마지막 틱 */
+  fedBy?: string;
+  fedUntil: number;
+  /** 바닥에 놓인 조각을 먹기 시작하는 틱 (petted 동안 이 틱부터 먹는 자세) */
+  eatFrom: number;
 }
 
 interface CatEncounter {
@@ -178,6 +185,8 @@ export class CatSystem {
         nextBegMeowTick: 0,
         lastCuriousTick: -9999,
         nextEncounterTick: 0,
+        fedUntil: 0,
+        eatFrom: 0,
       });
     }
   }
@@ -198,6 +207,7 @@ export class CatSystem {
           if (Math.random() > cat.place.boldness) { this.flash(cat, "hiss", sec(1.8)); this.fx(cat, "hiss"); }
         }
       }
+      if (tick % sec(0.5) === 0) this.keepUpWithFeeder(cat);
       if (cat.path.length > 0) this.move(cat);
       else if (tick >= cat.until) this.decide(cat);
       this.noticeStillPeople(cat);
@@ -214,12 +224,14 @@ export class CatSystem {
     if (!player || !cat || cat.mode === "flee") return;
     if (dist(player, cat.state) > PET_RANGE_SERVER_PX) return;
     if (cat.encounter) this.finishEncounter(cat.encounter);
+    // 받아 주든 피하든 손은 뻗는다 (피하면 손이 닿기 전에 물러난다)
+    Object.assign(cat.state, { petter: sessionId, petTick: this.tickNow });
     const trust = this.trustOf(cat, sessionId);
-    const cameToYou = (cat.mode === "near" || cat.mode === "beg" || cat.mode === "petted") && cat.focus === sessionId;
+    const cameToYou = ((cat.mode === "near" || cat.mode === "beg" || cat.mode === "petted") && cat.focus === sessionId) || this.feeder(cat) === sessionId;
     const asleep = cat.pose === "sleep" && cat.mode === "rest";
     if (trust >= PET_TRUST || cameToYou) {
-      // 자고 있었으면 깨지 않고 그대로, 아니면 앉거나 식빵 자세로 골골
-      const pose: CatAction = asleep ? "sleep" : cat.pose === "loaf" || player.seatId ? "loaf" : "sit";
+      // 자고 있었으면 깨지 않고 그대로, 아니면 앉아서 눈을 감고 손에 머리를 천천히 기댄다
+      const pose: CatAction = asleep ? "sleep" : "petted";
       this.setMode(cat, "petted", pose, sec(rand(3.5, 5)));
       cat.focus = sessionId;
       this.addTrust(cat, sessionId, TRUST_PET);
@@ -230,6 +242,25 @@ export class CatSystem {
       this.stepAway(cat, player, sessionId);
       log.debug(`${cat.place.id} refused pet by ${sessionId} (trust ${trust.toFixed(2)})`);
     }
+  }
+
+  /** 간식 주기: 낯가림 없이 조각이 바닥에 놓이길 기다렸다가 먹고, 준 사람을 한동안 따라다닌다. 못 주면 false */
+  feed(sessionId: string, animalId: unknown, item: string): boolean {
+    const player = this.state.players.get(sessionId);
+    const cat = this.cats.find((c) => c.place.id === animalId);
+    if (!player || !cat || cat.mode === "flee" || dist(player, cat.state) > PET_RANGE_SERVER_PX) return false;
+    if (cat.encounter) this.finishEncounter(cat.encounter);
+    const from = Math.max(this.tickNow, cat.fedBy === sessionId ? cat.fedUntil : 0);
+    cat.fedBy = sessionId;
+    cat.fedUntil = Math.min(from + sec(FEED_FOLLOW.sec), this.tickNow + sec(FEED_FOLLOW.maxSec));
+    cat.focus = sessionId;
+    cat.state.facing = facingToward(player.x - cat.state.x, player.y - cat.state.y, cat.state.facing as Facing);
+    this.addTrust(cat, sessionId, TRUST_FEED);
+    this.setMode(cat, "petted", "sit", sec(FEED_FOLLOW.giveSec + FEED_FOLLOW.eatSec));
+    cat.eatFrom = this.tickNow + sec(FEED_FOLLOW.giveSec);
+    Object.assign(cat.state, { treat: item, feeder: sessionId, treatTick: this.tickNow });
+    this.fx(cat, "purr");
+    return true;
   }
 
   /** 근처에서 하트·안녕·고마워 이모티콘: 조금 친해지고, 쉬고 있으면 쳐다보고 가끔 냐옹 대답 */
@@ -251,6 +282,7 @@ export class CatSystem {
     for (const cat of this.cats) {
       cat.seen.delete(sessionId);
       if (cat.focus === sessionId) cat.focus = undefined;
+      if (cat.fedBy === sessionId) cat.fedBy = undefined;
     }
   }
 
@@ -406,7 +438,7 @@ export class CatSystem {
     let threat: { id: string; p: PlayerState; d: number } | undefined;
     for (const [id, p] of this.state.players) {
       const s = cat.seen.get(id);
-      if (!s || s.approachTicks < 2 || s.lastDist > WARY_PX) continue;
+      if (!s || s.approachTicks < 2 || s.lastDist > WARY_PX || id === this.feeder(cat)) continue;
       if (this.trustOf(cat, id) >= CALM_TRUST) continue;
       if (!threat || s.lastDist < threat.d) threat = { id, p, d: s.lastDist };
     }
@@ -432,6 +464,7 @@ export class CatSystem {
   // ---- 다음 할 일 정하기 ----
 
   private decide(cat: Cat): void {
+    if (this.followFeeder(cat)) return;
     const prev = cat.mode;
     const prevPose = cat.pose;
     // 자고 일어나면 기지개. 식빵 자세에서도 자주
@@ -494,6 +527,43 @@ export class CatSystem {
     return this.approach(cat, best.p, best.id);
   }
 
+  /** 간식을 준 사람 (따라다니는 시간이 남았고, 아직 너무 멀어지지 않았을 때) */
+  private feeder(cat: Cat): string | undefined {
+    if (!cat.fedBy) return undefined;
+    const p = this.state.players.get(cat.fedBy);
+    if (!p || this.tickNow >= cat.fedUntil || dist(p, cat.state) > FEED_FOLLOW.giveUpPx) cat.fedBy = undefined;
+    return cat.fedBy;
+  }
+
+  /** 간식 준 사람 옆으로 간다. 옆이면 앉거나 식빵으로 잠깐 기다린다. 따라갈 사람이 없으면 false */
+  private followFeeder(cat: Cat): boolean {
+    const id = this.feeder(cat);
+    const p = id ? this.state.players.get(id) : undefined;
+    if (!id || !p) return false;
+    cat.focus = id;
+    const d = dist(p, cat.state);
+    if (d <= NEAR_PX + 24) {
+      this.setMode(cat, "near", p.seatId ? "loaf" : "sit", sec(rand(1.5, 3)));
+      return true;
+    }
+    const target = this.openNear(p, cat.state);
+    if (!target || !this.goTo(cat, target, d > 110 ? CAT_SPEED.run : CAT_SPEED.walk + 30, "follow", true)) {
+      this.setMode(cat, "watch", "stand", sec(0.8));
+      return true;
+    }
+    cat.afterPath = () => this.followFeeder(cat) || this.setMode(cat, "idle", "stand", sec(1));
+    return true;
+  }
+
+  /** 간식 준 사람이 걸어가 버리면, 앉아 있던 고양이도 일어나 따라간다 (먹는 중·쓰다듬받는 중엔 그대로) */
+  private keepUpWithFeeder(cat: Cat): void {
+    const id = this.feeder(cat);
+    const p = id ? this.state.players.get(id) : undefined;
+    if (!p || cat.mode === "petted" || cat.mode === "flee" || cat.mode === "stepAway" || cat.encounter) return;
+    const end = cat.path[cat.path.length - 1];
+    if (end ? dist(end, p) > NEAR_PX + 40 : dist(p, cat.state) > NEAR_PX + 30) this.followFeeder(cat);
+  }
+
   /** 아주 친한 사람이 걸어가면 가끔 따라간다 */
   private tryFollow(cat: Cat): boolean {
     for (const [id, p] of this.state.players) {
@@ -511,10 +581,10 @@ export class CatSystem {
 
   /** 혼자 할 일 (가중치 뽑기) */
   private autonomous(cat: Cat): void {
-    // 집에서 너무 멀면 돌아간다
+    // 혼자일 때 집에서 너무 멀면 돌아간다 (멀면 몇 번에 나눠 걷는다). 사람과 있을 때는 범위 제한 없음
     if (dist(cat.state, cat.home) > cat.place.roamPx * 0.85) {
       const back = this.randomOpen(cat.home, 32, cat.place.roamPx * 0.4);
-      if (back && this.goTo(cat, back, CAT_SPEED.walk, "wander")) return;
+      if (back && this.goTo(cat, back, CAT_SPEED.walk, "wander", true)) return;
     }
     const alert = this.tickNow - cat.lastWaryTick < sec(ALERT_SEC);
     const pick = weighted<() => void>([
@@ -645,7 +715,7 @@ export class CatSystem {
   /** 서 있거나 앉아서 사람을 보고 있을 때는 그 사람 쪽을 본다 (자거나 식빵·그루밍 중엔 그대로) */
   private keepFacingFocus(cat: Cat): void {
     if (cat.path.length > 0 || !cat.focus) return;
-    if (cat.pose !== "sit" && cat.pose !== "stand" && cat.pose !== "meow") return;
+    if (cat.pose !== "sit" && cat.pose !== "stand" && cat.pose !== "meow" && cat.pose !== "petted") return;
     const p = this.state.players.get(cat.focus);
     if (!p) return;
     cat.state.facing = facingToward(p.x - cat.state.x, p.y - cat.state.y, cat.state.facing as Facing);
@@ -670,6 +740,7 @@ export class CatSystem {
     const s = cat.state;
     let action: CatAction;
     if (cat.path.length > 0) action = cat.mode === "stepAway" ? "hop" : cat.speed >= CAT_SPEED.run ? "run" : "walk";
+    else if (cat.mode === "petted" && cat.eatFrom && this.tickNow >= cat.eatFrom) action = "eat";
     else if (this.tickNow < cat.flashUntil && cat.flashAction) action = cat.flashAction;
     else action = cat.pose;
     if (action !== s.action) {
@@ -687,19 +758,24 @@ export class CatSystem {
     cat.afterPath = undefined;
     cat.until = this.tickNow + durationTicks;
     cat.flashUntil = 0;
+    cat.eatFrom = 0;
   }
 
-  /** 길을 찾아 걷기 시작. 못 가면 false */
-  private goTo(cat: Cat, target: Vec2, speed: number, mode: Mode): boolean {
+  /** 길을 찾아 걷기 시작. 못 가면 false. partial 이면 먼 곳은 거절하지 않고 MAX_PATH_TILES 칸까지만 간다 */
+  private goTo(cat: Cat, target: Vec2, speed: number, mode: Mode, partial = false): boolean {
     const ts = this.grid.tileSize;
     const from = tileOf(cat.state, ts);
     const goal = tileOf(target, ts);
-    const tiles = findPath(this.grid, from, goal);
-    if (!tiles || tiles.length > MAX_PATH_TILES) return false;
+    let tiles = findPath(this.grid, from, goal);
+    const far = !!tiles && tiles.length > MAX_PATH_TILES;
+    if (!tiles || (far && !partial)) return false;
+    if (far) tiles = tiles.slice(0, MAX_PATH_TILES);
     const pts = tiles.map((t) => tileCenter(t, ts));
     // 마지막 칸 안에서는 목표 지점까지 (칸 가운데보다 자연스럽게)
-    if (pts.length > 0) pts[pts.length - 1] = target;
-    else pts.push(target);
+    if (!far) {
+      if (pts.length > 0) pts[pts.length - 1] = target;
+      else pts.push(target);
+    }
     cat.mode = mode;
     cat.path = pts;
     cat.speed = speed;
@@ -715,7 +791,7 @@ export class CatSystem {
     for (const turn of [0, 0.6, -0.6, 1.1, -1.1, 1.6, -1.6]) {
       const a = base + turn;
       const p = { x: s.x + Math.cos(a) * distance, y: s.y + Math.sin(a) * distance };
-      if (this.isOpen(p) && dist(p, cat.home) <= cat.place.roamPx * 1.4) return p;
+      if (this.isOpen(p)) return p;
     }
     return undefined;
   }

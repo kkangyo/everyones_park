@@ -15,7 +15,7 @@ source = Path(__file__).with_name('build-longhair-cat-assets.py').read_text()
 exec(source.split("HEAD=sculpt('head')")[0])
 import fast_simplification
 
-NAMES=['stand','walk','run','sit','curl','sleep','bark','paw','sniff','playBow','stretch']
+NAMES=['stand','walk','run','sit','curl','sleep','bark','paw','sniff','playBow','stretch','eat','petted']
 PROFILES={
  'shiba':dict(color=[.79,.45,.20], height=.235, length=.205, width=.118, fur=.65, ear='point', head=1.10),
  'retriever':dict(color=[.85,.64,.38], height=.23, length=.232, width=.125, fur=1.0, ear='flop', head=1.16),
@@ -336,28 +336,37 @@ def build(breed):
     a.mesh('Tail feather',lock([[0,.01,z],[0,-.033,z-.008],[0,-.035-.027*math.sin(i/8*math.pi),z-.048]],[.027,.022,.0015],flat_axis=0),fur,tail,paint='tail')
  # Full, explicit transforms for every clip keep crossfades stable.
  for action in NAMES:
-  duration=.62 if action=='run' else 1.05 if action=='walk' else 1.2 if action=='paw' else 3.2
+  duration=.56 if action=='run' else 1.0 if action=='eat' else 1.6 if action=='petted' else 1.05 if action=='walk' else 1.2 if action=='paw' else 3.2
   def pose(t,action=action,duration=duration):
-   phase=t/duration*math.tau;wave=math.sin(phase);sit=action in ['sit','bark'];low=action in ['curl','sleep'];moving=action in ['walk','run'];bow=action in ['playBow','stretch']
+   phase=t/duration*math.tau;wave=math.sin(phase);sit=action in ['sit','bark','petted'];low=action in ['curl','sleep'];moving=action in ['walk','run'];bow=action in ['playBow','stretch']
    # 'paw' = greeting someone it likes: three little whole-body hops per loop. air = 0 on the ground .. 1 at the top
    hop=action=='paw';u=(t/duration*3)%1;air=math.sin(math.pi*u) if hop else 0;land=max(0,1-u/.18)+max(0,(u-.82)/.18) if hop else 0
-   data={(rig,'translation'):[0,abs(wave)*.022 if action=='run' else .085*air if hop else 0,0],(rig,'rotation'):quat(y=.35 if low else 0)}
+   # 'run' = a puppy bound: both front paws reach together while both back paws push off, then they gather under the belly.
+   # reach = 1 stretched out in the air .. -1 gathered; the left and right paws of a pair land a moment apart.
+   run=action=='run';reach=wave if run else 0;rise=max(0,math.sin(phase+.5)) if run else 0
+   # 'eat' = a treat on the ground just in front: chest dips, nose down to the ground, three little nibbles a second.
+   eat=action=='eat';chew=max(0,math.sin(phase*3)) if eat else 0
+   # 'petted' = sitting and loving it: head tipped up into the hands, rubbing side to side, eyes squeezed happy, tail going fast.
+   pet=action=='petted'
+   data={(rig,'translation'):[0,.045*rise if run else .085*air if hop else 0,0],(rig,'rotation'):quat(y=.35 if low else 0)}
    data[(body,'translation')]=[0,.13 if low else h-.035 if sit else h-.012*land if hop else h,-.025 if sit else 0]
-   data[(body,'rotation')]=quat(x=-.43 if sit else .24 if bow else -.16*math.sin(math.tau*u) if hop else 0,y=.42 if low else 0)
-   data[(body,'scale')]=[1+.04*land if hop else 1,1-.07*land if hop else 1+math.sin(phase)*.012,1]
-   data[(head,'translation')]=[.095 if low else 0,.17 if low else h+.18 if sit else h+.105 if bow else head_y-.01*land if hop else head_y,.12 if low else head_z+.018 if sit else head_z+.025 if bow else head_z]
-   data[(head,'rotation')]=quat(x=.32 if low else .30 if action=='sniff' else -.07 if action=='bark' else -.12-.08*air if hop else 0,y=-.7 if low else .035*wave,z=.08*math.sin(phase*1.5) if hop else 0)
+   data[(body,'rotation')]=quat(x=-.43 if sit else .24 if bow else -.16*math.sin(math.tau*u) if hop else -.15*math.sin(phase+.6) if run else .16 if eat else 0,y=.42 if low else .05*math.sin(phase*4) if pet else 0)
+   data[(body,'scale')]=[1+.04*land if hop else 1,1-.07*land if hop else 1-.035*reach if run else 1+math.sin(phase)*.012,1+.06*reach if run else 1]
+   data[(head,'translation')]=[.095 if low else 0,.17 if low else h+.18 if sit else h+.105 if bow else head_y-.01*land if hop else head_y+.012*math.sin(phase-.4) if run else head_y-.19+.008*chew if eat else head_y,.12 if low else head_z+.018 if sit else head_z+.025 if bow else head_z+.11 if eat else head_z]
+   data[(head,'rotation')]=quat(x=.32 if low else .30 if action=='sniff' else -.07 if action=='bark' else -.12-.08*air if hop else .10*math.sin(phase+.6)-.05 if run else .85-.10*chew if eat else -.24+.05*math.sin(phase*2) if pet else 0,y=-.7 if low else .035*wave,z=.08*math.sin(phase*1.5) if hop else .13*math.sin(phase*2) if pet else 0)
    for leg,side,front in legs:
     data[(leg,'translation')]=[side*w*.66,.065 if low else .078 if sit and front<0 else h-.022,front*length*.65+(-.035 if sit and front<0 else 0)]
     # In the air the front paws reach forward and the back paws kick back, then plant again on landing
-    data[(leg,'rotation')]=quat(x=-1.10 if sit and front<0 else -1.1 if low else .60*math.sin(phase+(math.pi if front*side<0 else 0)) if moving else -.25 if bow and front>0 else -front*.55*air if hop else 0,z=side*.12 if sit and front<0 else 0)
-    data[(leg,'scale')]=[1,.29 if low else .58 if sit and front<0 else .73 if bow and front>0 else 1-.10*air if hop else 1,1]
+    stride=phase+side*.18
+    data[(leg,'rotation')]=quat(x=-1.10 if sit and front<0 else -1.1 if low else -front*.78*math.sin(stride) if run else .60*math.sin(phase+(math.pi if front*side<0 else 0)) if moving else -.25 if bow and front>0 else -front*.55*air if hop else 0,z=side*.12 if sit and front<0 else 0)
+    # A paw swinging forward through the air tucks up (shorter), so the bound does not look stiff-legged.
+    data[(leg,'scale')]=[1,.29 if low else .58 if sit and front<0 else .73 if bow and front>0 else 1-.10*air if hop else 1-.16*max(0,front*math.cos(stride)) if run else 1,1]
    data[(tail,'translation')]=[0,-.035 if low else .055,-length*.65 if low else -length*.82]
-   data[(tail,'rotation')]=quat(x=-.55 if low else -.25 if hop else 0,y=1.2 if low else .55*math.sin(phase*9) if hop else (.4 if action=='playBow' else .18)*math.sin(phase*(2 if action=='playBow' else 1)),z=.10)
-   for eye in eyes:data[(eye,'scale')]=[1,.065 if action=='sleep' or (not hop and math.cos(phase)>.996) else 1,1]
-   for e,side in ears:data[(e,'rotation')]=quat(x=.025*wave if moving and floppy else (.35*air if floppy else .10*air) if hop else 0,z=side*(.13+.25*air if hop else .13) if floppy else -side*.27)
-   open_mouth=action in ['paw','bark','playBow','run']
-   data[(jaw,'scale')]=[1,.8+max(0,wave)*.4 if action=='bark' else .6 if open_mouth else .10,1]
+   data[(tail,'rotation')]=quat(x=-.55 if low else -.25 if hop else -.12*reach if run else 0,y=1.2 if low else .55*math.sin(phase*9) if hop else .45*math.sin(phase*2) if run else .50*math.sin(phase*4) if eat else .60*math.sin(phase*8) if pet else (.4 if action=='playBow' else .18)*math.sin(phase*(2 if action=='playBow' else 1)),z=.10)
+   for eye in eyes:data[(eye,'scale')]=[1,.30 if pet else .065 if action=='sleep' or (not hop and math.cos(phase)>.996) else 1,1]
+   for e,side in ears:data[(e,'rotation')]=quat(x=(.30 if floppy else .08)*math.sin(phase-.9) if run else .025*wave if moving and floppy else (.35*air if floppy else .10*air) if hop else (.12 if floppy else -.10) if pet else 0,z=side*(.13+.25*air if hop else .13) if floppy else -side*.27)
+   open_mouth=action in ['paw','bark','playBow','run','petted']
+   data[(jaw,'scale')]=[1,.8+max(0,wave)*.4 if action=='bark' else .10+.50*chew if eat else .6 if open_mouth else .10,1]
    data[(tongue,'scale')]=[1,1,1] if open_mouth else [.001]*3
    return data
   a.animation(action,duration,pose)

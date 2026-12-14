@@ -85,6 +85,11 @@ export function canHoldFood(held: readonly { item: string }[], item: string): bo
   return !!menu && occupiedHands(held) + menu.handsRequired <= HANDS_MAX;
 }
 
+/** 동물에게 줄 수 있는 간식: 마시는 것이 아니고 아직 먹기 시작하지 않은 것. 없으면 -1 */
+export function treatIndex(held: readonly { item: string; eating: boolean }[]): number {
+  return held.findIndex((food) => !food.eating && MENU.get(food.item)?.kind === "food");
+}
+
 /** 맵에 놓인 트럭 하나 (데이터 + 위치) */
 export interface TruckPlacement {
   def: TruckDef;

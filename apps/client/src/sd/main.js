@@ -25,6 +25,8 @@ import {
   NICKNAME_MAX_LENGTH,
   NO_INPUT,
   PET_RANGE_PX,
+  FEED_FOLLOW,
+  treatIndex,
   PIN_PATTERN,
   RECONNECT_GRACE_SEC,
   SIT_RANGE_PX,
@@ -459,7 +461,11 @@ function poseDoll(c, m, dt, now, seat) {
   if (waving && c.act !== d.waveAct) { d.waveAct = c.act; d.waveT = 0; }
   if (walking || seat) d.waveT = Infinity; else if (d.waveT < DOLL_WAVE_T.end) d.waveT += dt * DOLL_WAVE_T.speed;
   const standWave = d.waveT < DOLL_WAVE_T.end;
-  const want = { sit: seat ? 1 : scoop || stamp ? SNOW_CROUCH.sit : 0, walk: walking ? 1 : 0, wave: standWave && A.wave ? 1 : 0, jump: jumping ? 1 : 0, crouch: scoop || stamp ? 1 : 0, push: pushBall ? 1 : 0, hug: hugBall ? 1 : 0 };
+  // 간식 주기: 쭈그려 앉아 고개를 숙이고 한 손으로 조각을 떼어 바닥에 놓는다 (gv = 들어가고 나오는 정도 0..1)
+  const gv = c.give && !seat ? smooth01(c.give.t, 0, GIVE.pinch) * (1 - smooth01(c.give.t, FEED_FOLLOW.giveSec + 0.1, GIVE.end)) : 0;
+  // 쓰다듬기: 몸을 낮추고 한 손을 동물 머리에 얹어 쓰다듬는다 (pv 0..1. 앉아 있으면 팔만)
+  const pv = c.pet ? c.pet.k : 0, low = Math.max(gv, seat ? 0 : pv * (c.pet?.style.crouch ?? 0));
+  const want = { sit: seat ? 1 : scoop || stamp ? SNOW_CROUCH.sit : SNOW_CROUCH.sit * low, walk: walking ? 1 : 0, wave: standWave && A.wave ? 1 : 0, jump: jumping ? 1 : 0, crouch: scoop || stamp ? 1 : low, push: pushBall ? 1 : 0, hug: hugBall ? 1 : 0 };
   want.idle = !seat && !walking && !want.wave && !jumping ? 1 - want.sit : 0;
   for (const n in want) { d.w[n] = ease(d.w[n], want[n], k); A[n]?.setEffectiveWeight(d.w[n]); }
   A.walk.time = ((c.walkT * 2) % 1) * A.walk.getClip().duration;
@@ -493,6 +499,8 @@ function poseDoll(c, m, dt, now, seat) {
   // 한 입: 간식 쪽으로 고개를 살짝 숙이고, 입에 댄 동안 오물오물 끄덕인다
   const bite = e && c.hands.includes(e.h) ? d.arm[picking ? oppositeHand(e.h.side) : e.h.side].reach : 0;
   if (bite > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), bite * (DOLL_BITE.nod + Math.max(0, Math.sin(e.t * 14)) * DOLL_BITE.chew * smooth01(bite, 0.8, 1)));
+  if (gv > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), GIVE.nod * gv);
+  if (pv > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), c.pet.style.nod * pv);
   // 팔 뼈를 돌려 흔드는 손: 앉아서 안녕, 또는 안녕 동작이 없는 인형이 서서 안녕 (빈 손으로. 오른손에만 들었으면 왼손)
   const freeSide = holdBall || holdsTongs(c.snow.s) || (c.hands.some((h) => h.side === "right") && !c.hands.some((h) => h.side === "left")) ? "left" : "right";
   const seatWave = seat && waving ? freeSide : null, boneWave = !A.wave && raise > 0.01 ? freeSide : null;
@@ -501,7 +509,8 @@ function poseDoll(c, m, dt, now, seat) {
     // 눈 놀이는 빈손일 때만 (서버가 확인): 뭉칠 때는 두 손, 눈덩이는 오른손에 든다
     const throwArm = side === "right" && !c.throwBig && c.throwP != null && c.throwP < SNOW_THROW_POSE.end;
     const snowArm = !held && (scoop || throwArm || bigOut || !!pushBall || !!hugBall || ((holdBall || holdsTongs(c.snow.s)) && side === "right"));
-    a.weight = ease(a.weight, held || snowArm ? 1 : 0, kArm);
+    const giving = gv > 0.01 && c.give.side === side, petting = pv > 0.01 && !!c.pet.hands[side];
+    a.weight = ease(a.weight, held || snowArm || giving || petting ? 1 : 0, kArm);
     const eating = held && e && e.h === held;
     a.reach = ease(a.reach, eating && (!picking || !h) ? eatingReach(e) : 0, kArm);
     const consumeReach = picking && h && eating ? eatingReach(e) : a.reach;
@@ -555,6 +564,12 @@ function poseDoll(c, m, dt, now, seat) {
           a.target.lerp(new THREE.Vector3(head.x + sign * 0.085, head.y + d.mouth.y - tip, head.z + d.mouth.z), a.reach);
         }
       }
+      // 간식 주기: 가슴 앞 음식에서 조각을 떼어(pinch) 발 앞 바닥으로 내린다
+      if (giving) {
+        const pinch = new THREE.Vector3(0, shoulder.y - 0.14, shoulder.z + 0.24), low = new THREE.Vector3(sign * 0.05, SNOW_CROUCH.handY + GIVE.hand[0], SNOW_CROUCH.handZ + GIVE.hand[1]);
+        a.target.lerp(pinch.lerp(low, smooth01(c.give.t, GIVE.pinch, FEED_FOLLOW.giveSec - 0.1)), gv);
+      }
+      if (petting) a.target.lerp(m.root.worldToLocal(c.pet.hands[side].clone()), pv);
       // 가슴·턱을 뚫고 올라가지 않게 앞으로 둥글게 돌아 올라온다
       a.target.z += Math.sin(Math.PI * a.reach) * 0.05;
       a.solve(a.target, a.weight);
@@ -667,6 +682,10 @@ const CAT_POSE = {
   meow: { ...CP_SIT, hp: -0.45, mouth: 1 },
   hiss: CP_HISS, hissWalk: CP_HISS, hissBackstep: { ...CP_HISS, hp: -0.1 },
   backstep: { ...CP_STAND, hz: 0.14, tt: 0.65 },
+  // 바닥에 놓인 간식: 앞을 낮추고 코를 바닥까지 숙인다 (냠냠 끄덕임·입은 poseCat 에서)
+  // 쓰다듬 받기: 앉아서 눈을 감고 고개를 들어 손에 기댄다 (천천히 좌우로 기대는 건 poseCat 에서)
+  petted: { ...CP_SIT, hp: -0.3, eye: 0.1, ears: 0.15, tt: 2.0 },
+  eat: { ...CP_STAND, y: 0.17, bp: 0.3, hy: 0.17, hz: 0.25, hp: 0.85, tt: 1.2, tc: 0.3, eye: 0.7 },
 };
 
 /** 다른 사람의 꾸미기 조합: 인형을 정하는 머리 모양(첫 칸)만 읽는다 */
@@ -690,6 +709,7 @@ function posePerson(c, dt, now) {
   const [ox, oy] = c.act?.kind === "jump" && m.doll.act.jump ? [0, 0] : actOffset(c.act, !!seat), hopY = c.hop > 0 ? Math.sin((1 - c.hop / 0.45) * Math.PI) * 0.22 : 0;
   const seatedAt = seat?.slots.reduce((best, slot) => Math.hypot(slot.x - c.pos.x, slot.z - c.pos.z) < Math.hypot(best.x - c.pos.x, best.z - c.pos.z) ? slot : best);
   m.root.position.set(seatedAt?.x ?? c.pos.x, y + hopY + oy * ART, seatedAt?.z ?? c.pos.z).addScaledVector(camRight, ox * ART * 1.5); m.root.rotation.y = c.yaw;
+  if (c.pet && !seat) m.root.position.addScaledVector(c.pet.lean, c.pet.k); // 쓰다듬을 때 손이 닿게 반걸음 다가서거나, 너무 붙어 있으면 물러선다
   poseDoll(c, m, dt, now, seat);
 }
 function dressPlayer() { if (player.model) dropModel(player.model); player.model = buildPerson(state.look); scene.add(player.model.root); }
@@ -711,14 +731,15 @@ function poseCat(c, dt, now) {
   const hop = c.action === "hop" ? Math.abs(Math.sin(c.animT * Math.PI * 2.5)) * 0.12 : c.action === "run" ? Math.abs(sw) * 0.03 : 0;
   m.root.position.set(c.pos.x, c.pos.y + hop, c.pos.z); m.root.rotation.y = c.yaw;
   m.body.position.set(0, q.y, q.bz); m.body.rotation.x = q.bp; m.body.scale.y = 1 + q.arch + (c.action === "sleep" || c.action === "loaf" ? Math.sin(now * 1.8) * 0.03 : 0);
-  m.head.position.set(0, q.hy, q.hz); m.head.rotation.x = q.hp; m.head.rotation.z = q.hr + (c.action === "sit" ? Math.sin(now * 0.9) * 0.08 : 0);
+  const nibble = c.action === "eat" ? Math.max(0, Math.sin(now * 19)) : 0;
+  m.head.position.set(0, q.hy, q.hz); m.head.rotation.x = q.hp - nibble * 0.1; m.head.rotation.z = q.hr + (c.action === "sit" ? Math.sin(now * 0.9) * 0.08 : c.action === "petted" ? Math.sin(now * 1.6) * 0.16 : 0);
   m.legs.forEach((g, i) => { const front = g.userData.f > 0, pair = i === 0 || i === 3 ? 1 : -1;
     g.position.y = front ? q.fh : q.bh; g.position.z = (front ? 0.11 : -0.11) + q.bz; g.scale.y = front ? q.fs : q.bs;
     g.rotation.x = (front ? q.fl : q.bl) + sw * amp * pair + (i === 0 ? q.paw + (c.action === "groom" ? Math.sin(now * 10) * 0.25 : 0) : 0); });
   m.tail.forEach((g, i) => { g.rotation.x = i ? -q.tc : -q.tt; g.rotation.z = i ? 0 : Math.sin(now * (c.action === "sleep" ? 0.8 : 2)) * (moving ? 0.15 : 0.3); });
   const blink = Math.sin(now * 0.7) > 0.985 ? 0.1 : 1;
   for (const e of m.eyes) e.scale.y = 0.026 * Math.min(q.eye, blink);
-  m.mouth.scale.y = 0.001 + q.mouth * 0.018;
+  m.mouth.scale.y = 0.001 + (q.mouth + nibble * 0.4) * 0.018;
   m.ears.forEach(({ group, side }) => { group.rotation.z = -side * q.ears; group.rotation.x = -q.ears * 0.4; });
   m.fangs.visible = hissing;
 }
@@ -800,7 +821,7 @@ function dropModel(model) {
 function removeRemote(id) { const r = remotes.get(id); if (!r) return; if (r.model) dropModel(r.model); scene.remove(r.shadow); r.tag.remove(); r.bubble.remove(); remotes.delete(id); }
 function addAnimal(id, a) {
   const c = { id, name: a.name, kind: a.kind, model: a.kind === "dog" ? DOGS.create(a.coat) : buildCat(a.coat), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
-    buffer: new SnapshotBuffer((s) => s), shownFx: a.fxTick };
+    buffer: new SnapshotBuffer((s) => s), shownFx: a.fxTick, shownTreat: a.treatTick, shownPet: a.petTick };
   scene.add(c.model.root); animals.set(id, c); return c;
 }
 function removeAnimal(id) {
@@ -809,7 +830,7 @@ function removeAnimal(id) {
   c.model.dispose?.();
   scene.remove(c.model.root); scene.remove(c.shadow); animals.delete(id);
 }
-function clearWorld() { for (const id of [...remotes.keys()]) removeRemote(id); for (const id of [...animals.keys()]) removeAnimal(id); for (const v of snowballs.values()) scene.remove(v.mesh); snowballs.clear(); for (const v of bigballs.values()) scene.remove(v.mesh); bigballs.clear(); for (const v of snowmen.values()) scene.remove(v.root); snowmen.clear(); for (const v of tongsViews.values()) { scene.remove(v.root); scene.remove(v.glow); } tongsViews.clear(); for (const v of duckViews.values()) scene.remove(v.root); duckViews.clear(); }
+function clearWorld() { for (const p of treatPieces) scene.remove(p.mesh); treatPieces.length = 0; for (const id of [...remotes.keys()]) removeRemote(id); for (const id of [...animals.keys()]) removeAnimal(id); for (const v of snowballs.values()) scene.remove(v.mesh); snowballs.clear(); for (const v of bigballs.values()) scene.remove(v.mesh); bigballs.clear(); for (const v of snowmen.values()) scene.remove(v.root); snowmen.clear(); for (const v of tongsViews.values()) { scene.remove(v.root); scene.remove(v.glow); } tongsViews.clear(); for (const v of duckViews.values()) scene.remove(v.root); duckViews.clear(); }
 
 function attachRoom(room) {
   Object.assign(net, { room, status: "online", leaveReason: undefined, leaveCode: undefined, clock: new ServerClock(), prediction: new Prediction() });
@@ -845,7 +866,7 @@ function attachRoom(room) {
   cb.onAdd("animals", (a, id) => {
     if (!mine()) return;
     const c = addAnimal(id, a);
-    const push = () => { const snap = { t: room.state.tick * TICK_MS, x: a.x, y: a.y, facing: toFacing(a.facing), action: toCatAction(a.action), fx: a.fx, fxTick: a.fxTick }; net.lag.run(() => c.buffer.push(snap)); };
+    const push = () => { const snap = { t: room.state.tick * TICK_MS, x: a.x, y: a.y, facing: toFacing(a.facing), action: toCatAction(a.action), fx: a.fx, fxTick: a.fxTick, treat: a.treat, feeder: a.feeder, treatTick: a.treatTick, petter: a.petter, petTick: a.petTick }; net.lag.run(() => c.buffer.push(snap)); };
     push(); cb.onChange(a, push);
   });
   cb.onRemove("animals", (_a, id) => net.lag.run(() => mine() && removeAnimal(id)));
@@ -1146,6 +1167,121 @@ const animalFeedback = new AnimalFeedback(
   (id, text, height, cls, dx) => popAt(text, animals.get(id).pos, height, cls, dx),
 );
 function catFx(c, kind) { animalFeedback.emit(c.id, kind); }
+
+// ───────── 간식 주기: 준 사람은 쭈그려 앉아 한 조각을 떼어 동물 입 앞 바닥에 놓고, 동물이 먹는 동안 조각이 한 입씩 줄어든다 ─────────
+// 시각(초)은 shared FEED_FOLLOW.giveSec(바닥에 닿는 때)·eatSec 기준. pinch = 조각을 떼는 때, end = 다시 일어선 때, nod = 고개 숙임(라디안),
+// hand = 내려놓는 손 [높이, 앞] (눈 뭉치기 손 기준 m), reach = 동물 몸 가운데에서 입 앞까지(m), size = 조각 크기(m), bites = 몇 입에 다 먹는지
+const GIVE = { pinch: 0.3, end: FEED_FOLLOW.giveSec + 0.5, nod: 0.35, hand: [-0.02, 0.1], reach: { dog: 0.42, cat: 0.3 }, size: 0.045, bites: 4 };
+// 떼어 낸 조각의 색 (메뉴 id). 없으면 노릇한 빵 색
+const TREAT_COLOR = { tteokbokki: 0xe0542c, sundae: 0x4a3236, twigim: 0xd9a04a, eomuk: 0xe8bd78, "bungeoppang-red": 0xc98838, "bungeoppang-cream": 0xd49a46, ttangkongppang: 0xcf9446, "hotteok-honey": 0xc0803e, "hotteok-seed": 0xb87a40, goguma: 0xf0b848, gunbam: 0xe2b464, gyeranppang: 0xf0c868, dakkochi: 0xb85a2c };
+const treatMats = new Map(), treatPieces = [];
+function treatMesh(id) {
+  if (!treatMats.has(id)) treatMats.set(id, new THREE.MeshToonMaterial({ color: TREAT_COLOR[id] ?? 0xd8a050, gradientMap: ramp }));
+  const g = new THREE.Group(), mat = treatMats.get(id);
+  // 울퉁불퉁한 작은 덩어리 셋
+  for (const [x, z, r] of [[0, 0, 1], [0.55, 0.3, 0.7], [-0.45, 0.35, 0.6]]) {
+    const lump = new THREE.Mesh(SPH, mat); lump.position.set(x * GIVE.size, r * GIVE.size * 0.55, z * GIVE.size); lump.scale.set(r * GIVE.size, r * GIVE.size * 0.7, r * GIVE.size); lump.castShadow = true; g.add(lump);
+  }
+  return g;
+}
+// ───────── 쓰다듬기: 강아지는 두 손으로 머리 양옆을 신나게 비벼 주고, 고양이는 한 손을 천천히 가져가 머리 위에서 멈칫했다가 살살 쓸어 준다 ─────────
+// sec = 전체 길이, in·out = 손을 뻗고 거두는 시간(초), crouch = 무릎 굽힘(눈 뭉치기 대비), nod = 고개 숙임(라디안), top = 머리 가운데에서 손을 얹을 높이(m),
+// reach = 다가서지 않아도 손이 닿는 거리(m), keep = 동물 몸 가운데에서 이만큼(m)은 떨어져 있는다 (몸이 겹치지 않게)
+// 강아지: apart = 두 손 사이 반(m), rub = 초당 비비는 횟수, circle = 비비는 원 크기(m) / 고양이: hover = 손을 얹기 전 머리 위에서 멈칫하는 높이(m), strokes·stroke = 쓰다듬는 횟수·쓸어 가는 길이(m)
+// step·back = 다가서거나 물러서는 최대 거리(m), gone = 이만큼(m) 멀어지면(피하면) 그만
+const PET = {
+  dog: { sec: 2.6, in: 0.3, out: 0.4, crouch: 0.45, nod: 0.06, top: 0.11, reach: 0.32, keep: 0.85, apart: 0.09, rub: 3.2, circle: 0.035 },
+  cat: { sec: 3.8, in: 0.9, out: 0.7, crouch: 0.35, nod: 0.05, top: 0.08, reach: 0.36, keep: 0.75, hover: 0.08, strokes: 2, stroke: 0.08 },
+  step: 0.7, back: 0.6, gone: 2.2,
+};
+const headOf = (a) => a.headObj ??= a.model.head ?? a.model.asset?.getObjectByName("Head") ?? a.model.asset?.getObjectByName("CatHead") ?? a.model.root;
+/** 서버가 알린 쓰다듬기 (AnimalView.petter·petTick) */
+function startPet(a, s) {
+  const c = s.petter === net.room?.sessionId ? player : remotes.get(s.petter);
+  if (!c?.model) return;
+  // 빈손으로 쓰다듬는다. 강아지는 빈손 둘 다, 고양이는 한 손 (오른손 우선). 손이 다 차 있으면 오른손
+  const style = PET[a.kind] ?? PET.cat, busy = (side) => c.hands.some((h) => h.side === side || h.item.handsRequired === 2);
+  const free = ["right", "left"].filter((side) => !busy(side)), sides = !free.length ? ["right"] : a.kind === "dog" ? free : [free[0]];
+  c.give = null; c.pet = { t: 0, k: 0, style, animal: a, hands: Object.fromEntries(sides.map((side) => [side, new THREE.Vector3()])), lean: new THREE.Vector3() };
+}
+function updatePets(dt) {
+  const head = new THREE.Vector3();
+  for (const c of [player, ...remotes.values()]) {
+    const p = c.pet; if (!p) continue;
+    const S = p.style, a = p.animal; p.t += dt;
+    if (p.t >= S.sec || c.moving || !animals.has(a.id) || Math.hypot(a.pos.x - c.pos.x, a.pos.z - c.pos.z) > PET.gone) { c.pet = null; continue; }
+    p.k = smooth01(p.t, 0, S.in) * (1 - smooth01(p.t, S.sec - S.out, S.sec));
+    c.aimYaw = Math.atan2(a.pos.x - c.pos.x, a.pos.z - c.pos.z);
+    headOf(a).getWorldPosition(head);
+    // 동물 기준 방향: fx·fz = 앞(머리 쪽), rx·rz = 오른쪽
+    const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), rx = fz, rz = -fx, top = head.y + S.top;
+    for (const [side, hand] of Object.entries(p.hands)) {
+      if (a.kind === "dog") {
+        // 머리 양옆(귀 뒤)을 두 손이 엇갈려 동글동글 비빈다
+        const sign = Object.keys(p.hands).length > 1 ? (side === "right" ? 1 : -1) : 0, w = p.t * S.rub * Math.PI * 2 + (sign < 0 ? Math.PI : 0);
+        const along = Math.cos(w) * S.circle, up = Math.sin(w) * S.circle * 0.6;
+        hand.set(head.x + rx * sign * S.apart - fx * along, top - Math.abs(sign) * 0.04 + up, head.z + rz * sign * S.apart - fz * along);
+      } else {
+        // 머리 위에서 멈칫했다가 살며시 내려놓고, 머리에서 등 쪽으로 천천히 쓸어 준다
+        const hover = (1 - smooth01(p.t, S.in * 0.6, S.in + 0.4)) * S.hover;
+        const s = smooth01(p.t, S.in + 0.3, S.sec - S.out), sweep = Math.sin(s * S.strokes * Math.PI) ** 2 * S.stroke;
+        hand.set(head.x - fx * sweep, top + hover + sweep * 0.2, head.z - fz * sweep);
+      }
+    }
+    // 손이 닿게 다가서되 동물 몸과는 keep 만큼 떨어져 있는다 (너무 붙어 서 있었으면 반걸음 물러선다)
+    const far = Math.hypot(head.x - c.pos.x, head.z - c.pos.z), gap = Math.hypot(a.pos.x - c.pos.x, a.pos.z - c.pos.z);
+    p.lean.set(a.pos.x - c.pos.x, 0, a.pos.z - c.pos.z).normalize().multiplyScalar(Math.max(-PET.back, Math.min(PET.step, far - S.reach, gap - S.keep)));
+  }
+}
+/** 서버가 알린 간식 (AnimalView.treat·feeder·treatTick): 준 사람에게 주는 동작을 걸고, 조각을 띄운다 */
+function startTreat(a, s) {
+  const item = MENU.get(s.treat); if (!item) return;
+  const c = s.feeder === net.room?.sessionId ? player : remotes.get(s.feeder);
+  let side = null;
+  if (c && !c.seat) {
+    // 두손 음식이나 다른 손이 비었으면 다른 손으로 떼고, 다른 손에도 들고 있으면 든 손째로 내린다
+    const h = c.hands.find((q) => q.item.id === item.id);
+    side = !h ? "right" : h.item.handsRequired === 2 || !c.hands.some((q) => q.side === oppositeHand(h.side)) ? oppositeHand(h.side) : h.side;
+    c.give = { t: 0, side, animal: a }; c.pet = null;
+  }
+  const mesh = treatMesh(item.id); mesh.visible = false; scene.add(mesh);
+  treatPieces.push({ mesh, t: 0, a, c: side ? c : null, side, from: null, spot: null });
+}
+function updateTreats(dt) {
+  const G = FEED_FOLLOW.giveSec, v = new THREE.Vector3();
+  for (const c of [player, ...remotes.values()]) {
+    if (!c.give) continue;
+    c.give.t += dt;
+    if (c.give.t >= GIVE.end || c.moving || !animals.has(c.give.animal.id)) { c.give = null; continue; }
+    c.aimYaw = Math.atan2(c.give.animal.pos.x - c.pos.x, c.give.animal.pos.z - c.pos.z);
+  }
+  for (let i = treatPieces.length - 1; i >= 0; i--) {
+    const p = treatPieces[i], m = p.mesh; p.t += dt;
+    if (p.t >= G + FEED_FOLLOW.eatSec || !animals.has(p.a.id)) { scene.remove(m); treatPieces.splice(i, 1); continue; }
+    const hand = p.c?.model && p.c.give && !p.c.hidden ? p.c.model.food[p.side].anchor : null;
+    if (!p.spot && p.t >= G - 0.12) {
+      // 동물이 보는 쪽 입 앞 바닥
+      const r = GIVE.reach[p.a.kind] ?? 0.35, x = p.a.pos.x + Math.sin(p.a.yaw) * r, z = p.a.pos.z + Math.cos(p.a.yaw) * r;
+      p.spot = new THREE.Vector3(x, heightAt(x, z), z); p.from = hand ? hand.getWorldPosition(new THREE.Vector3()) : null;
+    }
+    if (!p.spot) {
+      // 떼어서 바닥으로 내리는 동안은 손에 들려 있다
+      m.visible = !!hand && p.t >= GIVE.pinch; if (m.visible) m.position.copy(hand.getWorldPosition(v)).y -= GIVE.size * 0.4;
+      m.scale.setScalar(0.8);
+      continue;
+    }
+    m.visible = true;
+    if (p.t < G + 0.12 && p.from) {
+      // 손에서 입 앞 바닥으로 톡 놓는다
+      const k = smooth01(p.t, G - 0.12, G + 0.12);
+      m.position.lerpVectors(p.from, p.spot, k).y += Math.sin(Math.PI * k) * 0.06; m.scale.setScalar(0.8 + 0.2 * k);
+      continue;
+    }
+    // 바닥에서 한 입씩 줄어든다 (입을 댈 때마다 살짝 눌림)
+    const k = Math.max(0, p.t - G) / FEED_FOLLOW.eatSec, left = 1 - Math.floor(k * GIVE.bites) / GIVE.bites, press = Math.max(0, Math.sin(k * GIVE.bites * Math.PI * 2)) * 0.15;
+    m.position.copy(p.spot); m.scale.set(left, left * (1 - press), left);
+  }
+}
 
 // ───────── 설원 놀이마당 (Phase 8): 놀이마당 안에서 빈손이면 눈 뭉치기. 시간·취소·녹기는 서버가 정한다 ─────────
 const inSnowPlay = () => isInSnowPlay(SNOW_PLAY, sim.cur);
@@ -1935,7 +2071,8 @@ function updateUI() {
   let near = null, nd = 9; for (const l of LANDMARKS) { const d = Math.hypot(state.pos.x - l.x, state.pos.z - l.z); if (d < nd) { nd = d; near = l; } }
   const where = tr ? tr.name : near ? near.name : ""; setText("where", where).classList.toggle("hidden", !where);
   const sitS = sim.seated ? "stand" : seatsInRange(sim.cur, SEAT_LIST).length ? "sit" : ""; if (sitS !== ui.sit) { ui.sit = sitS; $("btnSit").classList.toggle("hidden", !sitS); if (sitS) $("btnSit").lastChild.textContent = t(`action.${sitS}`); }
-  const pet = !!animalNear(PET_RANGE_PX); if (pet !== ui.pet) { ui.pet = pet; $("btnPet").classList.toggle("hidden", !pet); }
+  // 간식(마실 것 말고)을 들고 있으면 쓰다듬기 대신 간식 주기
+  const pet = !animalNear(PET_RANGE_PX) ? "" : treatIndex(hands) >= 0 ? "feed" : "pet"; if (pet !== ui.pet) { ui.pet = pet; $("btnPet").classList.toggle("hidden", !pet); if (pet) { $("btnPet").firstChild.textContent = pet === "feed" ? "🍪" : "🐾"; $("btnPet").lastChild.textContent = t(`action.${pet}`); } }
   const rollBtn = myView()?.snow === "roll" && online() ? "release" : canRoll() ? "roll" : ""; if (rollBtn !== ui.roll) { ui.roll = rollBtn; $("btnRoll").classList.toggle("hidden", !rollBtn); if (rollBtn) $("btnRoll").lastChild.textContent = t(`action.${rollBtn}`); }
   const tongsBtn = myView()?.snow === "tongs" && online() ? "dropTongs" : canPick() ? "pickTongs" : ""; if (tongsBtn !== ui.tongs) { ui.tongs = tongsBtn; $("btnTongs").classList.toggle("hidden", !tongsBtn); if (tongsBtn) $("btnTongs").lastChild.textContent = t(`action.${tongsBtn}`); }
   const carryBtn = myView()?.snow === "carry" && online() ? (canStackHere() ? "stack" : "put") : canLift() ? "lift" : ""; if (carryBtn !== ui.carry) { ui.carry = carryBtn; $("btnCarry").classList.toggle("hidden", !carryBtn); if (carryBtn) $("btnCarry").lastChild.textContent = t(`action.${carryBtn}`); }
@@ -2275,6 +2412,8 @@ function renderOthers(now, dt) {
       a.px = { x: s.x, y: s.y }; a.facing = s.facing;
       if (s.action !== a.action) { a.action = s.action; a.animT = 0; }
       if (s.fxTick > a.shownFx) { a.shownFx = s.fxTick; if ([...CAT_FX, ...DOG_FX].includes(s.fx)) catFx(a, s.fx); }
+      if (s.treatTick > a.shownTreat) { a.shownTreat = s.treatTick; startTreat(a, s); }
+      if (s.petTick > a.shownPet) { a.shownPet = s.petTick; startPet(a, s); }
     }
     a.pos.set(a.px.x / 32, heightAt(a.px.x / 32, a.px.y / 32), a.px.y / 32); a.animT += dt;
     if (a.action === "sleep" && (a.zzz -= dt) <= 0) { a.zzz = 1.4; animalFeedback.emit(a.id, "sleep"); }
@@ -2307,7 +2446,7 @@ function update(dt, now, nowMs) {
   Object.assign(player, { facing: sim.facing, moving: sim.moving });
   player.walkT = sim.moving ? player.walkT + dt * mySpeed() / WALK_SPEED : 0; player.hop = Math.max(0, player.hop - dt);
   foodFx(player, dt, syncHands(player, myView()?.hands)); updateSnowballs(nowMs, dt); updateSnowmen(dt); updateBigBalls(dt); updateTongs(now); updateDucks(dt); updateAim(); updateDizzy(nowMs); syncSnow(player, myView(), dt); updateEmoteOf(player, dt);
-  renderOthers(nowMs, dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
+  renderOthers(nowMs, dt); updateTreats(dt); updatePets(dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
   dest.visible = follower.active && state.mode === "play";
   if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); }
   for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.z += p.dz * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }

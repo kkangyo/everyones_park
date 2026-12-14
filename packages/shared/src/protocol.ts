@@ -227,6 +227,13 @@ export interface AnimalView {
   action: string;
   fx: string;
   fxTick: number;
+  /** 마지막으로 받은 간식 (메뉴 id), 준 사람 sessionId, 받은 틱 (shared FEED_FOLLOW) */
+  treat: string;
+  feeder: string;
+  treatTick: number;
+  /** 마지막으로 쓰다듬은(쓰다듬으려 한) 사람 sessionId 와 그 틱 */
+  petter: string;
+  petTick: number;
 }
 
 /** 날아가는 눈덩이 하나 (8-2). 위치는 보내지 않고 출발점·방향·출발 틱·궤적으로 서버와 화면이 같은 식(snowflight.ts)으로 계산한다 */

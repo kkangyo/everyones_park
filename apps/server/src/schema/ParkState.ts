@@ -87,6 +87,13 @@ export const AnimalState = schema(
     /** 한 번 보여 주는 효과 (shared CAT_FX / DOG_FX). fxTick 이 바뀌면 새 효과 */
     fx: t.string().default(""),
     fxTick: t.uint32().default(0),
+    /** 마지막으로 받은 간식 (메뉴 id)·준 사람 sessionId·받은 틱. treatTick 이 바뀌면 주는 동작과 바닥의 조각을 보여 준다 */
+    treat: t.string().default(""),
+    feeder: t.string().default(""),
+    treatTick: t.uint32().default(0),
+    /** 마지막으로 쓰다듬은(쓰다듬으려 한) 사람 sessionId·틱. petTick 이 바뀌면 그 사람이 쓰다듬는 동작을 한다 */
+    petter: t.string().default(""),
+    petTick: t.uint32().default(0),
   },
   "AnimalState",
 );
