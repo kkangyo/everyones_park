@@ -54,11 +54,11 @@ const fieldAt = (f, x, z) => { const fx = Math.max(0, Math.min(MW - 1.001, x - 0
 // 공원 안(바깥 숲이 아닌 칸)과, 바깥 칸이 공원 가장자리에서 몇 칸 떨어졌는지 (9칸까지)
 const inside = new Uint8Array(MW * MH); for (let i = 0; i < MW * MH; i++) inside[i] = GROUND[i] !== G.outside ? 1 : 0;
 const edgeDist = new Uint8Array(MW * MH).fill(255); { const q = []; for (let i = 0; i < MW * MH; i++) if (inside[i]) { edgeDist[i] = 0; q.push(i); } for (let h = 0; h < q.length; h++) { const i = q[h], x = i % MW, y = (i / MW) | 0; if (edgeDist[i] >= 9) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= MW || yy >= MH) continue; const j = yy * MW + xx; if (edgeDist[j] === 255) { edgeDist[j] = edgeDist[i] + 1; q.push(j); } } } }
-// 칸마다 바탕 높이: 큰 언덕 두 겹 + 바깥 산자락 (지도 맨 끝에서는 다시 낮춰 바깥 바닥과 잇는다)
+// 칸마다 바탕 높이: 큰 언덕 + 잔물결(작은 오르내림은 낮게) + 바깥 산자락 (지도 맨 끝에서는 다시 낮춰 바깥 바닥과 잇는다)
 const BASE = new Float32Array(MW * MH);
 for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
   const i = y * MW + x, border = Math.min(x, y, MW - 1 - x, MH - 1 - y);
-  BASE[i] = ((vnoise(x * 0.055 + 3.7, y * 0.055 + 11.2) - 0.5) * 3 + (vnoise(x * 0.13 + 50, y * 0.13 + 20) - 0.5) * 0.7
+  BASE[i] = ((vnoise(x * 0.055 + 3.7, y * 0.055 + 11.2) - 0.5) * 3 + (vnoise(x * 0.13 + 50, y * 0.13 + 20) - 0.5) * 0.4
     + smooth(0, 7, Math.min(9, edgeDist[i])) * (1.3 + vnoise(x * 0.08 + 7, y * 0.08) * 1.4)) * smooth(0, 5, border);
 }
 // 물(얼음 칸)은 둘레 땅보다 낮게. 이어진 물(얼음·목교)마다 물가 땅 바탕 높이의 아래쪽 WATER_BED.shoreRank 쯤으로 물 높이를 내리고,
@@ -104,21 +104,57 @@ const WATER_LEVEL = new Float32Array(MW * MH);
   for (const i of from) { seen[i] = 1; WATER_LEVEL[i] = levelOf[i]; }
   for (let h = 0; h < from.length; h++) { const i = from[h]; near(i, (j) => { if (!seen[j]) { seen[j] = 1; WATER_LEVEL[j] = WATER_LEVEL[i]; from.push(j); } }); }
 }
-// 평평하게 고를 덩어리: 1 = 연못(얼음), 3 = 목교, 2 = 광장·무대·트럭과 벤치 둘레. 이어진 덩어리마다 바탕 높이를 평균으로 맞춘다
+// 평평하게 고를 덩어리: 1 = 연못(얼음), 3 = 목교, 2 = 광장·무대·트럭과 벤치 둘레.
+// 연못·목교는 이어진 덩어리마다 바탕 높이를 평균으로 맞춘다. 광장 등(2)은 덩어리마다 언덕 기울기를 따르는 판판한 면(PAD_TILT 까지만 기울임)으로 고르고,
+// 둘레 PAD_FEATHER 칸은 그 면에서 원래 언덕으로 서서히 이어 붙여 가장자리에 턱·웅덩이가 생기지 않게 한다
+const PAD_TILT = 0.08, PAD_TILT_FURNITURE = 0.015, PAD_FEATHER = 5; // 트럭·벤치·식탁이 놓인 덩어리는 거의 수평으로 (가구가 한쪽으로 뜨지 않게)
 {
-  const cls = new Uint8Array(MW * MH);
-  const pad = (l, t, r, b) => { for (let y = Math.max(0, t); y <= Math.min(MH - 1, b); y++) for (let x = Math.max(0, l); x <= Math.min(MW - 1, r); x++) cls[y * MW + x] = 2; };
+  const cls = new Uint8Array(MW * MH), furniture = new Uint8Array(MW * MH);
+  const pad = (l, t, r, b) => { for (let y = Math.max(0, t); y <= Math.min(MH - 1, b); y++) for (let x = Math.max(0, l); x <= Math.min(MW - 1, r); x++) cls[y * MW + x] = furniture[y * MW + x] = 2; };
   for (const o of layer("trucks").objects) pad(Math.floor(o.x / 32) - 2, Math.floor(o.y / 32) - 2, Math.ceil((o.x + o.width) / 32) + 2, Math.ceil((o.y + o.height) / 32) + 2);
   for (const o of [...layer("seats").objects, ...(layer("tables")?.objects || [])]) pad(Math.floor(o.x / 32) - 1, Math.floor(o.y / 32) - 1, Math.ceil((o.x + o.width) / 32), Math.ceil((o.y + o.height) / 32));
   for (let i = 0; i < MW * MH; i++) { const t = GROUND[i]; if (t === G.ice) cls[i] = 1; else if (t === G.bridge) cls[i] = 3; else if (t === G.plaza || t === G.stage) cls[i] = 2; }
-  const seen = new Uint8Array(MW * MH);
+  const seen = new Uint8Array(MW * MH), planes = [], owner = new Int32Array(MW * MH).fill(-1);
   for (let i0 = 0; i0 < MW * MH; i0++) {
     if (!cls[i0] || seen[i0]) continue;
-    const q = [i0]; seen[i0] = 1; let sum = 0;
-    for (let h = 0; h < q.length; h++) { const i = q[h], x = i % MW, y = (i / MW) | 0; sum += BASE[i];
+    const q = [i0]; seen[i0] = 1;
+    for (let h = 0; h < q.length; h++) { const i = q[h], x = i % MW, y = (i / MW) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= MW || yy >= MH) continue; const j = yy * MW + xx; if (!seen[j] && cls[j] === cls[i0]) { seen[j] = 1; q.push(j); } } }
-    const avg = sum / q.length; for (const i of q) BASE[i] = avg;
+    let mx = 0, my = 0, mh = 0;
+    for (const i of q) { mx += i % MW; my += (i / MW) | 0; mh += BASE[i]; }
+    mx /= q.length; my /= q.length; mh /= q.length;
+    let bx = 0, by = 0;
+    if (cls[i0] === 2) {
+      // 최소제곱 평면 기울기, PAD_TILT 로 제한
+      let sxx = 0, sxy = 0, syy = 0, sxh = 0, syh = 0;
+      for (const i of q) { const x = i % MW - mx, y = ((i / MW) | 0) - my, h = BASE[i] - mh; sxx += x * x; sxy += x * y; syy += y * y; sxh += x * h; syh += y * h; }
+      const det = sxx * syy - sxy * sxy;
+      if (det > 1e-6) { bx = (sxh * syy - syh * sxy) / det; by = (syh * sxx - sxh * sxy) / det; }
+      const limit = q.some((i) => furniture[i]) ? PAD_TILT_FURNITURE : PAD_TILT, tilt = Math.hypot(bx, by);
+      if (tilt > limit) { bx *= limit / tilt; by *= limit / tilt; }
+      planes.push({ mx, my, mh, bx, by });
+      for (const i of q) owner[i] = planes.length - 1;
+    }
+    for (const i of q) BASE[i] = mh + bx * (i % MW - mx) + by * (((i / MW) | 0) - my);
   }
+  // 덩어리 둘레: 가까운 덩어리 면들을 거리만큼 가중해 섞고, 멀어질수록 원래 높이로 (두 덩어리 사이에서도 턱이 지지 않게)
+  const wsum = new Float32Array(MW * MH), hsum = new Float32Array(MW * MH), wmax = new Float32Array(MW * MH);
+  const members = planes.map(() => []);
+  for (let i = 0; i < MW * MH; i++) if (owner[i] >= 0) members[owner[i]].push(i);
+  const dist = new Float32Array(MW * MH).fill(Infinity);
+  planes.forEach((p, k) => {
+    const queue = [...members[k]], touched = [...queue];
+    for (const i of queue) dist[i] = 0;
+    for (let h = 0; h < queue.length; h++) {
+      const i = queue[h], x = i % MW, y = (i / MW) | 0; if (dist[i] >= PAD_FEATHER) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= MW || yy >= MH) continue; const j = yy * MW + xx; if (cls[j] || dist[j] !== Infinity) continue; dist[j] = dist[i] + 1; queue.push(j); touched.push(j); }
+    }
+    for (const i of touched) {
+      if (dist[i] > 0) { const w = 1 - smooth(0, PAD_FEATHER + 1, dist[i]); wsum[i] += w; hsum[i] += w * (p.mh + p.bx * (i % MW - p.mx) + p.by * (((i / MW) | 0) - p.my)); wmax[i] = Math.max(wmax[i], w); }
+      dist[i] = Infinity;
+    }
+  });
+  for (let i = 0; i < MW * MH; i++) if (wsum[i] > 0) BASE[i] += (hsum[i] / wsum[i] - BASE[i]) * wmax[i];
 }
 const baseAt = (x, y) => BASE[clampY(y) * MW + clampX(x)];
 // Derive each bridge's length and direction from its connected tiles, including diagonal spans.
@@ -195,7 +231,18 @@ for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) {
     let sum = 0, n = 0;
     for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) if (share(i / HR, j / HR) === 1) { sum += HEIGHT[j * HW + i]; n++; }
     const level = n ? sum / n : 0;
-    for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) { const w = share(i / HR, j / HR); if (w) HEIGHT[j * HW + i] += (level - HEIGHT[j * HW + i]) * w; }
+    // 담 너머 공원 쪽도 YARD_FEATHER 칸에 걸쳐 광장 높이에서 원래 언덕으로 서서히 이어 붙인다 (담을 따라 턱이 지지 않게)
+    const YARD_FEATHER = 6, yardDist = new Float32Array(MW * MH).fill(Infinity), ring = [...queue];
+    for (const t of ring) yardDist[t] = 0;
+    for (let n = 0; n < ring.length; n++) {
+      const t = ring[n], tx = t % MW, ty = (t / MW) | 0; if (yardDist[t] >= YARD_FEATHER) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = tx + dx, ny = ty + dy, k = ny * MW + nx; if (nx < 0 || ny < 0 || nx >= MW || ny >= MH || yardDist[k] !== Infinity || GROUND[k] === G.ice || GROUND[k] === G.bridge) continue; yardDist[k] = yardDist[t] + 1; ring.push(k); }
+    }
+    for (let k = 0; k < MW * MH; k++) yardDist[k] = Math.min(yardDist[k], YARD_FEATHER + 1);
+    for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) {
+      const w = Math.max(share(i / HR, j / HR), 1 - smooth(0, YARD_FEATHER + 1, fieldAt(yardDist, i / HR, j / HR)));
+      if (w) HEIGHT[j * HW + i] += (level - HEIGHT[j * HW + i]) * w;
+    }
   }
 }
 function editHeightAt(x, z) {
@@ -723,28 +770,99 @@ for (const o of layer("tables")?.objects || []) {
 }
 
 const streetLampEffects = [];
-// 비탈을 따라가는 빛 웅덩이와 작은 후광. 포장마차 장식 전구와는 별개다.
-function addStreetLampEffect(x, y, z, lightHeight) {
-  const halo = glow(x, y + lightHeight, z, 1.5, scene, 0);
-  halo.name = "street-lamp-halo"; halo.raycast = () => {};
-  const geometry = new THREE.PlaneGeometry(6, 6, 12, 12).rotateX(-Math.PI / 2);
+// 랜턴에서 땅으로 퍼지는 은은한 빛줄기(원뿔). 모든 가로등 원뿔을 한 덩어리로 합쳐 한 번에 그린다 (mergeLampBeams)
+const lampBeamParts = [];
+const lampBeamMaterial = new THREE.ShaderMaterial({
+  uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uOpacity: { value: 0 }, uColor: { value: new THREE.Color(0xffd49a) } }, fog: true,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  vertexShader: `
+    varying vec3 vNormal; varying vec3 vView; varying float vTop; varying float vDepth;
+    void main() {
+      vTop = uv.y;
+      vec4 world = modelMatrix * vec4(position, 1.0);
+      vNormal = normalize(mat3(modelMatrix) * normal); vView = normalize(cameraPosition - world.xyz);
+      vec4 mvPosition = viewMatrix * world; vDepth = -mvPosition.z;
+      gl_Position = projectionMatrix * mvPosition;
+    }`,
+  fragmentShader: `
+    uniform float uOpacity; uniform vec3 uColor; uniform float fogNear; uniform float fogFar;
+    varying vec3 vNormal; varying vec3 vView; varying float vTop; varying float vDepth;
+    void main() {
+      float facing = abs(dot(normalize(vNormal), normalize(vView)));
+      // 경계선이 보이지 않게: 원뿔 가운데(정면)만 진하고 옆 가장자리로 갈수록 0 까지 부드럽게,
+      // 랜턴 바로 밑에서 진하다가 땅으로 갈수록 옅어진다. 안개 속에서는 사라진다 (덧그리기라 안개 색으로 섞지 않는다)
+      float side = smoothstep(0.0, 1.0, facing); side *= side * side;
+      float fall = pow(vTop, 2.4) * smoothstep(1.0, 0.94, vTop);
+      float a = uOpacity * side * fall * (1.0 - smoothstep(fogNear, fogFar, vDepth));
+      gl_FragColor = vec4(uColor, a);
+    }`,
+});
+let lampBeams = null;
+function mergeLampBeams() {
+  const parts = lampBeamParts.map((g) => g.toNonIndexed()), merged = new THREE.BufferGeometry();
+  for (const name of ["position", "normal", "uv"]) {
+    const size = parts[0]?.attributes[name].itemSize || 3, data = new Float32Array(parts.reduce((n, g) => n + g.attributes[name].array.length, 0));
+    let offset = 0; for (const g of parts) { data.set(g.attributes[name].array, offset); offset += g.attributes[name].array.length; }
+    merged.setAttribute(name, new THREE.BufferAttribute(data, size));
+  }
+  lampBeamParts.forEach((g) => g.dispose()); parts.forEach((g) => g.dispose()); lampBeamParts.length = 0;
+  merged.computeBoundingSphere();
+  lampBeams = new THREE.Mesh(merged, lampBeamMaterial); lampBeams.name = "street-lamp-beams"; lampBeams.raycast = () => {}; lampBeams.renderOrder = 2;
+  scene.add(lampBeams);
+}
+/** 가로등이 밝히는 넓이: 빛 웅덩이 지름 (m) */
+const LAMP_POOL_SIZE = 16;
+// 비탈을 따라가는 빛 웅덩이와 전구마다 작은 후광. 포장마차 장식 전구와는 별개다.
+// bulbs: 전구 자리 (월드 좌표)
+function addStreetLampEffect(x, y, z, bulbs) {
+  const halos = bulbs.map((b) => {
+    const halo = glow(b.x, b.y, b.z, bulbs.length > 1 ? 1.5 : 1.8, scene, 0);
+    halo.name = "street-lamp-halo"; halo.raycast = () => {}; return halo;
+  });
+  const geometry = new THREE.PlaneGeometry(LAMP_POOL_SIZE, LAMP_POOL_SIZE, 24, 24).rotateX(-Math.PI / 2);
   const positions = geometry.attributes.position;
   for (let i = 0; i < positions.count; i++) positions.setY(i, heightAt(x + positions.getX(i), z + positions.getZ(i)) - y + 0.035);
   geometry.computeBoundingSphere();
   const material = new THREE.MeshBasicMaterial({ map: GLOW_TEX, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const pool = new THREE.Mesh(geometry, material); pool.name = "street-lamp-pool";
   pool.position.set(x, y, z); pool.raycast = () => {}; scene.add(pool);
-  streetLampEffects.push({ position: new THREE.Vector3(x, y + lightHeight - 0.15, z), halo, pool, distance: 0 });
+  for (const b of bulbs) {
+    const ground = heightAt(b.x, b.z), h = b.y - 0.12 - ground;
+    if (h > 0.5) lampBeamParts.push(new THREE.CylinderGeometry(0.1, 2.3, h, 28, 6, true).translate(b.x, ground + h / 2, b.z));
+  }
+  const center = bulbs.reduce((sum, b) => sum.add(b), new THREE.Vector3()).divideScalar(bulbs.length);
+  streetLampEffects.push({ position: center.setY(center.y - 0.15), halos, pool, distance: 0 });
 }
+// 지도 editor3d.lamps 가로등. 같은 종류·기둥 길이(lift)는 부품마다 InstancedMesh 하나로 그린다 (큰 길가 가로등 수십 개 · scripts/place-street-lamps.ts)
 let lampRoot = null;
+const lampBulbMaterials = [];
 function buildLamps() {
   if (lampRoot) { scene.remove(lampRoot); window.ParkLamps.dispose(lampRoot); }
   lampRoot = new THREE.Group(); scene.add(lampRoot);
+  lampBulbMaterials.length = 0;
+  const byStyle = new Map(), place = new THREE.Object3D(), matrix = new THREE.Matrix4();
   for (const o of MAP.editor3d?.lamps || []) {
-    const x = o.x / 32 + 0.5, z = o.y / 32 + 0.5, y = heightAt(x, z);
-    const lamp = window.ParkLamps.create(THREE, o.style);
-    lamp.position.set(x, y, z); lampRoot.add(lamp);
-    addStreetLampEffect(x, y, z, lamp.userData.lightHeight);
+    const style = window.ParkLamps.styles.some((s) => s.id === o.style) ? o.style : "basic", key = style + ":" + (o.lift || 0);
+    if (!byStyle.has(key)) byStyle.set(key, { style, lift: o.lift || 0, list: [] });
+    byStyle.get(key).list.push(o);
+  }
+  for (const { style, lift, list } of byStyle.values()) {
+    const template = window.ParkLamps.create(THREE, style, lift);
+    lampBulbMaterials.push(template.userData.bulbMaterials);
+    const placements = list.map((o) => {
+      const x = o.x / 32 + 0.5, z = o.y / 32 + 0.5, y = heightAt(x, z);
+      place.position.set(x, y, z); place.rotation.set(0, (o.rotation || 0) * Math.PI / 180, 0); place.updateMatrix();
+      addStreetLampEffect(x, y, z, template.userData.bulbs.map((b) => new THREE.Vector3(...b).applyMatrix4(place.matrix)));
+      return place.matrix.clone();
+    });
+    for (const part of template.children) {
+      part.updateMatrix();
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, placements.length);
+      placements.forEach((m, i) => mesh.setMatrixAt(i, matrix.multiplyMatrices(m, part.matrix)));
+      mesh.castShadow = part.castShadow; mesh.receiveShadow = part.receiveShadow;
+      mesh.frustumCulled = false; // 인스턴스가 공원 전체에 흩어져 있어 원본 부품 크기로는 가려 낼 수 없다
+      lampRoot.add(mesh);
+    }
   }
 }
 buildLamps();
@@ -977,29 +1095,33 @@ for (const o of layer("trucks").objects) {
   const ly = heightAt(lx, lz);
   cyl(0.08, 0.12, 1.8, 0x55607a, lx, ly + 0.9, lz, null, 10); cyl(0.17, 0.2, 0.14, 0x55607a, lx, ly + 0.07, lz, null, 12);
   const lb = M(SPH, glowM(0xffdc96), lx, ly + 2.02, lz); lb.scale.setScalar(0.22); lb.castShadow = false; cyl(0.15, 0.2, 0.1, 0x55607a, lx, ly + 2.24, lz, null, 12); M(SPH, 0xffffff, lx, ly + 2.3, lz).scale.set(0.15, 0.07, 0.15);
-  addStreetLampEffect(lx, ly, lz, 2.02);
+  addStreetLampEffect(lx, ly, lz, [new THREE.Vector3(lx, ly + 2.02, lz)]);
   const front = at(0, d / 2 + 0.55), steam = at(-0.4, 0.5);
   trucks.push({ id: o.name, def, name, group: t, front: new THREE.Vector3(front.x, 0, front.z), steam: new THREE.Vector3(steam.x, 1.2 + t.position.y, steam.z), color: C, obj: o });
 }
 
-// 실제 조명은 가까운 가로등 최대 6개만 사용하고 그림자를 추가하지 않는다.
-const streetLights = Array.from({ length: Math.min(6, streetLampEffects.length) }, () => {
-  const light = new THREE.PointLight(0xffd59a, 0, 5.5, 2); light.name = "street-lamp-light"; scene.add(light); return light;
-});
+mergeLampBeams();
+// 가로등은 실제 조명(PointLight)을 쓰지 않는다: 가까운 몇 개만 켜면 다가갈 때 빛이 바뀌어 보이고 캐릭터가 하얗게 뜬다.
+// 밤 공원의 밝기는 땅에 깔린 빛 웅덩이와 빛나는 랜턴·후광이 맡아, 어디서 보든 모든 가로등이 똑같이 보인다
+/** 후광·빛 웅덩이를 그리는 거리 (m). 그보다 먼 가로등은 안개에 묻힌다 */
+const LAMP_EFFECT_RANGE = 100;
+const BULB_OFF = new THREE.Color(0xb7b2a6), BULB_ON = new THREE.Color(0xffe4af);
 let nextLampUpdate = 0;
 function updateStreetLights(time, night, focus) {
-  for (const effect of streetLampEffects) {
-    effect.halo.material.opacity = 0.12 + 0.38 * night;
-    effect.pool.material.opacity = 0.30 * night;
-    effect.pool.visible = effect.halo.visible = night > 0.001;
+  for (const { light, glass } of lampBulbMaterials) {
+    light.color.lerpColors(BULB_OFF, BULB_ON, night);
+    glass.emissiveIntensity = 0.03 + 0.92 * night; // 밤엔 유리 전체가 전구처럼 빛난다
   }
   if (time >= nextLampUpdate || time < nextLampUpdate - 0.5) {
     nextLampUpdate = time + 0.5;
     for (const effect of streetLampEffects) effect.distance = focus ? (effect.position.x - focus.x) ** 2 + (effect.position.z - focus.z) ** 2 : 0;
-    streetLampEffects.sort((a, b) => a.distance - b.distance);
-    streetLights.forEach((light, i) => light.position.copy(streetLampEffects[i].position));
   }
-  streetLights.forEach((light) => { light.intensity = 0.48 * night; });
+  lampBeams.visible = night > 0.001; lampBeamMaterial.uniforms.uOpacity.value = 0.42 * night;
+  for (const effect of streetLampEffects) {
+    const shown = night > 0.001 && effect.distance < LAMP_EFFECT_RANGE ** 2;
+    effect.pool.visible = shown; effect.pool.material.opacity = 0.45 * night;
+    for (const halo of effect.halos) { halo.visible = shown; halo.material.opacity = 0.75 * night; }
+  }
 }
 
     // 눈덩이가 맞은 자리를 줄기·바위 겉면에 붙이려고 (main.js splatSnow) 나무·바위 자리와 크기를 내보낸다

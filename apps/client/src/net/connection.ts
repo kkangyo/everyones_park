@@ -24,6 +24,14 @@ export async function joinPark(token: string, look?: string): Promise<ParkRoom> 
   return configureReconnection((await client.joinOrCreate(ROOM_NAME, look ? { look } : {})) as ParkRoom);
 }
 
+/**
+ * 끊겼던 자리로 되돌아간다: 서버가 3분(RECONNECT_GRACE_SEC) 동안 맡아 두는 내 캐릭터에 room.reconnectionToken 으로 다시 붙는다.
+ * 자동 재접속이 포기했을 때와, 휴대폰이 뒤에서 페이지를 지웠다가 다시 불러왔을 때 쓴다. 맡아 둔 자리가 없으면 오류
+ */
+export async function resumePark(reconnectionToken: string): Promise<ParkRoom> {
+  return configureReconnection((await client.reconnect(reconnectionToken)) as ParkRoom);
+}
+
 /** 채널 목록에서 고른 채널로 들어간다 (6-4). 꽉 찼거나 없어졌으면 오류 */
 export async function joinChannel(token: string, roomId: string, look?: string): Promise<ParkRoom> {
   client.auth.token = token;

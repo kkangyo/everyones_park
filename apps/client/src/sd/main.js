@@ -96,7 +96,7 @@ import { ApiFailure, checkNickname, fetchChannels, fetchRandomNickname, fetchSta
 import { ParkSound } from "../audio/ParkSound";
 import { AnimalFeedback } from "../audio/AnimalFeedback";
 import { CREDITS, CREDITS_CHANGES } from "../assets";
-import { joinChannel, joinPark, stateCallbacks } from "../net/connection";
+import { joinChannel, joinPark, resumePark, stateCallbacks } from "../net/connection";
 import { checkHealth } from "../net/health";
 import { ServerClock, SnapshotBuffer } from "../net/Interpolation";
 import { LagSim } from "../net/LagSim";
@@ -832,8 +832,50 @@ function removeAnimal(id) {
 }
 function clearWorld() { for (const p of treatPieces) scene.remove(p.mesh); treatPieces.length = 0; for (const id of [...remotes.keys()]) removeRemote(id); for (const id of [...animals.keys()]) removeAnimal(id); for (const v of snowballs.values()) scene.remove(v.mesh); snowballs.clear(); for (const v of bigballs.values()) scene.remove(v.mesh); bigballs.clear(); for (const v of snowmen.values()) scene.remove(v.root); snowmen.clear(); for (const v of tongsViews.values()) { scene.remove(v.root); scene.remove(v.glow); } tongsViews.clear(); for (const v of duckViews.values()) scene.remove(v.root); duckViews.clear(); }
 
+// 끊겼을 때 3분 안에 돌아오면 같은 캐릭터로 이어지게 (서버 RECONNECT_GRACE_SEC 동안 자리를 맡아 둔다).
+// 휴대폰은 뒤로 간 페이지를 지웠다가 돌아올 때 새로 불러오기도 해서, 되돌아갈 열쇠(reconnectionToken)·계정을 이 탭(sessionStorage)에 적어 둔다
+const RESUME_KEY = "parkResume";
+function rememberSession() {
+  const room = net.room;
+  if (!room?.reconnectionToken || net.status !== "online") return;
+  try { sessionStorage.setItem(RESUME_KEY, JSON.stringify({ room: room.reconnectionToken, user: net.user, token: net.token, nick: state.nick, at: Date.now() })); } catch {}
+}
+function forgetSession() { try { sessionStorage.removeItem(RESUME_KEY); } catch {} }
+/** 페이지를 새로 불러왔을 때: 3분 안에 끊긴 자리가 있으면 캐릭터 고르기 없이 바로 그 자리로 */
+async function resumeSavedSession() {
+  let saved = null; try { saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) || "null"); } catch {}
+  if (!saved?.room || !(Date.now() - saved.at < RECONNECT_GRACE_SEC * 1000)) { forgetSession(); return false; }
+  for (let tries = 0; tries < 3; tries++) {
+    try {
+      const room = await resumePark(saved.room);
+      Object.assign(net, { user: saved.user, token: saved.token }); state.nick = saved.nick || ""; $("tag").textContent = state.nick;
+      attachRoom(room); startPlay(); return true;
+    } catch (err) { console.warn("[net] 이전 자리로 돌아가기 실패", err); await new Promise((r) => setTimeout(r, 1500)); }
+  }
+  forgetSession(); return false;
+}
+/** 자동 재접속이 포기한 뒤에도 3분이 지나기 전까지 2초마다 맡아 둔 자리로 되돌아가 본다 */
+async function keepResuming(room, droppedAt) {
+  const token = room.reconnectionToken;
+  while (net.room === room && Date.now() - droppedAt < RECONNECT_GRACE_SEC * 1000) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (net.room !== room) return;
+    try {
+      const next = await resumePark(token);
+      if (net.room !== room) { void next.leave(); return; }
+      clearWorld(); follower.cancel(); pending = afterStand = null; tickAcc = 0;
+      attachRoom(next); return;
+    } catch (err) { console.info("[net] 다시 연결 시도 실패, 다시 해 봐요", err?.message ?? err); }
+  }
+  if (net.room !== room) return;
+  forgetSession();
+  Object.assign(net, { status: "offline", leaveCode: undefined, leaveReason: "disconnected" });
+  clearWorld(); closeMenu(); closeHandMenu();
+}
+
 function attachRoom(room) {
   Object.assign(net, { room, status: "online", leaveReason: undefined, leaveCode: undefined, clock: new ServerClock(), prediction: new Prediction() });
+  rememberSession();
   console.info(`[net] 채널 ${room.roomId} 접속 (${room.sessionId})`);
   const mine = () => net.room === room;
   const cb = stateCallbacks(room);
@@ -873,12 +915,12 @@ function attachRoom(room) {
   cb.onRemove("players", (_p, id) => net.lag.run(() => mine() && removeRemote(id)));
   room.onMessage(MSG.notice, (n) => net.lag.run(() => mine() && onNotice(n)));
   room.onMessage(MSG.announce, (m) => mine() && typeof m?.text === "string" && showAnnouncement(m.text));
-  let reconnectTimer;
+  let reconnectTimer, droppedAt = 0, gaveUp = false;
   room.onDrop(() => {
     if (!mine()) return;
     if (net.status !== "reconnecting") {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(() => { if (mine() && net.status === "reconnecting") void room.leave(); }, RECONNECT_GRACE_SEC * 1000);
+      clearTimeout(reconnectTimer); droppedAt = Date.now();
+      reconnectTimer = setTimeout(() => { if (mine() && net.status === "reconnecting") { gaveUp = true; void room.leave(); } }, RECONNECT_GRACE_SEC * 1000);
     }
     net.status = "reconnecting";
     keys.clear(); follower.cancel(); pending = afterStand = null; steer = joy = look = null; drawJoy();
@@ -898,13 +940,16 @@ function attachRoom(room) {
         net.prediction.reset(me.seq);
         onOwnState({ pos: { x: me.x, y: me.y }, seq: me.seq }, true);
       }
-      net.status = "online";
+      net.status = "online"; rememberSession();
     });
   });
   room.onLeave((code) => {
     clearTimeout(reconnectTimer);
     if (!mine()) return;
     const leaveReason = code === CLOSE_CODE.duplicateLogin ? "duplicateLogin" : code === CLOSE_CODE.kicked ? "kicked" : "disconnected";
+    // 자동 재접속이 한 번 거절됐다고(서버가 아직 이전 연결이 끊긴 걸 모를 때 등) 바로 포기하지 않는다. 3분 안이면 맡아 둔 자리로 계속 되돌아가 본다
+    if (leaveReason === "disconnected" && !gaveUp && droppedAt && Date.now() - droppedAt < RECONNECT_GRACE_SEC * 1000) { void keepResuming(room, droppedAt); return; }
+    forgetSession();
     Object.assign(net, { status: "offline", leaveCode: code, leaveReason });
     clearWorld(); closeMenu(); closeHandMenu();
     // 같은 계정으로 다른 창에서 들어와 끊겼으면 저절로 다시 들어가지 않고(서로 밀어내지 않게) 여기서 계속할지 묻는다
@@ -1008,7 +1053,7 @@ function steerInput() {
 // 화면 아래쪽(CONTROL_ZONE.y 보다 아래)을 누르고 끌면: 왼쪽(CONTROL_ZONE.x 보다 왼쪽)은 조이스틱, 오른쪽은 시점 돌리기.
 // 조이스틱은 누른 자리를 가운데로 반투명하게 뜨고, 끄는 쪽으로 걷는다 (WASD 처럼 시점 기준: 위 = 화면 위쪽).
 // 위쪽을 끌면 지금처럼 손가락이 가리키는 땅 쪽으로 걷는다. 끌지 않고 떼면 어디서든 그곳으로 걸어가기
-const CONTROL_ZONE = { x: 0.5, y: 0.7 }, JOY_R = 44, JOY_DEAD = 10; // 아래 30% 만 (화면 조작 안내 #ctrlGuide 도 이 값으로 칠한다)
+const CONTROL_ZONE = { x: 0.5, y: 0.6 }, JOY_R = 44, JOY_DEAD = 10; // 아래 40% 만 (화면 조작 안내 #ctrlGuide 도 이 값으로 칠한다)
 const controlAt = (x, y) => (y <= innerHeight * CONTROL_ZONE.y ? null : x < innerWidth * CONTROL_ZONE.x ? "joy" : "look");
 let joy = null;
 function joyInput() {
@@ -1812,7 +1857,7 @@ const camTarget = state.pos.clone();
 const ART = 0.75 / 32; // 폴짝·덜덜 흔들림 단위 (예전 도트 시트 1픽셀)
 scene.background = new THREE.Color(0xdde2f2); scene.fog = new THREE.Fog(0xdde2f2, 30, 70);
 const dayPalette = { sky: new THREE.Color(0xdde2f2), top: new THREE.Color(0xdfe4ff), ground: new THREE.Color(0x8a7fb0), sun: new THREE.Color(0xfff0dc) };
-const nightPalette = { sky: new THREE.Color(0x414f70), top: new THREE.Color(0xbcc9eb), ground: new THREE.Color(0x7b7897), sun: new THREE.Color(0xc6d1ef) };
+const nightPalette = { sky: new THREE.Color(0x29324a), top: new THREE.Color(0xbcc9eb), ground: new THREE.Color(0x7b7897), sun: new THREE.Color(0xc6d1ef) };
 let daylightMode = "auto", daylight = parkDaylight(), nextDaylightUpdate = 0;
 if (DEV_KEYS) {
   $("timePreview").classList.remove("hidden");
@@ -1832,9 +1877,9 @@ function updateDaylight(nowMs) {
   scene.fog.color.copy(scene.background);
   skyLight.color.copy(nightPalette.top).lerp(dayPalette.top, daylight);
   skyLight.groundColor.copy(nightPalette.ground).lerp(dayPalette.ground, daylight);
-  skyLight.intensity = 0.48 + 0.07 * daylight;
+  skyLight.intensity = 0.31 + 0.24 * daylight; // 밤엔 어둡게 두고 밝기는 가로등이 맡는다 (낮 0.55 그대로)
   sun.color.copy(nightPalette.sun).lerp(dayPalette.sun, daylight);
-  sun.intensity = 0.34 + 0.36 * daylight;
+  sun.intensity = 0.2 + 0.5 * daylight;
 }
 const camS = { yaw: Math.PI / 4, pitch: 0.62, dist: 13, off: 0 };
 function resize() {
@@ -1862,7 +1907,8 @@ function updateCamera(dt) {
   // 고르는 화면은 아래 판이 가리지 않게 인형을 화면 위쪽에 둔다
   if (camS.off > 0.002) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * camS.off, innerWidth, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset();
   camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camUp.setFromMatrixColumn(camera.matrixWorld, 1);
-  scene.fog.near = camS.dist * 1.8 + 6; scene.fog.far = camS.dist * 4.5 + 22;
+  // 멀리 볼수록 더 보이되 너무 먼 곳까지는 안 보이게 (가장 멀리 물러나도 약 100m)
+  scene.fog.near = camS.dist * 1.3 + 5; scene.fog.far = camS.dist * 3.2 + 16;
   // 안개가 다 덮은 너머는 배경과 같은 색이라 그리지 않는다 (먼 나무·땅을 잘라 낸다)
   const far = Math.min(220, Math.ceil(scene.fog.far) + 2); if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
   // 그림자: 보이는 만큼만 좁게 잡고, 그림자 지도 한 칸 단위로 맞춰 걸을 때 떨리지 않게. '보통'은 두 프레임에 한 번 다시 그린다
@@ -1976,8 +2022,10 @@ addEventListener("keydown", (e) => {
   if (/^[1-9]$/.test(k)) { const i = +k - 1; if (menuTruck) $("foods").children[i]?.click(); else if (handSig !== null) $("handList").children[i]?.click(); else sendEmote(i); } });
 addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === "r" && aim?.kind === "key") finishAim(); });
 addEventListener("blur", () => keys.clear());
+addEventListener("pagehide", rememberSession);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
+  rememberSession();
   keys.clear(); follower.cancel(); pending = afterStand = null; steer = joy = look = null; drawJoy();
   sim.moving = false; sendInput(NO_INPUT);
 });
@@ -2099,7 +2147,7 @@ $("btnShop").onclick = orderHere; $("btnEat").onclick = eat; $("btnSit").onclick
 $("handClose").onclick = closeHandMenu; $("handMenu").addEventListener("click", (e) => { if (e.target.id === "handMenu") closeHandMenu(); });
 $("orderCancel").onclick = () => send(MSG.cancelOrder);
 $("menu").addEventListener("click", (e) => { if (e.target.id === "menu") closeMenu(); });
-$("rotL").onclick = () => rotateView(-Math.PI / 4, 0); $("rotR").onclick = () => rotateView(Math.PI / 4, 0); $("zoomIn").onclick = () => zoomBy(0.8); $("zoomOut").onclick = () => zoomBy(1.25); $("mapClose").onclick = closeMap;
+$("mapClose").onclick = closeMap;
 
 // 접속 상태 (왼쪽 위): 채널 번호·인원, 끊겼으면 이유. 누르면 채널 목록 (6-4)
 async function refreshHealth() { net.health = await checkHealth(); }
@@ -2432,8 +2480,11 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 /** 한 프레임의 게임 진행 (그리기 전까지) */
+let nextSessionSave = 0;
 function update(dt, now, nowMs) {
   updateDaylight(nowMs);
+  // 접속해 있는 동안 몇 초마다 '마지막으로 살아 있던 시각'을 적어 둔다 (휴대폰이 페이지를 지운 뒤 3분 안에 돌아왔는지 가늠)
+  if (nowMs >= nextSessionSave) { nextSessionSave = nowMs + 5000; rememberSession(); }
   world.update(now, 1 - daylight, camTarget);
   if (state.mode === "edit") return updateEdit(dt, now);
   // 고정 틱: 서버와 같은 간격으로 입력을 읽고, 예측 이동하고, 서버로 보낸다 (탭이 멈췄다 돌아와도 한 번에 5틱까지만)
@@ -2481,7 +2532,7 @@ function startEdit() {
   });
   toast("지도 편집 모드 · 클릭으로 하나씩 설치하고, 오른쪽 버튼으로 끌어 화면을 옮겨요", 4000);
 }
-resize(); if (EDIT_MODE) startEdit(); else openPick("enter");
+resize(); if (EDIT_MODE) startEdit(); else if (!(await resumeSavedSession())) openPick("enter");
 requestAnimationFrame(frame);
 // 첫 그림이 나온 뒤 불러오는 화면을 걷는다
 requestAnimationFrame(() => { $("boot").classList.add("done"); setTimeout(() => $("boot").remove(), 500); });

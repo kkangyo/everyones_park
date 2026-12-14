@@ -24,6 +24,7 @@
     "check:animal-sounds": "tsx scripts/check-animal-feedback.ts",
     "check:dogs": "tsx scripts/check-park-dogs.ts",
     "place:dogs": "tsx scripts/place-park-dogs.ts",
+    "place:lamps": "tsx scripts/place-street-lamps.ts",
     "check:cats": "tsx scripts/check-park-cats.ts && tsx scripts/check-cat-encounters.ts",
     "gen:food": "tsx scripts/gen-placeholder-food.ts",
     "gen:food-art": "tsx scripts/assemble-food-art.ts",

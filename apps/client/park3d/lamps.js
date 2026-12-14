@@ -11,16 +11,20 @@
     { id: "triple", name: "세 갈래 랜턴", color: 0x514742 },
     { id: "modern", name: "청록 꽃봉오리형", color: 0x28756e },
   ];
-  function create(THREE, id = "basic") {
+  // lift: 기둥만 이만큼(m) 길게 늘인다. 머리(랜턴·팔) 모양과 크기는 그대로 위로 올라간다
+  function create(THREE, id = "basic", lift = 0) {
     const style = styles.find((s) => s.id === id) || styles[0], root = new THREE.Group();
     const metal = new THREE.MeshLambertMaterial({ color: style.color });
+    // 전구·유리는 낮에는 꺼진 색, 밤에는 켜진 색으로 world.js 가 바꾼다 (userData.bulbMaterials)
     const light = new THREE.MeshBasicMaterial({ color: 0xffe4af });
-    const glass = new THREE.MeshLambertMaterial({ color: 0xc8e5df, emissive: 0x6c5731, emissiveIntensity: 0.45 });
+    const glass = new THREE.MeshLambertMaterial({ color: 0xc8e5df, emissive: 0xffc46e, emissiveIntensity: 0.2 });
     function mesh(geo, mat, x, y, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = mat === metal; m.receiveShadow = true; root.add(m); return m; }
     const cylinder = (rt, rb, h, x, y, mat = metal, sides = 10) => mesh(new THREE.CylinderGeometry(rt, rb, h, sides), mat, x, y);
     const ball = (r, x, y, mat = metal) => mesh(new THREE.SphereGeometry(r, 10, 8), mat, x, y);
     function bar(a, b, r = 0.025) { const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), delta = end.clone().sub(start); const m = mesh(new THREE.CylinderGeometry(r, r, delta.length(), 6), metal, ...start.clone().add(end).multiplyScalar(0.5).toArray()); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()); }
+    const bulbs = [];
     function lantern(x, y, ornate = false) {
+      bulbs.push([x, y, 0]);
       cylinder(0.14, 0.09, 0.34, x, y, glass, ornate ? 6 : 4);
       cylinder(0.16, 0.10, 0.06, x, y - 0.19);
       cylinder(0.035, 0.23, 0.18, x, y + 0.27, metal, ornate ? 6 : 4);
@@ -33,13 +37,14 @@
       cylinder(0.05, 0.07, 1.9, 0, 0.95);
       mesh(new THREE.BoxGeometry(0.28, 0.32, 0.28), metal, 0, 2);
       mesh(new THREE.BoxGeometry(0.205, 0.245, 0.29), light, 0, 2);
-      root.userData.lightHeight = 2; return root;
+      root.userData.lightHeight = 2; root.userData.bulbs = [[0, 2, 0]]; root.userData.bulbMaterials = { light, glass }; return root;
     }
     cylinder(0.18, 0.23, 0.09, 0, 0.045);
     cylinder(0.07, 0.17, 0.35, 0, 0.22);
     const top = ["hanging", "twin", "triple"].includes(style.id) ? 2.65 : 2.35;
-    cylinder(0.035, 0.065, top - 0.32, 0, (top + 0.32) / 2);
-    for (const y of [0.4, 1.45, 2.18]) cylinder(0.075, 0.075, 0.045, 0, y);
+    cylinder(0.035, 0.065, top + lift - 0.32, 0, (top + lift + 0.32) / 2);
+    for (const y of [0.4, 1.45 + lift / 2, 2.18 + lift]) cylinder(0.075, 0.075, 0.045, 0, y);
+    const head = root.children.length;
     if (style.id === "globe") {
       ball(0.18, 0, 2.53, glass); cylinder(0.04, 0.24, 0.11, 0, 2.77); ball(0.045, 0, 2.86);
       for (const x of [-0.15, 0.15]) bar([0, 2.31, 0], [x, 2.65, 0], 0.018);
@@ -60,7 +65,10 @@
       lantern(0, 2.64, true);
       for (const sign of [-1, 1]) { bar([0, 2.15, 0], [sign * 0.43, 2.3, 0], 0.035); bar([sign * 0.43, 2.3, 0], [sign * 0.48, 2.51, 0], 0.03); lantern(sign * 0.48, 2.67); }
     } else lantern(0, 2.56, style.id === "ornate");
-    root.userData.lightHeight = 2.5;
+    root.children.slice(head).forEach((m) => { m.position.y += lift; });
+    root.userData.lightHeight = 2.5 + lift;
+    root.userData.bulbs = (bulbs.length ? bulbs : [[0, 2.5, 0]]).map(([x, y, z]) => [x, y + lift, z]);
+    root.userData.bulbMaterials = { light, glass };
     return root;
   }
   function dispose(root) {

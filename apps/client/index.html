@@ -24,8 +24,6 @@
   .bar button { background: transparent; border-radius: 11px; padding: 8px 10px; font-size: 14px; white-space: nowrap; }
   .bar button.on { background: var(--on); color: var(--on-ink); }
   #top { left: 12px; top: calc(env(safe-area-inset-top) + 12px); }
-  #rot button { min-width: 34px; font-size: 17px; padding: 6px 7px; }
-  #rotL, #rotR { font-family: system-ui, sans-serif; font-size: 21px; line-height: 1; } /* Jua 에는 화살표 글자가 없어 작게 나온다 */
   #top a { display: flex; align-items: center; border-radius: 11px; padding: 8px 10px; font-size: 14px; color: inherit; text-decoration: none; white-space: nowrap; }
   /* 불러오는 화면 · 실패 안내 */
   #boot { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #2b2840; color: #fff; text-align: center; transition: opacity .4s; }
@@ -212,7 +210,7 @@
 <button id="status" class="hidden"></button>
 <div id="channels" class="panel hidden"></div>
 <div id="side" class="hud collapsed">
-  <button id="sideToggle" type="button" aria-expanded="false" aria-controls="sideTop sideBtns timePreview rot" aria-label="지도와 화면 도구 펼치기">지도·도구 ▾</button>
+  <button id="sideToggle" type="button" aria-expanded="false" aria-controls="sideTop sideBtns timePreview" aria-label="지도와 화면 도구 펼치기">지도·도구 ▾</button>
   <div id="sideTop"><div id="today" class="hidden"></div><div id="mini" role="button" aria-label="지도 크게 보기"><canvas id="miniCanvas"></canvas><small>● 나 ■ 간식 트럭</small></div></div>
   <div id="sideBtns"><button id="muteBtn" aria-label="소리 켜기·끄기">🔊</button><button id="settingsBtn">⚙️ 설정</button></div>
   <div id="timePreview" class="hidden" role="group" aria-label="시간 미리보기">
@@ -221,7 +219,6 @@
     <button type="button" data-time="day" aria-pressed="false">낮</button>
     <button type="button" data-time="night" aria-pressed="false">밤</button>
   </div>
-  <div class="bar" id="rot"><button id="rotL" aria-label="왼쪽으로 돌리기">↺</button><button id="rotR" aria-label="오른쪽으로 돌리기">↻</button><button id="zoomOut" aria-label="축소">－</button><button id="zoomIn" aria-label="확대">＋</button></div>
 </div>
 <div id="settings" class="panel hidden"></div>
 <div id="playerMenu" class="panel hidden"><b id="pmName"></b><button id="pmHide">숨기기</button></div>
