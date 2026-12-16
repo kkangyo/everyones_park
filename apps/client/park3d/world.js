@@ -1101,6 +1101,16 @@ for (const o of layer("trucks").objects) {
 }
 
 mergeLampBeams();
+// ───────── 공원 가운데 큰 크리스마스 트리 (christmas-tree.js) ─────────
+// 지도 landmarks "central-garden"(겨울 원형 정원) 가운데. 레퍼런스 그림과 같은 정면은 남쪽 입구 쪽(+Z)을 본다.
+// 밑동 둘레는 지도 obstacles 로 막혀 있다 (scripts/add-christmas-tree.ts). 아래 가지가 땅에 닿게 조금 묻는다
+const xmasAt = layer("landmarks")?.objects?.find((o) => o.name === "central-garden");
+const christmasTree = xmasAt && window.ParkChristmasTree && renderer ? window.ParkChristmasTree.create(THREE, renderer) : null;
+if (christmasTree) {
+  const x = xmasAt.x / 32, z = xmasAt.y / 32;
+  christmasTree.root.position.set(x, heightAt(x, z) - 0.12, z); scene.add(christmasTree.root);
+  christmasTree.ready.catch((error) => { if (!disposed) console.error("Failed to load christmas tree", error); });
+}
 // 가로등은 실제 조명(PointLight)을 쓰지 않는다: 가까운 몇 개만 켜면 다가갈 때 빛이 바뀌어 보이고 캐릭터가 하얗게 뜬다.
 // 밤 공원의 밝기는 땅에 깔린 빛 웅덩이와 빛나는 랜턴·후광이 맡아, 어디서 보든 모든 가로등이 똑같이 보인다
 /** 후광·빛 웅덩이를 그리는 거리 (m). 그보다 먼 가로등은 안개에 묻힌다 */
@@ -1130,8 +1140,10 @@ function updateStreetLights(time, night, focus) {
       waterMaterial.uniforms.uTime.value = time;
       waterMaterial.uniforms.uNight.value = night;
       updateStreetLights(time, night, focus);
+      christmasTree?.update(time, night);
     }, dispose() {
       disposed = true;
+      christmasTree?.dispose();
       shopLibrary.dispose();
       const geometries = new Set(), materials = new Set(), textures = new Set();
       root.traverse((o) => { if (o.geometry) geometries.add(o.geometry); if (o.isInstancedMesh) o.dispose(); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m) materials.add(m); });

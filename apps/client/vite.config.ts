@@ -8,6 +8,7 @@ import { mapEditPlugin } from "./map-edit-plugin.ts";
 const NOT_SHIPPED = [
   /(^|\/)[^/]*_[^/]*\.glb$/, // Meshy 에서 받은 원본 모델 (이름에 _). 게임은 줄인 모델(이름에 - 만)을 쓴다
   /^sprites\/snowmen\//, // 눈사람 시안 그림·생성 프롬프트
+  /^christmas-tree\//, // 크리스마스 트리 부품 원본·레퍼런스 그림 (게임은 models/xmas-*.glb)
   /^maps\/\.backup\//,
 ];
 function dropUnshipped(): Plugin {

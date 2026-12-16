@@ -43,3 +43,5 @@ assets/models/Meshy_*.glb
 assets/models/meshy_*.glb
 # Meshy 원본 모델 (게임용으로 줄인 것만 assets/models/ 에 커밋한다. 예: scripts/split-duck-tongs.mjs)
 assets/sprites/**/Meshy_*.glb
+# 크리스마스 트리 Meshy 원본 부품·레퍼런스 그림 (수백 MB, 로컬 전용). 게임은 scripts/optimize-christmas-tree.mjs 로 줄인 assets/models/xmas-*.glb 를 쓴다
+assets/christmas-tree/
