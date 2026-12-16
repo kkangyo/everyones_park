@@ -1891,6 +1891,63 @@ addEventListener("resize", resize);
 sun.shadow.mapSize.set(QUAL.shadow, QUAL.shadow);
 const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), tmp = new THREE.Vector3(), want = new THREE.Vector3(), lastPos = state.pos.clone(), vel = new THREE.Vector3();
 let shadowTick = 0;
+// 가림 막기: 캐릭터와 카메라 사이를 가게(포장마차·트럭) 모델이 가리면, 가린 곳 바로 앞까지 카메라를 당겨 캐릭터가 보이게 한다.
+// 0.1초마다 발·가운데·머리 높이에서 카메라 쪽으로 광선을 쏴 보고, 가까워질 땐 빠르게·다시 물러날 땐 천천히 움직인다.
+// 지붕 아래(포장마차 안 의자 등)에 들어가 있으면 카메라를 지붕보다 낮게 두되, 너무 코앞으로 붙지 않게 COMFY 거리만큼은 떨어지도록 내려다보는 각도를 낮춘다.
+// 나무 등은 넣지 않는다 (숲에서 계속 들락거리지 않게)
+const occl = { ray: new THREE.Raycaster(), dist: 13, want: 13, pitch: 0.62, pitchWant: 0.62, next: 0, MIN: 1.2, GAP: 0.35, COMFY: 3.2, LOW: 0.12, UP: new THREE.Vector3(0, 1, 0), LIFT: [-0.4, 0, 0.6], from: new THREE.Vector3(), dir: new THREE.Vector3() };
+// 가게 모델은 정점 위치를 정수로 줄여 저장(KHR_mesh_quantization)해서, 이 three.js(r128) 의 광선 검사가 제자리를 못 읽는다.
+// 모델을 다 불러오면 한 번만 실제 좌표(월드)로 풀어 낸 검사용 덩어리를 만들어 둔다 (화면에는 그리지 않는다). 비춰 보이는 비닐 막·전구 빛은 뺀다
+function occlusionProxy(group) {
+  group.updateMatrixWorld(true);
+  const out = [], v = new THREE.Vector3();
+  group.traverse((o) => {
+    if (!o.isMesh || o.visible === false) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m?.transparent && m.opacity < 0.6) return; // 비춰 보이는 비닐 막 등은 가리지 않는다
+    const pos = o.geometry.attributes.position, index = o.geometry.index, arr = pos.isInterleavedBufferAttribute ? pos.data.array : pos.array;
+    const k = !pos.normalized ? 1 : arr instanceof Int8Array ? 1 / 127 : arr instanceof Uint8Array ? 1 / 255 : arr instanceof Int16Array ? 1 / 32767 : arr instanceof Uint16Array ? 1 / 65535 : 1;
+    const n = index ? index.count : pos.count;
+    for (let t = 0; t < n; t++) {
+      const i = index ? index.getX(t) : t;
+      v.set(Math.max(-1, pos.getX(i) * k), Math.max(-1, pos.getY(i) * k), Math.max(-1, pos.getZ(i) * k)).applyMatrix4(o.matrixWorld);
+      out.push(v.x, v.y, v.z);
+    }
+  });
+  const geometry = new THREE.BufferGeometry(); geometry.setAttribute("position", new THREE.Float32BufferAttribute(out, 3)); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); mesh.updateMatrixWorld(true);
+  return mesh;
+}
+/** 지금 시점(yaw·pitch, 거리 maxDist)에서 가게에 가리지 않는 카메라 거리와 내려다보는 각도 */
+function occludedView(maxDist, yaw, pitch) {
+  const { ray, from, dir } = occl, near = [];
+  for (const tr of trucks) {
+    const status = tr.group.userData.modelStatus ?? "none";
+    if (!tr.occMesh || tr.occStatus !== status) { tr.occMesh?.geometry.dispose(); tr.occMesh = occlusionProxy(tr.group); tr.occStatus = status; }
+    const sphere = tr.occMesh.geometry.boundingSphere;
+    if (camTarget.distanceTo(sphere.center) <= sphere.radius + maxDist) near.push(tr.occMesh);
+  }
+  // 지붕 아래면: 지붕까지 높이
+  let roof = Infinity;
+  for (const mesh of near) {
+    const b = mesh.geometry.boundingBox;
+    if (camTarget.x <= b.min.x || camTarget.x >= b.max.x || camTarget.z <= b.min.z || camTarget.z >= b.max.z) continue;
+    ray.set(camTarget, occl.UP); ray.near = 0.2; ray.far = 8;
+    const hit = ray.intersectObject(mesh)[0]; if (hit) roof = Math.min(roof, hit.distance);
+  }
+  if (roof < Infinity) pitch = Math.max(occl.LOW, Math.min(pitch, Math.asin(Math.min(1, Math.max(0, roof - occl.GAP) / occl.COMFY))));
+  dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  let best = maxDist;
+  if (roof < Infinity) best = Math.min(best, (roof - occl.GAP) / Math.max(0.05, dir.y));
+  for (const mesh of near) for (const lift of occl.LIFT) {
+    from.copy(camTarget).y += lift;
+    ray.set(from, dir); ray.near = 0.3; ray.far = maxDist;
+    if (!ray.ray.intersectsBox(mesh.geometry.boundingBox)) continue;
+    const hit = ray.intersectObject(mesh)[0];
+    if (hit) best = Math.min(best, hit.distance - occl.GAP);
+  }
+  return { dist: Math.max(occl.MIN, best), pitch };
+}
 function updateCamera(dt) {
   if (dt > 0) { tmp.subVectors(state.pos, lastPos).divideScalar(dt).setY(0); if (tmp.lengthSq() > 36) tmp.set(0, 0, 0); vel.lerp(tmp, 1 - Math.exp(-dt * 3)); } lastPos.copy(state.pos);
   const pick = state.mode === "pick", k = 1 - Math.exp(-dt * 6);
@@ -1899,9 +1956,17 @@ function updateCamera(dt) {
   camTarget.lerp(want, 1 - Math.exp(-dt * (pick ? 6 : 4.5)));
   camS.yaw = turn(camS.yaw, pick ? yawOf("down") : view.yawT, k * 1.2); camS.pitch = ease(camS.pitch, pick ? 0.14 : view.pitchT, k * 1.2);
   camS.dist = ease(camS.dist, pick ? 5.6 : view.distT, k); camS.off = ease(camS.off, pick ? 0.14 : 0, k);
-  CAM_DIR.set(Math.sin(camS.yaw) * Math.cos(camS.pitch), Math.sin(camS.pitch), Math.cos(camS.yaw) * Math.cos(camS.pitch));
+  let camDist = camS.dist, camPitch = camS.pitch;
+  if (state.mode === "play") {
+    const nowMs = performance.now();
+    if (nowMs >= occl.next) { occl.next = nowMs + 100; const v = occludedView(camS.dist, camS.yaw, camS.pitch); occl.want = v.dist; occl.pitchWant = v.pitch; }
+    occl.dist = Math.min(camS.dist, ease(occl.dist, occl.want, 1 - Math.exp(-dt * (occl.want < occl.dist ? 12 : 2.5))));
+    occl.pitch = Math.min(camS.pitch, ease(occl.pitch, occl.pitchWant, 1 - Math.exp(-dt * (occl.pitchWant < occl.pitch ? 8 : 2.5))));
+    camDist = Math.min(camDist, occl.dist); camPitch = Math.min(camPitch, occl.pitch);
+  } else { occl.dist = camS.dist; occl.pitch = camS.pitch; }
+  CAM_DIR.set(Math.sin(camS.yaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camS.yaw) * Math.cos(camPitch));
   VIEW_T.set(Math.sin(camS.yaw), Math.cos(camS.yaw)); VIEW_R.set(Math.cos(camS.yaw), -Math.sin(camS.yaw));
-  camera.position.copy(camTarget).addScaledVector(CAM_DIR, camS.dist);
+  camera.position.copy(camTarget).addScaledVector(CAM_DIR, camDist);
   // 낮게 내려 보면 카메라가 언덕·눈 둔덕 속으로 들어가지 않게 땅 위에 둔다
   camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.35); camera.lookAt(camTarget);
   // 고르는 화면은 아래 판이 가리지 않게 인형을 화면 위쪽에 둔다
