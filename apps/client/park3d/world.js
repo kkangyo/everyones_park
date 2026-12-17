@@ -880,7 +880,7 @@ const truckModelLoads = [];
 const SHOP_H = 6.15;
 const TRUCK_MODELS = {
   drink: { url: "/models/winter-food-truck-tea-optimized.glb", interior: true },
-  bungeoppang: { url: "/models/winter-bungeoppang-shop-optimized.glb" },
+  bungeoppang: { url: "/models/winter-bungeoppang-shop-optimized.glb", selfLitInterior: { x: 0.38, y: [0.15, 0.8], z: [-0.8, 0.05], color: [0.42, 0.3, 0.18], lift: 0.45, night: 0.6 } },
   eomuk: { url: "/models/winter-street-food-stall-optimized.glb", wings: 4.45, stringLights: true, selfLitInterior: true, vinylCurtains: true },
   hotteok: { url: "/models/winter-hotteok-cart-optimized.glb", width: 7.1, metalness: 0.35, lamps: [[-0.25, 0.62, 0.15], [0, 0.62, 0.05], [0.25, 0.62, 0.15]] },
 };
@@ -965,7 +965,12 @@ function lightShopInterior(model, parent, size, { lamps, metalness = 1 }) {
   }
 }
 // 포장마차 내부만 자체 발광으로 채운다. 실제 광원을 쓰지 않아 손님·주변은 밝아지지 않는다.
-function lightStallInterior(model, parent, size) {
+// area: 밝힐 곳 (가게 크기 대비. x = 좌우 절반 폭, y·z = [시작, 끝], color = 더할 빛, lift = 거의 검은 색을 밝게 끌어올리기 0~1,
+// night = 밤에 빛을 이만큼 더 (해·하늘빛이 빠져 어두워지는 만큼 채운다)). true 면 어묵 포장마차 기본값
+const STALL_INTERIOR = { x: 1, y: [0.22, 0.65], z: [-0.35, 0.05], color: [0.65, 0.42, 0.2], lift: 0, night: 0 };
+const stallNight = { value: 0 }; // 0 낮 ~ 1 밤 (update 가 바꾼다)
+function lightStallInterior(model, parent, size, area) {
+  const { x, y, z, color, lift = 0, night = 0 } = area === true ? STALL_INTERIOR : area, f = (v) => v.toFixed(3);
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
     for (const material of (Array.isArray(mesh.material) ? mesh.material : [mesh.material])) {
@@ -974,19 +979,22 @@ function lightStallInterior(model, parent, size) {
         shader.uniforms.stallOrigin = { value: parent.position };
         shader.uniforms.stallSize = { value: size };
         shader.uniforms.stallYaw = { value: parent.rotation.y };
+        shader.uniforms.stallNight = stallNight;
         shader.vertexShader = `uniform vec3 stallOrigin; uniform vec3 stallSize; uniform float stallYaw; varying vec3 vStallPosition;\n${shader.vertexShader}`
           .replace("#include <worldpos_vertex>", `#include <worldpos_vertex>
             vec3 stallOffset = (modelMatrix * vec4(transformed, 1.0)).xyz - stallOrigin;
             vStallPosition = vec3(stallOffset.x * cos(stallYaw) - stallOffset.z * sin(stallYaw), stallOffset.y,
               stallOffset.x * sin(stallYaw) + stallOffset.z * cos(stallYaw)) / stallSize;`);
-        shader.fragmentShader = `varying vec3 vStallPosition;\n${shader.fragmentShader}`
+        shader.fragmentShader = `uniform float stallNight; varying vec3 vStallPosition;\n${shader.fragmentShader}`
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-            float stallInterior = smoothstep(0.22, 0.35, vStallPosition.y)
-              * (1.0 - smoothstep(0.55, 0.65, vStallPosition.y))
-              * smoothstep(-0.35, 0.05, vStallPosition.z);
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.65, 0.42, 0.20) * stallInterior;`);
+            float stallInterior = smoothstep(${f(y[0])}, ${f(y[0] + 0.13)}, vStallPosition.y)
+              * (1.0 - smoothstep(${f(y[1] - 0.1)}, ${f(y[1])}, vStallPosition.y))
+              * smoothstep(${f(z[0])}, ${f(z[1])}, vStallPosition.z)
+              * (1.0 - smoothstep(${f(x - 0.04)}, ${f(x)}, abs(vStallPosition.x)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, sqrt(diffuseColor.rgb) + vec3(0.1, 0.06, 0.035), ${f(lift)} * stallInterior);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(${color.map(f).join(", ")}) * stallInterior * (1.0 + ${f(night)} * stallNight);`);
       };
-      material.customProgramCacheKey = () => "winter-stall-self-lit-interior-v1";
+      material.customProgramCacheKey = () => `winter-stall-self-lit-interior-v3-${x}-${y}-${z}-${color}-${lift}-${night}`;
       material.needsUpdate = true;
     }
   });
@@ -1079,7 +1087,7 @@ for (const o of layer("trucks").objects) {
       t.add(model); fallback.visible = false;
       if (modelDef.interior) lightTruckInterior(model, t, size.x * scale);
       if (modelDef.lamps) lightShopInterior(model, t, size.clone().multiplyScalar(scale), modelDef);
-      if (modelDef.selfLitInterior) lightStallInterior(model, t, size.clone().multiplyScalar(scale));
+      if (modelDef.selfLitInterior) lightStallInterior(model, t, size.clone().multiplyScalar(scale), modelDef.selfLitInterior);
       if (modelDef.stringLights) addStallStringLights(t, size.clone().multiplyScalar(scale));
       if (modelDef.vinylCurtains) addStallVinylCurtains(t, size.clone().multiplyScalar(scale));
       t.userData.labelHeight = size.y * scale + 0.3;
@@ -1139,6 +1147,7 @@ function updateStreetLights(time, night, focus) {
     return { root, heightAt, editHeightAt, treeSpots, rockSpots, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time, night = 0, focus) {
       waterMaterial.uniforms.uTime.value = time;
       waterMaterial.uniforms.uNight.value = night;
+      stallNight.value = night;
       updateStreetLights(time, night, focus);
       christmasTree?.update(time, night);
     }, dispose() {

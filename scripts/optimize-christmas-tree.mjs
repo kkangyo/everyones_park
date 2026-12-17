@@ -20,6 +20,8 @@ const PARTS = {
   star: { file: "Meshy_Christmas_Tree_Topper_Star.glb", triangles: 6000, error: 0.004, color: 1024, data: 512 },
   // 리본은 가까이서 벨벳 결이 보이게 텍스처를 크게
   bow: { file: "Meshy_Red_Velvet_Christmas_Ribbon.glb", triangles: 4000, error: 0.004, color: 2048, data: 1024 },
+  // 트리 옆 선물 상자 더미. 가까이 걸어가 보는 소품이라 리본·포장지 무늬가 보이게 (UV 이음매가 많아 오차를 올려도 10만 개 밑으로 잘 안 줄어든다)
+  gift: { file: "Meshy_Festive_Gift_Tower.glb", triangles: 100000, error: 0.004, color: 2048, data: 1024 },
   "ball-red-gloss": { file: "Meshy_Red_Glossy_Ornament_Ball.glb", triangles: 900, error: 0.006, color: 512, data: 256 },
   "ball-red-matte": { file: "Meshy_Red_Matte_Ornament_Ball.glb", triangles: 900, error: 0.006, color: 512, data: 256 },
   "ball-gold-gloss": { file: "Meshy_Gold_Glossy_Ornament_Ball.glb", triangles: 900, error: 0.006, color: 512, data: 256 },

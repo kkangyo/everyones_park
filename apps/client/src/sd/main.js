@@ -224,7 +224,8 @@ const DEFAULT_LOOK = { hair: "long", outfit: "coat", hairColor: "milk", outfitCo
 const lookKey = (l) => [l.hair, l.outfit, l.hairColor, l.outfitColor, l.hat, l.hatColor, l.scarf, l.scarfStyle, l.scarfPattern].join(".");
 // ───────── 고양이 인형 도구 ─────────
 // 뒤집은 껍질(외곽선)을 둘러 귀여운 인형처럼 보이게 한다. 선 굵기는 거리와 상관없이 화면에서 비슷하게
-const OUTLINE = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: 0.0021 }, uC: { value: new THREE.Color(0x3d3352) } },
+// 화각 30° 카메라에서 화면 높이 기준 0.002 (GLB 고양이 외곽선 uW 와 같은 굵기) = 0.002 / tan(15°)⁻¹
+const OUTLINE = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uW: { value: 0.00054 }, uC: { value: new THREE.Color(0x3d3352) } },
   vertexShader: "uniform float uW; void main(){ vec4 vp = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vp.xyz += n * uW * max(-vp.z, 2.0); gl_Position = projectionMatrix * vp; }",
   fragmentShader: "uniform vec3 uC; void main(){ gl_FragColor = vec4(uC, 1.0); }" });
 const noRay = () => {};
@@ -246,7 +247,7 @@ const pivot = (x, y, z, p) => { const g = new THREE.Group(); g.position.set(x, y
 // ───────── Meshy 인형: 뼈대가 든 GLB 하나를 사람마다 복제해 입힌다 ─────────
 // 인형 네 벌(마루 meshy-child · 하늘 meshy-woman · 펭귄 meshy-penguin, 각 약 360~420KB · 알파카 meshy-alpaca 1.5MB): 텍스처 512 JPEG · 좌표 양자화 · meshopt 압축. 동작 idle · walk · run · sit(의자에 앉기) · wave(한 손 안녕).
 // 곱슬머리(meshy-child)는 Meshy 웹에서 받은 동작 묶음이라 jump 가 더 있다: 폴짝은 jump 동작으로. (wave 가 없는 인형은 팔 뼈를 돌려 안녕한다)
-// 어느 인형을 입을지는 꾸미기 값의 머리 모양으로 정한다 (curly·short = 마루, penguin = 펭귄, alpaca = 알파카, 그 밖(roller·long…) = 하늘). 서버의 꾸미기 키 형식을 그대로 쓰려고.
+// 어느 인형을 입을지는 꾸미기 값의 머리 모양으로 정한다 (curly·short = 마루, penguin = 펭귄, alpaca = 알파카, sheep = 양, 그 밖(roller·long…) = 하늘). 서버의 꾸미기 키 형식을 그대로 쓰려고.
 // idle 은 안녕 동작의 첫 장면(정면을 보고 두 발을 나란히, 두 팔은 내림) 한 장면이다 (Meshy Idle 은 둘러보며 한 발이 앞에 있어서).
 // 만들 때 손본 것: 걷기·뛰기의 엉덩이·허리 흔들림을 줄였고, 머리카락은 머리 뼈만 따라가게 했다 (팔을 들어도 옆머리가 끌려가지 않게).
 // 키 1m 로 만들었고 발 = 원점, +z 를 본다. 뼈대(Armature)에 0.01 배율이 걸려 있어 뼈 좌표는 cm.
@@ -269,13 +270,17 @@ const DOLL_KINDS = {
   // 동작은 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
   // 앉기는 좌판 높이에 맞춰 6cm 올리고, 모델의 뒤로 치우친 골반을 4cm 앞으로 맞춘다.
   alpaca: { file: "/models/meshy-alpaca.glb", head: 1, scale: 1 / 1.7, wide: 1, h: 1.7, boneUnit: 1, sit: { down: -0.06, fwd: 0.04 } },
+  // 말 모자 쓴 양(scripts/build-sheep-doll.mjs): 다리를 몸 밑으로 모아 세우면 키 1.28 이 되어 여자 인형 키로 줄인다. 동작은 알파카처럼 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
+  // 앉기는 엉덩이 닿는 높이·엉덩이 관절 앞뒤 자리를 알파카에 맞춰 3.2cm 올리고 6.5cm 뒤로 뺀다
+  // 쓰다듬기: 팔(약 0.24m)이 동물 머리에 닿지 않고 큰 머리·목도리 밑으로 뻗어 가려져서, 손을 바깥으로 0.3m·위로 0.16m 내민다 (pet)
+  sheep: { file: "/models/meshy-sheep.glb", head: 1, scale: 1 / 1.28, wide: 1, h: 1.28, sit: { down: -0.032, fwd: -0.065 }, pet: { out: 0.3, up: 0.16 } },
 };
 // 여자·남자 인형은 뺐다: 예전 꾸미기 값(짧은 머리 = 남자)은 마루, 그 밖(긴 머리 = 여자)은 하늘로 입힌다
-const dollKind = (l) => (l.hair === "short" || l.hair === "curly" ? "curly" : l.hair === "penguin" ? "penguin" : l.hair === "alpaca" ? "alpaca" : "roller");
+const dollKind = (l) => (l.hair === "short" || l.hair === "curly" ? "curly" : ["penguin", "alpaca", "sheep"].includes(l.hair) ? l.hair : "roller");
 const buildPerson = (l) => buildDoll(dollKind(l));
-// 처음 화면에서 고르는 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 (지난번에 고른 쪽을 기억한다)
+// 처음 화면에서 고르는 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 · 양 (지난번에 고른 쪽을 기억한다)
 // 순서는 index.html #genderTabs 의 data-i 와 같다
-const DOLL_PICKS = ["curly", "roller", "penguin", "alpaca"].map((hair) => ({ look: { ...DEFAULT_LOOK, hair } }));
+const DOLL_PICKS = ["curly", "roller", "penguin", "alpaca", "sheep"].map((hair) => ({ look: { ...DEFAULT_LOOK, hair } }));
 // 앉기 동작은 엉덩이를 6cm 내리고 19cm 뒤로 뺀다(키 1 기준). 예전 인형의 엉덩이 자리(벤치 + 0.46)에 맞게 인형을 내리고 앞으로 민다
 const DOLL_SIT = { down: 0.03, fwd: 0.2 };
 // 안녕: 동작 그대로면 든 손이 볼 옆 옆머리 위에 오므로, 위팔·아래팔을 바깥으로 펴고 고개를 반대쪽으로 살짝 기울인다 (인형 기준 축)
@@ -341,7 +346,7 @@ function buildDoll(kind) {
     solve: createArmIK(THREE, root, bones.arms[side], bone(side === "left" ? "LeftForeArm" : "RightForeArm"), food[side].anchor, sign),
   };
   return { root, body, food, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
-    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, mouth: { ...DOLL_MOUTH, ...K.mouth }, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
+    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, mouth: { ...DOLL_MOUTH, ...K.mouth }, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
 }
 const _dq = new THREE.Quaternion(), _dp = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _dax = new THREE.Vector3();
 /** 뼈를 인형(root) 기준 축으로 돌린다 (동작이 정한 자세 위에 더하기) */
@@ -569,7 +574,8 @@ function poseDoll(c, m, dt, now, seat) {
         const pinch = new THREE.Vector3(0, shoulder.y - 0.14, shoulder.z + 0.24), low = new THREE.Vector3(sign * 0.05, SNOW_CROUCH.handY + GIVE.hand[0], SNOW_CROUCH.handZ + GIVE.hand[1]);
         a.target.lerp(pinch.lerp(low, smooth01(c.give.t, GIVE.pinch, FEED_FOLLOW.giveSec - 0.1)), gv);
       }
-      if (petting) a.target.lerp(m.root.worldToLocal(c.pet.hands[side].clone()), pv);
+      // 팔이 아주 짧은 인형(pet)은 동물 머리에 닿지 못하고 큰 머리 밑에 가려지므로, 손을 바깥(out)·위(up)로 내밀어 쓰다듬는 팔이 보이게 한다
+      if (petting) { const p = m.root.worldToLocal(c.pet.hands[side].clone()); if (d.pet) { p.x += sign * d.pet.out; p.y += d.pet.up; } a.target.lerp(p, pv); }
       // 가슴·턱을 뚫고 올라가지 않게 앞으로 둥글게 돌아 올라온다
       a.target.z += Math.sin(Math.PI * a.reach) * 0.05;
       a.solve(a.target, a.weight);
@@ -626,7 +632,7 @@ const [LONGHAIR_CATS, DOGS] = await Promise.all([loadLonghairCats(THREE), loadDo
 /** 털색·무늬·장모를 조합한 고양이 SD 인형 (발 = 원점, +z 를 본다) */
 function buildCat(coat = "tabby") {
   const style = Object.hasOwn(CAT_COATS, coat) ? CAT_COATS[coat] : CAT_COATS.tabby;
-  if (style.longhair) return LONGHAIR_CATS.create(coat);
+  if (LONGHAIR_CATS.has(coat)) return LONGHAIR_CATS.create(coat);
   const root = new THREE.Group(), C = style.body, D = style.marking, W = style.bib;
   root.userData.coat = coat;
   const body = pivot(0, .2, 0, root);
@@ -1032,7 +1038,8 @@ function foodFx(c, dt, before) {
 // ───────── 이동: 서버와 같은 step()·발밑 충돌·A* (shared). 클릭은 경로를 따라 8방향 입력으로 바꿔 보낸다 ─────────
 const follower = new PathFollower();
 // 시점 기울기 (라디안): 0.02 = 캐릭터 눈높이에서 정면으로 · 1.2 = 거의 내려다보기
-const PITCH = [0.02, 1.2];
+// 0 아래 = 카메라는 눈높이에 둔 채 고개를 들어 올려다보기 (-1.3 ≈ 75°: 큰 크리스마스 트리 밑에서 꼭대기 별까지)
+const PITCH = [-1.3, 1.2];
 const view = { yawT: Math.PI / 4, pitchT: 0.62, distT: 13 }, DIST = [3, 26];
 const VIEW_T = new THREE.Vector2(Math.SQRT1_2, Math.SQRT1_2), VIEW_R = new THREE.Vector2(Math.SQRT1_2, -Math.SQRT1_2);
 const keys = new Set();
@@ -1959,16 +1966,18 @@ function updateCamera(dt) {
   let camDist = camS.dist, camPitch = camS.pitch;
   if (state.mode === "play") {
     const nowMs = performance.now();
-    if (nowMs >= occl.next) { occl.next = nowMs + 100; const v = occludedView(camS.dist, camS.yaw, camS.pitch); occl.want = v.dist; occl.pitchWant = v.pitch; }
+    if (nowMs >= occl.next) { occl.next = nowMs + 100; const v = occludedView(camS.dist, camS.yaw, Math.max(0.02, camS.pitch)); occl.want = v.dist; occl.pitchWant = v.pitch; }
     occl.dist = Math.min(camS.dist, ease(occl.dist, occl.want, 1 - Math.exp(-dt * (occl.want < occl.dist ? 12 : 2.5))));
     occl.pitch = Math.min(camS.pitch, ease(occl.pitch, occl.pitchWant, 1 - Math.exp(-dt * (occl.pitchWant < occl.pitch ? 8 : 2.5))));
     camDist = Math.min(camDist, occl.dist); camPitch = Math.min(camPitch, occl.pitch);
   } else { occl.dist = camS.dist; occl.pitch = camS.pitch; }
+  // 올려다보기: 카메라 자리는 눈높이(기울기 0.02)에 두고, 모자란 만큼 고개만 위로 든다
+  const lookUp = Math.max(0, 0.02 - camS.pitch); camPitch = Math.max(camPitch, 0.02);
   CAM_DIR.set(Math.sin(camS.yaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camS.yaw) * Math.cos(camPitch));
   VIEW_T.set(Math.sin(camS.yaw), Math.cos(camS.yaw)); VIEW_R.set(Math.cos(camS.yaw), -Math.sin(camS.yaw));
   camera.position.copy(camTarget).addScaledVector(CAM_DIR, camDist);
   // 낮게 내려 보면 카메라가 언덕·눈 둔덕 속으로 들어가지 않게 땅 위에 둔다
-  camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.35); camera.lookAt(camTarget);
+  camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.35); camera.lookAt(camTarget); if (lookUp > 0) camera.rotateX(lookUp);
   // 고르는 화면은 아래 판이 가리지 않게 인형을 화면 위쪽에 둔다
   if (camS.off > 0.002) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * camS.off, innerWidth, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset();
   camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camUp.setFromMatrixColumn(camera.matrixWorld, 1);

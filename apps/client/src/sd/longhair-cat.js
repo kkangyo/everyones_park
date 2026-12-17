@@ -1,28 +1,48 @@
+import { addOutline } from "./outline.js";
+
 // 장모 고양이는 별도로 제작한 GLB 메시·재질·애니메이션을 그대로 불러온다.
-const LONGHAIR_ASSETS = {
-  "silver-longhair": "/models/longhair-cat-silver.glb",
-  "cream-longhair": "/models/longhair-cat-cream.glb",
+// 치즈(ginger)는 Meshy 로 만든 치즈 태비에 동작을 구워 넣은 GLB (scripts/build-tabby-cat-assets.mjs).
+const CAT_ASSETS = {
+  // 외곽선은 털 재질(몸·얼굴·발·꼬리)에만 두른다. 눈·수염까지 두르면 얼굴이 시커메지고, 얇은 판인 귀는 뒤에서 껍질이 검은 삼각형으로 비친다
+  "silver-longhair": { url: "/models/longhair-cat-silver.glb", scale: 1.12, outline: "Painted fur" },
+  "cream-longhair": { url: "/models/longhair-cat-cream.glb", scale: 1.12, outline: "Painted fur" },
+  // 텍스처를 쓰는 표준 glTF 재질이라 강아지(dog.js)처럼 sRGB 로 내보낸다
+  // 실사 비율이라 SD 고양이보다 날씬하고 머리가 작아, 키는 조금 크더라도 몸통 폭(약 0.31)이 비슷해 보이게 키운다
+  // 실사 텍스처라 공원 바닥에 묻혀 보여, SD 인형처럼 검은 외곽선을 두른다
+  ginger: { url: "/models/cat-orange-tabby.glb", scale: 1.55, srgb: true, outline: true },
 };
 
 export async function loadLonghairCats(THREE) {
   const sources = new Map();
-  await Promise.all(Object.entries(LONGHAIR_ASSETS).map(async ([coat, url]) => {
+  await Promise.all(Object.entries(CAT_ASSETS).map(async ([coat, { url, srgb }]) => {
     const loader = new THREE.GLTFLoader();
     if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
     const gltf = await loader.loadAsync(url);
     for (const name of ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop", "hiss", "hissWalk", "hissBackstep", "backstep"]) {
       if (!gltf.animations.some((clip) => clip.name === name)) throw new Error(`${url}: missing cat animation ${name}`);
     }
+    if (srgb) gltf.scene.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        material.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace("#include <encodings_fragment>", "gl_FragColor = LinearTosRGB(gl_FragColor);");
+        };
+        material.customProgramCacheKey = () => "park-cat-srgb-v1";
+      }
+    });
     sources.set(coat, gltf);
   }));
   return {
+    has: (coat) => sources.has(coat),
     create(coat) {
       const source = sources.get(coat);
       if (!source) throw new Error(`Unknown longhair cat asset: ${coat}`);
       const root = new THREE.Group(), asset = THREE.SkeletonUtils.clone(source.scene);
-      root.userData.coat = coat; root.userData.longhair = true;
-      asset.scale.setScalar(1.12); root.add(asset);
+      root.userData.coat = coat; root.userData.longhair = coat.endsWith("-longhair");
+      asset.scale.setScalar(CAT_ASSETS[coat].scale); root.add(asset);
       asset.traverse((mesh) => { if (mesh.isMesh) { mesh.castShadow = mesh.receiveShadow = true; if (mesh.isSkinnedMesh) mesh.frustumCulled = false; } });
+      const want = CAT_ASSETS[coat].outline;
+      if (want) addOutline(THREE, asset, (mesh) => want === true || (mesh.material.name === want && !mesh.name.startsWith("Ear")));
       const mixer = new THREE.AnimationMixer(asset), actions = new Map();
       for (const clip of source.animations) {
         const action = mixer.clipAction(clip); action.play(); action.setEffectiveWeight(clip.name === "stand" ? 1 : 0);

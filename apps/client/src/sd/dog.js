@@ -1,4 +1,5 @@
 import { DOG_COATS, DOG_ACTIONS } from "@park/shared";
+import { addOutline } from "./outline.js";
 
 export async function loadDogs(THREE) {
   const sources = new Map();
@@ -32,6 +33,8 @@ export async function loadDogs(THREE) {
       root.userData.coat = coat; root.userData.dog = true;
       asset.scale.setScalar(1.25); root.add(asset);
       asset.traverse((mesh) => { if (mesh.isMesh) { mesh.castShadow = mesh.receiveShadow = true; if (mesh.isSkinnedMesh) mesh.frustumCulled = false; } });
+      // 털 재질(몸·얼굴·귀·다리·꼬리)에만 고양이와 같은 외곽선을 두른다. 눈·코·입까지 두르면 얼굴이 시커메진다
+      addOutline(THREE, asset, (mesh) => mesh.material.name === "Sculpted painted fur");
       const mixer = new THREE.AnimationMixer(asset), actions = new Map();
       for (const clip of source.animations) {
         const action = mixer.clipAction(clip); action.play(); action.setEffectiveWeight(clip.name === "stand" ? 1 : 0);

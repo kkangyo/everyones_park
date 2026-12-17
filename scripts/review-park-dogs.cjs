@@ -14,7 +14,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await page.goto('http://dog-review.local/');
   for(const f of ['three.min.js','GLTFLoader.js','SkeletonUtils.js']) await page.addScriptTag({path:path.resolve('apps/client/park3d/'+f)});
   const shared=fs.readFileSync('packages/shared/src/animals.ts','utf8'),coats=shared.match(/export const DOG_COATS = ([\s\S]*?) as const;/)[1],actions=shared.match(/export const DOG_ACTIONS = ([\s\S]*?) as const;/)[1];
-  const loader=fs.readFileSync('apps/client/src/sd/dog.js','utf8').replace(/^import .*;\n/,'').replace('export async','async');
+  const loader=['outline.js','dog.js'].map(f=>fs.readFileSync('apps/client/src/sd/'+f,'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'')).join('\n');
   await page.addScriptTag({content:`const DOG_COATS=${coats}, DOG_ACTIONS=${actions}; ${loader}; window.ready=loadDogs(THREE);`});
   const result=await page.evaluate(async()=>{
    const dogs=await window.ready,T=THREE,scene=new T.Scene();scene.background=new T.Color(0xe5e9ef);

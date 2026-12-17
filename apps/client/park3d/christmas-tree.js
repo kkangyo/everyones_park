@@ -51,6 +51,11 @@
   const NIGHT_GLOW = { ball: 0.28, bow: 0.7, velvet: 0.45 };
   // 전구 빛이 잎·장식을 비추는 범위: reach 잎까지 (m) · reachOrnament 볼·리본 가운데까지 (m) · most 여러 전구가 겹쳐도 이 배까지 · day/night 세기
   const BULB = { reach: 0.75, reachOrnament: 1.6, most: 1.2, day: 0.35, night: 1 };
+  // 트리 옆 선물 상자 더미 (models/xmas-gift.glb): 트리 가운데에서 [앞(+z)에서 오른쪽으로 돈 각도(라디안), 거리(m), 높이(m), 제자리 돌림(라디안)]
+  // 거리를 바꾸면 scripts/add-christmas-tree.ts 의 GIFTS 도 같이 바꾼다 (캐릭터가 상자 속으로 걸어 들어가지 않게 막는 칸)
+  const GIFTS = [[0.6, 8.3, 5.7, -0.4], [0.6 + Math.PI, 8.3, 5.7, -0.4]];
+  // 밤에 선물 상자가 제 색으로 빛나는 세기 (트리 전구 빛을 받는 느낌)
+  const GIFT_NIGHT_GLOW = 0.35;
   // 안쪽 채움 겹: [돌림(라디안), 반지름 배율, 높이 이동(m)] — 본체 가지 층 사이 틈을 메운다
   const FILL = [[0.55, 0.9, -0.3], [1.25, 0.78, -0.15]];
 
@@ -296,6 +301,24 @@
       }
       setNight(0, 0);
     });
+    // ── 선물 상자: 트리와 따로 불러온다 (늦게 와도 트리는 먼저 보인다). 바닥을 땅에 붙이고 높이를 맞춘다
+    const gifts = load("gift").then((scene) => {
+      if (disposed) return;
+      const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
+      scene.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = o.receiveShadow = true;
+        const m = o.material; m.envMap = env; m.envMapIntensity = 0.6; srgbOutput(m, "xmas-gift");
+        if (m.map) { m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); tinted.push({ material: m, day: 0, night: GIFT_NIGHT_GLOW }); }
+      });
+      GIFTS.forEach(([angle, dist, tall, turn], i) => {
+        const k = tall / size.y, gift = i ? scene.clone() : scene, holder = new THREE.Group();
+        gift.scale.setScalar(k); gift.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
+        holder.add(gift); holder.name = "christmas-gift"; holder.position.set(Math.sin(angle) * dist, 0, Math.cos(angle) * dist); holder.rotation.y = angle + turn;
+        root.add(holder);
+      });
+      setNight(0, 0);
+    });
     const SIZE = new THREE.Vector2();
     function setNight(time, night) {
       for (const { material, day, night: n } of tinted) material.emissiveIntensity = day + (n - day) * night;
@@ -304,7 +327,7 @@
       bulbGlow.value = BULB.day + (BULB.night - BULB.day) * night;
     }
     return {
-      root, ready, local, REF,
+      root, ready: Promise.all([ready, gifts]), local, REF,
       update(time, night = 0) { setNight(time, night); },
       dispose() {
         disposed = true;

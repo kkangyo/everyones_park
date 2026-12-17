@@ -9,11 +9,11 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
     page.on('console', (message) => { if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text()); });
     await page.route('http://cat-review.local/**', (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      if (/^\/models\/longhair-cat-(silver|cream)\.glb$/.test(pathname)) return route.fulfill({ contentType: 'model/gltf-binary', body: fs.readFileSync(path.resolve('assets' + pathname)) });
+      if (/^\/models\/(longhair-cat-(silver|cream)|cat-orange-tabby)\.glb$/.test(pathname)) return route.fulfill({ contentType: 'model/gltf-binary', body: fs.readFileSync(path.resolve('assets' + pathname)) });
       return route.fulfill({ contentType: 'text/html', body: '<style>body{margin:0;background:#e5e9ef}canvas{display:block}</style>' });
     });
     await page.goto('http://cat-review.local/');
-    for (const name of ['three.min.js', 'GLTFLoader.js', 'SkeletonUtils.js']) await page.addScriptTag({ path: path.resolve('apps/client/park3d/' + name) });
+    for (const name of ['three.min.js', 'GLTFLoader.js', 'SkeletonUtils.js', 'meshopt_decoder.js']) await page.addScriptTag({ path: path.resolve('apps/client/park3d/' + name) });
     const source = fs.readFileSync('apps/client/src/sd/main.js', 'utf8');
     const coats = fs.readFileSync('packages/shared/src/animals.ts', 'utf8').match(/export const CAT_COATS = ([\s\S]*?) as const;/)[1];
     const ramp = source.slice(source.indexOf('const ramp ='), source.indexOf('// Meshy 인형용'));
@@ -22,7 +22,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
     const parts = source.slice(source.indexOf('const INK ='), source.indexOf('// ───────── Meshy 인형:'));
     const cat = source.slice(source.indexOf('function buildCat('), source.indexOf('/** 다른 사람의 꾸미기 조합:'));
     const pose = source.slice(source.indexOf('function poseCat('), source.indexOf('// ───────── 이모티콘'));
-    const fur = fs.readFileSync('apps/client/src/sd/longhair-cat.js', 'utf8').replace(/export /g, '');
+    const fur = ['outline.js', 'longhair-cat.js'].map((f) => fs.readFileSync('apps/client/src/sd/' + f, 'utf8').replace(/^import .*;\n/gm, '').replace(/export /g, '')).join('\n');
     await page.addScriptTag({ content: `(async () => {
       const THREE = window.THREE, CAT_COATS = ${coats};
       ${fur}
@@ -56,9 +56,10 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
           if (!model.gltf && action==='backstep' && (model.mouth.scale.y>.002 || Math.abs(model.ears[0].group.rotation.z)>.01)) throw Error(coat+': mouth and ears should relax while backing away');
           if (model.gltf) {
             if (!model.clips.includes(action)) throw Error(coat+': missing GLB animation '+action);
-            const mouth = model.asset.getObjectByName('CatMouth');
-            if (hissing && mouth.scale.y < .7) throw Error(coat+': GLB hissing mouth should open');
-            if (action==='backstep' && mouth.scale.y > .03) throw Error(coat+': GLB mouth should close while backing away');
+            // 입을 따로 키우는 장모 고양이만 (치즈 태비는 턱 뼈가 클립 안에서 벌어진다)
+            const mouth = model.root.userData.longhair ? model.asset.getObjectByName('CatMouth') : null;
+            if (mouth && hissing && mouth.scale.y < .7) throw Error(coat+': GLB hissing mouth should open');
+            if (mouth && action==='backstep' && mouth.scale.y > .03) throw Error(coat+': GLB mouth should close while backing away');
           }
           scene.updateMatrixWorld(true);
           model.root.traverse(o=>{
@@ -68,8 +69,8 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
               o.skeleton.update();const positions=o.geometry.attributes.position, weights=o.geometry.attributes.skinWeight;
               for(let vertex=0;vertex<positions.count;vertex++){
                 if(Math.abs(weights.getX(vertex)+weights.getY(vertex)+weights.getZ(vertex)+weights.getW(vertex)-1)>1e-5)throw Error('Tail skin weights must sum to one');
-                const p=new T.Vector3().fromBufferAttribute(positions,vertex);o.boneTransform(vertex,p);
-                if(!p.toArray().every(Number.isFinite)||p.length()>1)throw Error(coat+': invalid skinned tail in '+action);
+                const p=new T.Vector3().fromBufferAttribute(positions,vertex);o.boneTransform(vertex,p);p.applyMatrix4(o.matrixWorld); // 모델마다 메시 로컬 단위가 달라 세계 좌표(고양이 = 원점)로 잰다
+                if(!p.toArray().every(Number.isFinite)||p.length()>1.5)throw Error(coat+': invalid skinned tail in '+action);
               }
             }
           });

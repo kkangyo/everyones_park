@@ -13,7 +13,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   });
   await page.goto('http://dog-reference.local/');
   for(const file of ['three.min.js','GLTFLoader.js','SkeletonUtils.js'])await page.addScriptTag({path:path.resolve('apps/client/park3d/'+file)});
-  const shared=fs.readFileSync('packages/shared/src/animals.ts','utf8'),coats=shared.match(/export const DOG_COATS = ([\s\S]*?) as const;/)[1],actions=shared.match(/export const DOG_ACTIONS = ([\s\S]*?) as const;/)[1],loader=fs.readFileSync('apps/client/src/sd/dog.js','utf8').replace(/^import .*;\n/,'').replace('export async','async');
+  const shared=fs.readFileSync('packages/shared/src/animals.ts','utf8'),coats=shared.match(/export const DOG_COATS = ([\s\S]*?) as const;/)[1],actions=shared.match(/export const DOG_ACTIONS = ([\s\S]*?) as const;/)[1],loader=['outline.js','dog.js'].map(f=>fs.readFileSync('apps/client/src/sd/'+f,'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'')).join('\n');
   await page.addScriptTag({content:`const DOG_COATS=${coats}, DOG_ACTIONS=${actions};${loader};window.ready=loadDogs(THREE);`});
   const result=await page.evaluate(async()=>{
    const pack=await window.ready,T=THREE,width=1448,height=1086;
