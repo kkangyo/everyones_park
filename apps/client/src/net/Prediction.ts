@@ -1,4 +1,4 @@
-import { TICK_SEC, WALK_SPEED, isMoving, step, type CollisionGrid, type InputMessage, type MoveInput, type Vec2 } from "@park/shared";
+import { TICK_SEC, WALK_SPEED, isMoving, sledStep, step, type CollisionGrid, type InputMessage, type MoveInput, type SledBody, type SledInput, type Vec2 } from "@park/shared";
 
 /**
  * 내 캐릭터 예측·보정 (2-5).
@@ -25,13 +25,14 @@ export class Prediction {
 
   /**
    * 이번 틱 입력을 보낼 메시지로 만든다. 멈춰 있는 동안은 보내지 않는다 (멈춘 순간 한 번만 보냄).
+   * 썰매(sled)를 탔으면 꼬챙이 버튼을 싣고, 썰매가 미끄러지는 동안(active)은 매 틱 보낸다 (서버는 입력마다 썰매를 한 틱 움직인다).
    * null 이면 보낼 것 없음.
    */
-  nextInput(input: MoveInput): InputMessage | null {
-    const moving = isMoving(input);
+  nextInput(input: MoveInput, sled?: SledInput & { active: boolean }): InputMessage | null {
+    const moving = sled ? sled.active || sled.l || sled.r || sled.b : isMoving(input);
     if (!moving && !this.lastSentMoving) return null;
     this.lastSentMoving = moving;
-    const msg: InputMessage = { seq: ++this.seq, x: input.x, y: input.y };
+    const msg: InputMessage = sled ? { seq: ++this.seq, x: 0, y: 0, l: sled.l ? 1 : 0, r: sled.r ? 1 : 0, b: sled.b ? 1 : 0 } : { seq: ++this.seq, x: input.x, y: input.y };
     this.pending.push(msg);
     return msg;
   }
@@ -47,5 +48,13 @@ export class Prediction {
     let pos = serverPos;
     for (const input of this.pending) pos = step(pos, input, TICK_SEC, grid, others, speed);
     return pos;
+  }
+
+  /** 썰매 (8-14): 서버 썰매 상태(ackSeq 까지)에 남은 입력의 꼬챙이 버튼을 다시 적용한 상태 */
+  reconcileSled(server: SledBody, ackSeq: number, grid: CollisionGrid, others: readonly Vec2[] = []): SledBody {
+    this.pending = this.pending.filter((i) => i.seq > ackSeq);
+    let body = server;
+    for (const input of this.pending) body = sledStep(body, { l: input.l === 1, r: input.r === 1, b: input.b === 1 }, TICK_SEC, grid, others);
+    return body;
   }
 }

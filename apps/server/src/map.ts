@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { animalsFromTiled, collisionGridFromTiled, seatsFromTiled, snowPlayZoneFromTiled, snowTerrainFromTiled, truckPlacementsFromTiled, type AnimalPlacement, type CollisionGrid, type Seat, type SnowPlayZone, type SnowTerrain, type TruckPlacement, type Vec2 } from "@park/shared";
+import { animalsFromTiled, collisionGridFromTiled, seatsFromTiled, sledGridFromTiled, sledRentalsFromTiled, snowPlayZoneFromTiled, snowTerrainFromTiled, truckPlacementsFromTiled, type AnimalPlacement, type CollisionGrid, type Seat, type SledRental, type SnowPlayZone, type SnowTerrain, type TruckPlacement, type Vec2 } from "@park/shared";
 import { config } from "./config";
 
 // 클라이언트(apps/client/src/sd/main.js · park3d/world.js)와 같은 파일·레이어 이름
@@ -24,6 +24,9 @@ export interface ParkMap {
   snowPlay: SnowPlayZone | null;
   /** 눈덩이가 보는 땅 높이(언덕)·막힌 칸 (8-10) */
   snowTerrain: SnowTerrain;
+  /** 얼음 썰매 대여소와 대여소마다 썰매가 다닐 수 있는 연못 격자 (8-13) */
+  sledRentals: SledRental[];
+  sledGrids: Map<string, CollisionGrid>;
 }
 
 interface TiledMap {
@@ -35,7 +38,7 @@ interface TiledMap {
     name: string;
     type: string;
     data?: number[];
-    objects?: { name: string; x: number; y: number; width?: number; height?: number; properties?: { name: string; value: unknown }[] }[];
+    objects?: { name: string; type?: string; x: number; y: number; width?: number; height?: number; properties?: { name: string; value: unknown }[] }[];
   }[];
   editor3d?: { heights?: Record<string, number> };
 }
@@ -44,6 +47,7 @@ interface TiledMap {
 export function loadParkMap(): ParkMap {
   const path = resolve(config.assetsDir, MAP_FILE);
   const raw = JSON.parse(readFileSync(path, "utf8")) as TiledMap;
+  const sledRentals = sledRentalsFromTiled(raw);
   const spawn = raw.layers.find((l) => l.name === SPAWN_LAYER)?.objects?.find((o) => o.name === ENTRANCE_SPAWN);
   if (!spawn) throw new Error(`${path} 에 시작 위치 "${ENTRANCE_SPAWN}" 이(가) 없습니다`);
   return {
@@ -56,5 +60,7 @@ export function loadParkMap(): ParkMap {
     animals: animalsFromTiled(raw, ANIMAL_LAYER, raw.tilewidth),
     snowPlay: snowPlayZoneFromTiled(raw),
     snowTerrain: snowTerrainFromTiled(raw, OBSTACLE_LAYER),
+    sledRentals,
+    sledGrids: new Map(sledRentals.map((r) => [r.id, sledGridFromTiled(raw, r)])),
   };
 }

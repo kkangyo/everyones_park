@@ -70,6 +70,20 @@ export function step(
 }
 
 /**
+ * (dx, dy) 만큼 밀어 옮긴다 (썰매처럼 속도로 움직이는 것). 걷기 step() 과 같은 벽·캐릭터 충돌을 쓰고,
+ * 얇은 벽을 뚫지 않게 4px 씩 나눠 옮긴다. blockedX·Y = 그 축으로 가다 막혔는지 (부딪힌 쪽 속도를 없앨 때)
+ */
+export function slide(pos: Vec2, dx: number, dy: number, grid: CollisionGrid, others: readonly Vec2[] = []): { pos: Vec2; blockedX: boolean; blockedY: boolean } {
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
+  let cur = pos, blockedX = false, blockedY = false;
+  for (let i = 0; i < n; i++) {
+    if (!blockedX && dx !== 0) { const next = moveAxis(cur, "x", dx / n, grid, others); if (next.x !== cur.x + dx / n) blockedX = true; cur = next; }
+    if (!blockedY && dy !== 0) { const next = moveAxis(cur, "y", dy / n, grid, others); if (next.y !== cur.y + dy / n) blockedY = true; cur = next; }
+  }
+  return { pos: cur, blockedX, blockedY };
+}
+
+/**
  * next 로 가면 새로 겹치게 되는 캐릭터가 있는지.
  * 이미 겹쳐 있던 상대는 무시한다 (같은 자리에 입장한 경우 등 서로 떨어져 나갈 수 있게).
  */

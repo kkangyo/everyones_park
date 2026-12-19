@@ -54,6 +54,19 @@ export const PlayerState = schema(
     /** 눈덩이에 맞은 틱 (8-3). 0 = 맞은 적 없음 */
     dizzyTick: t.uint32().default(0),
     knockdown: t.boolean().default(false),
+    /** 타고 있는 썰매의 대여소 id (8-13). 안 타면 "" */
+    sled: t.string().default(""),
+    /** 썰매 상태 (8-14, shared SledBody). 화면이 예측을 다시 맞출 때 그대로 이어서 계산하므로 float64 */
+    vx: t.float64().default(0),
+    vy: t.float64().default(0),
+    heading: t.float64().default(0),
+    spin: t.float64().default(0),
+    strokeL: t.uint8().default(0),
+    strokeR: t.uint8().default(0),
+    strokeB: t.uint8().default(0),
+    /** 썰매끼리 부딪힌 틱과 세기(다가가던 빠르기 px/초, 최대 255) (8-15). bumpTick 이 바뀌면 화면이 쿵 효과 */
+    bumpTick: t.uint32().default(0),
+    bumpPower: t.uint8().default(0),
   },
   "PlayerState",
 );

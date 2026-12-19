@@ -40,6 +40,7 @@ import { RateLimiter } from "../systems/rateLimit";
 import type { StatsService } from "../systems/stats";
 import { SeatSystem } from "../systems/seats";
 import { SnowSystem } from "../systems/snow";
+import { SledSystem } from "../systems/sleds";
 import { TruckSystem } from "../systems/truck";
 
 const log = createLogger("room");
@@ -140,6 +141,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private cats!: CatSystem;
   private dogs!: DogSystem;
   private snow!: SnowSystem;
+  private sleds!: SledSystem;
   private stats!: StatsService;
   /** 요청 횟수 제한 (7-1). 넘치면 버리고 로그 */
   private readonly limiter = new RateLimiter((sessionId, type, count) => {
@@ -186,7 +188,9 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
 
     // 앉기·일어나기 (Phase 5)
     this.seats = new SeatSystem(this.state, this.map.seats, this.map.grid, (sessionId, msg) => this.notify(sessionId, msg));
-    this.on(MSG.sit, (client, message) => this.seats.sit(client.sessionId, parseSeat(message)));
+    this.on(MSG.sit, (client, message) => {
+      if (!this.state.players.get(client.sessionId)?.sled) this.seats.sit(client.sessionId, parseSeat(message));
+    });
     this.on(MSG.stand, (client) => {
       const player = this.state.players.get(client.sessionId);
       if (player) this.seats.stand(player);
@@ -216,7 +220,15 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
 
     // 설원 놀이마당 눈 놀이 (Phase 8)
     this.snow = new SnowSystem(this.state, this.map.snowPlay, this.map.grid, this.map.snowTerrain, (sessionId, msg) => this.notify(sessionId, msg));
-    this.on(MSG.snow, (client, message) => this.snow.handle(client.sessionId, message));
+    this.on(MSG.snow, (client, message) => {
+      // 썰매를 탄 동안은 양손에 꼬챙이를 쥐고 있다
+      if (!this.state.players.get(client.sessionId)?.sled) this.snow.handle(client.sessionId, message);
+    });
+
+    // 얼어붙은 호수 썰매 (8-13)
+    this.sleds = new SledSystem(this.state, this.map.sledRentals, this.map.sledGrids, (sessionId, msg) => this.notify(sessionId, msg));
+    this.on(MSG.sled, (client, message) =>
+      this.sleds.handle(client.sessionId, message, (player) => this.seats.isSeated(player) || this.snow.isDizzy(player)));
 
     // 3D SD 꾸미기 (접속해 있는 동안만)
     this.on(MSG.look, (client, message) => {
@@ -286,6 +298,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     player.snowTick = 0;
     player.dizzyTick = 0;
     player.knockdown = false;
+    player.sled = "";
     this.state.players.set(client.sessionId, player);
     this.inputQueues.set(client.sessionId, []);
     this.inputCredits.set(client.sessionId, 0);
@@ -414,6 +427,11 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       player.seq = input.seq;
       return;
     }
+    if (this.sleds.isRiding(player)) {
+      this.sleds.ride(player, input, this.map.grid, this.state.tick);
+      player.seq = input.seq;
+      return;
+    }
     const prev = { x: player.x, y: player.y };
     const next = step(prev, input, TICK_SEC, this.map.grid, this.othersOf(sessionId), this.snow.walkSpeedOf(sessionId, player));
     player.x = next.x;
@@ -423,11 +441,14 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     player.seq = input.seq;
   }
 
-  /** 발밑 충돌(2-6) 대상: 나를 뺀 모든 캐릭터 위치 */
+  /**
+   * 발밑 충돌(2-6) 대상: 나를 뺀 캐릭터 위치. 썰매를 탄 사람은 썰매 탄 사람끼리만, 걷는 사람은 걷는 사람끼리만 부딪힌다
+   * (목교 위를 걷는 사람과 다리 밑 얼음을 지나는 썰매는 같은 자리여도 높이가 다르다)
+   */
   private othersOf(sessionId: string): Vec2[] {
-    const others: Vec2[] = [];
+    const others: Vec2[] = [], riding = !!this.state.players.get(sessionId)?.sled;
     this.state.players.forEach((p, id) => {
-      if (id !== sessionId) others.push({ x: p.x, y: p.y });
+      if (id !== sessionId && !!p.sled === riding) others.push({ x: p.x, y: p.y });
     });
     return others;
   }
@@ -467,8 +488,8 @@ const AXES: readonly number[] = [-1, 0, 1];
 /** 클라이언트가 보낸 값은 믿지 않는다. 형식이 틀리면 무시 */
 function parseInput(message: unknown): InputMessage | null {
   if (typeof message !== "object" || message === null) return null;
-  const { seq, x, y } = message as Record<string, unknown>;
+  const { seq, x, y, l, r, b } = message as Record<string, unknown>;
   if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 1 || seq > 0xffffffff) return null;
   if (typeof x !== "number" || typeof y !== "number" || !AXES.includes(x) || !AXES.includes(y)) return null;
-  return { seq, x: x as Axis, y: y as Axis };
+  return { seq, x: x as Axis, y: y as Axis, l: l === 1 ? 1 : 0, r: r === 1 ? 1 : 0, b: b === 1 ? 1 : 0 };
 }

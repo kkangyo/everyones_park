@@ -40,12 +40,23 @@ import {
   SNOW_THROW_START_PX,
   SNOW_THROW_WINDUP_SEC,
   TICK_MS,
+  TICK_RATE,
   TICK_SEC,
   TILE_SIZE,
   TRUCKS,
   WALK_SPEED,
   checkNicknameFormat,
   collisionGridFromTiled,
+  sledGridFromTiled,
+  sledRentalsFromTiled,
+  rentalInReach,
+  returnRentalNear,
+  sledStep,
+  sledActive,
+  sledInputToward,
+  facingFromHeading,
+  SLED_STROKE_TICKS,
+  SLED_PUSH_TICKS,
   facingFromInput,
   facingFromDirection,
   facingDirection,
@@ -84,6 +95,8 @@ import {
 } from "@park/shared";
 import { initSideControls } from "./side-controls.js";
 import { BITES, loadFoodSprites } from "./food-sprites.js";
+import { createDrinkSteam } from "./drink-steam.js";
+import { prioritizeArms, prioritizeFood } from "./held-depth.js";
 import { createArmIK } from "./arm-ik.js";
 import { startEditor } from "./editor.js";
 import { parkDaylight } from "./daylight.js";
@@ -130,6 +143,9 @@ const groundAt = (x, y) => GROUND[y * MW + x];
 const TRUCK_DEF = TRUCKS;
 // 서버와 같은 판정 자료 (px 단위)
 const GRID = collisionGridFromTiled(MAP, "obstacles");
+// 얼음 썰매 (8-13): 대여소와, 대여소마다 썰매가 다닐 수 있는 연못 격자 (서버와 같은 함수). 썰매를 타면 이동·예측·길찾기를 그 격자로 한다
+const SLED_RENTALS = sledRentalsFromTiled(MAP), SLED_GRIDS = new Map(SLED_RENTALS.map((r) => [r.id, sledGridFromTiled(MAP, r)]));
+const myGrid = () => SLED_GRIDS.get(myView()?.sled) ?? GRID;
 // 눈덩이가 보는 땅 높이(언덕)·막힌 칸 (8-10). 지도 편집기가 높이를 고치면 rebuildWorld() 에서 다시 만든다
 let SNOW_TERRAIN = snowTerrainFromTiled(MAP);
 const SEAT_DEFS = new Map(seatsFromTiled(MAP, "seats").map((s) => [s.id, s]));
@@ -188,6 +204,8 @@ let inside = world.inside;
 // 눈덩이 높이(snowflight.ts)는 지도 높이(editHeightAt) 기준이라, 화면 땅의 잔물결(바닥 높이)만 더해 그린다
 const snowBaseAt = (x, z) => world.heightAt(x, z) - world.editHeightAt(x, z);
 const heightAt = (x, z) => world.heightAt(x, z), SEATS = [...world.SEATS], trucks = [...world.trucks];
+/** 발밑 높이: 썰매를 탔으면 얼음 표면 (얼음은 물가 땅보다 낮다) */
+const standY = (x, z, sled) => (sled ? world.iceHeightAt(x, z) : heightAt(x, z));
 function rebuildWorld() {
   world.dispose();
   world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer, worldOptions()); scene.add(world.root);
@@ -270,15 +288,17 @@ const DOLL_KINDS = {
   // 동작은 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
   // 앉기는 좌판 높이에 맞춰 6cm 올리고, 모델의 뒤로 치우친 골반을 4cm 앞으로 맞춘다.
   alpaca: { file: "/models/meshy-alpaca.glb", head: 1, scale: 1 / 1.7, wide: 1, h: 1.7, boneUnit: 1, sit: { down: -0.06, fwd: 0.04 } },
-  // 말 모자 쓴 양(scripts/build-sheep-doll.mjs): 다리를 몸 밑으로 모아 세우면 키 1.28 이 되어 여자 인형 키로 줄인다. 동작은 알파카처럼 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
-  // 앉기는 엉덩이 닿는 높이·엉덩이 관절 앞뒤 자리를 알파카에 맞춰 3.2cm 올리고 6.5cm 뒤로 뺀다
+  // 말 모자 쓴 양(scripts/build-sheep-doll.mjs): 다리를 줄이기 전 서 있기 키 1.28 을 여자 인형 키로 줄인 배율 그대로 쓴다 (다리를 줄여 지금 키는 1.21).
+  // 동작은 알파카처럼 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
+  // 앉기는 짧은 다리를 의자 위로 내미는 자세라, 허벅지가 의자 판 위에 얹히고 발굽이 의자 앞 끝에 걸치게 10cm 올리고 3.5cm 앞으로 민다.
+  // 썰매에서 무릎을 펴는 각(sledKnee)도 이 앉기의 무릎 굽힘(0.35)만큼만
   // 쓰다듬기: 팔(약 0.24m)이 동물 머리에 닿지 않고 큰 머리·목도리 밑으로 뻗어 가려져서, 손을 바깥으로 0.3m·위로 0.16m 내민다 (pet)
-  sheep: { file: "/models/meshy-sheep.glb", head: 1, scale: 1 / 1.28, wide: 1, h: 1.28, sit: { down: -0.032, fwd: -0.065 }, pet: { out: 0.3, up: 0.16 } },
+  sheep: { file: "/models/meshy-sheep.glb", head: 1, scale: 1 / 1.28, wide: 1, h: 1.21, sit: { down: -0.1, fwd: 0.035 }, sledKnee: 0.35, pet: { out: 0.3, up: 0.16 } },
 };
 // 여자·남자 인형은 뺐다: 예전 꾸미기 값(짧은 머리 = 남자)은 마루, 그 밖(긴 머리 = 여자)은 하늘로 입힌다
 const dollKind = (l) => (l.hair === "short" || l.hair === "curly" ? "curly" : ["penguin", "alpaca", "sheep"].includes(l.hair) ? l.hair : "roller");
 const buildPerson = (l) => buildDoll(dollKind(l));
-// 처음 화면에서 고르는 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 · 양 (지난번에 고른 쪽을 기억한다)
+// 처음 화면에서 고르는 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 · 엄지(양) (지난번에 고른 쪽을 기억한다)
 // 순서는 index.html #genderTabs 의 data-i 와 같다
 const DOLL_PICKS = ["curly", "roller", "penguin", "alpaca", "sheep"].map((hair) => ({ look: { ...DEFAULT_LOOK, hair } }));
 // 앉기 동작은 엉덩이를 6cm 내리고 19cm 뒤로 뺀다(키 1 기준). 예전 인형의 엉덩이 자리(벤치 + 0.46)에 맞게 인형을 내리고 앞으로 민다
@@ -321,6 +341,7 @@ const DOLL = await loadDolls();
 function buildDoll(kind) {
   const K = DOLL_KINDS[kind], src = DOLL[kind];
   const root = new THREE.Group(), body = pivot(0, 0, 0, root), model = THREE.SkeletonUtils.clone(src.scene);
+  const armDepth = prioritizeArms(THREE, root, model);
   model.scale.set(DOLL_H * K.scale * K.wide, DOLL_H * K.scale, DOLL_H * K.scale * K.wide); body.add(model);
   // Meshy 인형은 외곽선 메시를 덧씌우지 않고 원래 표면만 표시한다.
   model.traverse((o) => { if (!o.isSkinnedMesh) return; o.castShadow = true; o.frustumCulled = false; });
@@ -335,18 +356,19 @@ function buildDoll(kind) {
   const bones = { head: bone("Head"), headScale: K.head, arms: { left: bone("LeftArm"), right: bone("RightArm") }, fore: { left: bone("LeftForeArm"), right: bone("RightForeArm") },
     wave: act.wave && K.waveFix !== false ? (K.waveBones || DOLL_WAVE).map(([n, x, y, z, ang]) => [bone(n), new THREE.Vector3(x, y, z).normalize(), ang]) : [],
     sit: (K.sitFix || []).map(([n, x, y, z, ang]) => [bone(n), new THREE.Vector3(x, y, z), ang]),
-    spine: ["Spine1", "Spine2"].map(bone).filter(Boolean) };
+    spine: ["Spine1", "Spine2"].map(bone).filter(Boolean),
+    legs: { left: bone("LeftLeg"), right: bone("RightLeg") }, hips: bone("Hips") };
   // AnimationMixer may skip writing unchanged keyframes. Restore its last
   // unmodified pose before every update so procedural rotations never accumulate.
-  const posed = [...new Set([bones.head, ...Object.values(bones.arms), bone("LeftForeArm"), bone("RightForeArm"), ...bones.wave.map(([b]) => b), ...bones.sit.map(([b]) => b), ...bones.spine])];
+  const posed = [...new Set([bones.head, ...Object.values(bones.arms), bone("LeftForeArm"), bone("RightForeArm"), ...bones.wave.map(([b]) => b), ...bones.sit.map(([b]) => b), ...bones.spine, ...Object.values(bones.legs)].filter(Boolean))];
   const basePose = posed.map((b) => [b, b.quaternion.clone()]);
   const arm = {};
   for (const [side, sign] of [["left", 1], ["right", -1]]) arm[side] = {
     weight: 0, reach: 0, bites: 0, target: new THREE.Vector3(),
     solve: createArmIK(THREE, root, bones.arms[side], bone(side === "left" ? "LeftForeArm" : "RightForeArm"), food[side].anchor, sign),
   };
-  return { root, body, food, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
-    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, mouth: { ...DOLL_MOUTH, ...K.mouth }, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
+  return { root, body, food, armDepth, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
+    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, sledKnee: K.sledKnee ?? SLED_POSE.knee, mouth: { ...DOLL_MOUTH, ...K.mouth }, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
 }
 const _dq = new THREE.Quaternion(), _dp = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _dax = new THREE.Vector3();
 /** 뼈를 인형(root) 기준 축으로 돌린다 (동작이 정한 자세 위에 더하기) */
@@ -357,9 +379,17 @@ function turnBone(b, root, axis, ang) {
 }
 // A bite has a gentle lift, a pause at the mouth, and a return to holding.
 // 음료도 입에 계속 대고 있지 않고 홀짝 마신 뒤 가슴 앞으로 내린다
+const drinkSipCount = 3 * BITES - 1; // 가득 찬 잔부터 마지막 한 모금까지 18가지 모습
+const hasDrinkStages = (item) => item.id === "yuja-tea" || item.id === "hot-choco";
+function eatingPeriod(item) {
+  return hasDrinkStages(item) ? item.eatSec / drinkSipCount : item.kind === "drink" ? 3 : 2.4;
+}
 function eatingReach(eating) {
-  const drink = eating.h.item.kind === "drink", phase = (eating.t % (drink ? 3 : 2.4)) / (drink ? 3 : 2.4);
-  return smooth01(phase, 0, 0.28) * (1 - smooth01(phase, drink ? 0.7 : 0.62, 0.95));
+  const item = eating.h.item, drink = item.kind === "drink";
+  const period = eatingPeriod(item);
+  const phase = (eating.t % period) / period;
+  if (drink) return smooth01(phase, 0, 0.38) * (1 - smooth01(phase, 0.74, 0.99));
+  return smooth01(phase, 0, 0.28) * (1 - smooth01(phase, 0.62, 0.95));
 }
 // 두손 음식도 상태·그림은 하나. 반대 손은 받쳐 들거나 한 입을 집는다.
 const twoHandFood = (c) => c.hands.find((h) => h.item.handsRequired === 2);
@@ -372,6 +402,9 @@ function updateTwoHandVisual(c, m) {
     if (!model?.userData.nativeFood) continue;
     const parentQ = anchor.getWorldQuaternion(new THREE.Quaternion());
     model.quaternion.copy(parentQ).invert().multiply(m.root.getWorldQuaternion(new THREE.Quaternion()));
+    if (buildFood.rimRadius(held.item.id)) {
+      model.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -m.doll.drinkTilt));
+    }
     model.scale.copy(m.root.getWorldScale(new THREE.Vector3())).divide(anchor.getWorldScale(new THREE.Vector3()));
   }
   const h = twoHandFood(c);
@@ -389,7 +422,7 @@ function updateTwoHandVisual(c, m) {
     const center = m.root.worldToLocal(a.clone().lerp(b, 0.5));
     const reach = m.doll.arm[h.side].reach;
     // 받쳐 든 음식은 두꺼운 외투보다 앞으로. 입에 올리면 원래 먹기 위치로 돌아간다.
-    center.z += 0.12 * (1 - reach);
+    center.z += (h.item.kind === "drink" ? 0.06 : 0.12) * (1 - reach);
     sprite.position.copy(primary.anchor.worldToLocal(m.root.localToWorld(center)));
   }
   else {
@@ -431,6 +464,7 @@ const DOLL_MOUTH = { y: 0.06, z: 0.36 };
 const biteOf = (e, h) => Math.min(BITES - 1, Math.max(0, Math.floor((e.t / h.item.eatSec * 3 - h.stage) * BITES)));
 // 먹을 때 고개 숙이기 · 씹을 때 끄덕이는 폭 (라디안)
 const DOLL_BITE = { nod: 0.12, chew: 0.05 };
+const DOLL_SIP = { nod: 0.24, mouthDown: 0.07, mouthBack: 0.015, fullTilt: 0.32, emptyTilt: 0.95, clearance: 0.045 };
 // 폴짝(jump 동작이 있는 인형): 2.3초 동작 중 웅크리기(0.35초)~착지(1.9초)를 게임의 폴짝 시간(0.76초)에 맞춰 두 배 빠르기로
 const DOLL_JUMP_T = { from: 0.35, speed: 2 };
 // 뼈로 하는 안녕(안녕 동작이 없는 인형): 위팔을 옆으로 드는 각 · 아래팔을 더 세우는 각 · 흔드는 폭 (라디안)
@@ -452,6 +486,36 @@ const SNOW_THROW_POSE = { back: [0.15, 0.18, -0.16], fwd: [0.08, 0.02, 0.42], ba
 // 눈오리 찍기(8-7): 집게 든 손 높이를 눈 뭉치기 손보다 up(m) 위에 두고, 빠르기 speed 로 press(m) 만큼 꾹꾹 누른다
 const SNOW_STAMP = { up: 0.1, press: 0.04, speed: 6 };
 const SNOW_CROUCH = { sit: 0.45, down: 0.12, bend: 0.32, handY: 0.2, handZ: 0.34, pat: 0.025, ball: [0.025, 0.075] };
+// 얼음 썰매 (8-13): 앉기 동작 위에 무릎을 knee(라디안, 인형마다 sledKnee 로 바꿀 수 있다) 만큼 펴 다리를 썰매 위로 뻗고, 엉덩이(Hips 뼈)를 썰매 판 위 seat(m)·가운데에서 뒤로 back(m) 에 맞춘다.
+// 두 손은 양옆 꼬챙이를 쥔다: 손 자리는 [어깨에서 바깥, 엉덩이에서 위, 엉덩이에서 앞] (m. 어깨가 넓은 인형도 팔이 몸 안으로 접히지 않게),
+// 꼬챙이 끝은 썰매 옆 얼음 [손에서 바깥, 엉덩이에서 앞] (m)
+const SLED_POSE = { knee: 1.2, seat: 0.2, back: -0.12, hand: [0.04, 0.2, 0.04], tip: [0.13, 0.08] };
+// 꼬챙이로 한 번 밀기 (8-14, 서버 SLED_STROKE_TICKS 틱): 꼬챙이 끝이 [앞으로 들기 → 얼음을 찍어 뒤로 밀기 → 들어서 되돌리기].
+// 끝 자리는 엉덩이 기준 앞쪽 거리 (m): front = 가장 앞, back = 가장 뒤. lift = 들 때 높이 (m). 미는 동안 상체를 lean(라디안) 숙인다
+// 뒤로 밀기: 끝을 backFrom 에 찍어 backTo 까지 앞으로 밀고, 상체를 leanBack 만큼 뒤로 젖힌다
+const SLED_STROKE = { front: 0.34, back: -0.18, backFrom: -0.12, backTo: 0.26, lift: [0.14, 0.1], lean: 0.22, leanBack: 0.12 };
+const SLED_SEAT = { sled: true };
+/**
+ * 밀기에서 지난 틱(소수) → 꼬챙이 끝 { z: 엉덩이에서 앞쪽, y: 얼음에서 높이, push: 미는 정도 0..1 (뒤로 밀기는 음수) }.
+ * 앞으로 밀기는 앞에 찍어 뒤로 끌고, 뒤로 밀기(back)는 몸 옆 뒤쪽에 찍어 앞으로 민다
+ */
+function sledTip(age, back = false) {
+  const S = SLED_STROKE, z0 = SLED_POSE.tip[1], [p0, p1] = SLED_PUSH_TICKS, from = back ? S.backFrom : S.front, to = back ? S.backTo : S.back, sign = back ? -1 : 1;
+  if (!(age >= 0 && age < SLED_STROKE_TICKS)) return { z: z0, y: 0, push: 0 };
+  if (age < p0) { const k = age / p0; return { z: z0 + (from - z0) * k, y: S.lift[0] * Math.sin(k * Math.PI), push: 0 }; }
+  if (age < p1) { const k = (age - p0) / (p1 - p0); return { z: from + (to - from) * smooth01(k, 0, 1), y: 0, push: sign * Math.sin(k * Math.PI) }; }
+  const k = (age - p1) / (SLED_STROKE_TICKS - p1); return { z: to + (z0 - to) * k, y: S.lift[1] * Math.sin(k * Math.PI), push: 0 };
+}
+/** 썰매 위 자세: 무릎을 펴고, 엉덩이가 썰매 판에 닿게 몸을 옮긴다 (인형마다 앉기 동작의 엉덩이 높이가 달라 재서 맞춘다). 미는 동안 상체를 숙인다 */
+function sledBody(m, d, c) {
+  const push = (c.sledTip?.left.push ?? 0) + (c.sledTip?.right.push ?? 0), lean = push > 0 ? SLED_STROKE.lean * Math.min(1, push) : SLED_STROKE.leanBack * Math.max(-1, push);
+  if (Math.abs(lean) > 0.01) for (const b of d.bones.spine) turnBone(b, m.root, new THREE.Vector3(1, 0, 0), lean / d.bones.spine.length);
+  for (const side of ["left", "right"]) if (d.bones.legs[side]) turnBone(d.bones.legs[side], m.root, new THREE.Vector3(1, 0, 0), -d.sledKnee * d.w.sit);
+  if (!d.bones.hips) return;
+  m.root.updateWorldMatrix(true, true);
+  const hip = m.root.worldToLocal(d.bones.hips.getWorldPosition(new THREE.Vector3()));
+  m.body.position.y += SLED_POSE.seat - hip.y; m.body.position.z += SLED_POSE.back - hip.z;
+}
 /** Meshy 인형 자세: 앉기 > 걷기 > (서 있기 ↔ 안녕 · 폴짝) 순으로 동작을 고르고, 들기·먹기는 팔을 더 돌린다 */
 function poseDoll(c, m, dt, now, seat) {
   const d = m.doll, A = d.act, k = Math.min(1, dt * 10);
@@ -489,6 +553,7 @@ function poseDoll(c, m, dt, now, seat) {
   const bend = SNOW_CROUCH.bend * d.w.crouch + SNOW_PUSH.bend * d.w.push + SNOW_HUG.bend * d.w.hug;
   if (Math.abs(bend) > 0.01) for (const b of d.bones.spine) turnBone(b, m.root, new THREE.Vector3(1, 0, 0), bend);
   m.body.position.set(0, -d.sit.down * d.w.sit - SNOW_CROUCH.down * d.w.crouch, d.sit.fwd * d.w.sit);
+  if (c.sled) sledBody(m, d, c);
   m.body.scale.y = c.moving || seat ? 1 : 1 + Math.sin(now * 2.6) * 0.012;
   m.body.rotation.z = c.act?.kind === "shiver" ? (Math.floor(c.act.t / 0.07) % 2 ? 0.04 : -0.04) : 0;
   // 헤롱헤롱: 몸이 빙글 비틀거리고 고개가 돈다 (들어갈 때·끝날 때 서서히)
@@ -501,8 +566,19 @@ function poseDoll(c, m, dt, now, seat) {
   const tp = c.throwBig ? null : c.throwP, TW = SNOW_THROW_POSE.twist;
   m.body.rotation.y = tp == null ? 0 : (walking ? SNOW_THROW_POSE.walkTwist : 1) * (TW[0] * smooth01(tp, -SNOW_THROW_WINDUP_SEC, -SNOW_THROW_POSE.backAt) + (TW[1] - TW[0]) * smooth01(tp, -SNOW_THROW_POSE.backAt, 0)) * (1 - smooth01(tp, 0.25, SNOW_THROW_POSE.end));
   const e = c.eating, kArm = 1 - Math.exp(-dt * 10), both = twoHandFood(c), picking = picksFood(both);
+  const consuming = e && c.hands.includes(e.h), drinking = consuming && e.h.item.kind === "drink";
+  const sipPhase = drinking ? (e.t % eatingPeriod(e.h.item)) / eatingPeriod(e.h.item) : 0;
+  // 컵을 먼저 올리고 고개가 천천히 다가간다. 한 모금 머문 뒤 고개와 컵을 함께 내린다.
+  const lean = drinking ? smooth01(sipPhase, 0.08, 0.43) * (1 - smooth01(sipPhase, 0.72, 0.99)) : 0;
+  d.drinkLean = ease(d.drinkLean ?? 0, lean, 1 - Math.exp(-dt * 8));
+  const shownDrink = drinking ? m.food[e.h.side].shown : null;
+  const consumed = shownDrink ? (shownDrink.stage * BITES + shownDrink.sub) / drinkSipCount : 0;
+  const tilt = drinking && buildFood.rimRadius(e.h.item.id)
+    ? (DOLL_SIP.fullTilt + (DOLL_SIP.emptyTilt - DOLL_SIP.fullTilt) * consumed) * d.drinkLean : 0;
+  d.drinkTilt = ease(d.drinkTilt ?? 0, tilt, 1 - Math.exp(-dt * 10));
+  if (d.drinkLean > 0.001) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), DOLL_SIP.nod * d.drinkLean);
   // 한 입: 간식 쪽으로 고개를 살짝 숙이고, 입에 댄 동안 오물오물 끄덕인다
-  const bite = e && c.hands.includes(e.h) ? d.arm[picking ? oppositeHand(e.h.side) : e.h.side].reach : 0;
+  const bite = consuming && !drinking ? d.arm[picking ? oppositeHand(e.h.side) : e.h.side].reach : 0;
   if (bite > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), bite * (DOLL_BITE.nod + Math.max(0, Math.sin(e.t * 14)) * DOLL_BITE.chew * smooth01(bite, 0.8, 1)));
   if (gv > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), GIVE.nod * gv);
   if (pv > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), c.pet.style.nod * pv);
@@ -515,7 +591,7 @@ function poseDoll(c, m, dt, now, seat) {
     const throwArm = side === "right" && !c.throwBig && c.throwP != null && c.throwP < SNOW_THROW_POSE.end;
     const snowArm = !held && (scoop || throwArm || bigOut || !!pushBall || !!hugBall || ((holdBall || holdsTongs(c.snow.s)) && side === "right"));
     const giving = gv > 0.01 && c.give.side === side, petting = pv > 0.01 && !!c.pet.hands[side];
-    a.weight = ease(a.weight, held || snowArm || giving || petting ? 1 : 0, kArm);
+    a.weight = ease(a.weight, held || snowArm || giving || petting || c.sled ? 1 : 0, kArm);
     const eating = held && e && e.h === held;
     a.reach = ease(a.reach, eating && (!picking || !h) ? eatingReach(e) : 0, kArm);
     const consumeReach = picking && h && eating ? eatingReach(e) : a.reach;
@@ -524,6 +600,12 @@ function poseDoll(c, m, dt, now, seat) {
     const contact = eating && consumeReach > 0.9 && !a.atMouth;
     if (!h) f.shown = null;
     else if (f.shown?.item !== h.item.id || (!eating && f.shown.stage !== h.stage)) { f.shown = { item: h.item.id, stage: h.stage, sub: 0 }; a.bites = 0; }
+    else if (contact && hasDrinkStages(h.item)) {
+      // 각 모금이 입에 닿을 때 다음 모습으로 넘어간다.
+      const sip = Math.floor(e.t / (h.item.eatSec / drinkSipCount)) + 1;
+      const step = Math.min(drinkSipCount, Math.max(sip, h.stage * BITES, f.shown.stage * BITES + f.shown.sub));
+      f.shown = { item: h.item.id, stage: Math.floor(step / BITES), sub: step % BITES };
+    }
     else if (contact && ++a.bites % 2 === 0) f.shown = { item: h.item.id, stage: h.stage, sub: h.stage === f.shown.stage ? Math.max(f.shown.sub, biteOf(e, h)) : biteOf(e, h) };
     a.atMouth = eating && consumeReach > 0.9;
     if (h && (a.reach < 0.1 || a.tip === undefined)) a.tip = buildFood.tip(h.item.id, f.shown.stage, f.shown.sub);
@@ -531,9 +613,18 @@ function poseDoll(c, m, dt, now, seat) {
       m.root.updateWorldMatrix(true, true);
       const shoulder = m.root.worldToLocal(d.bones.arms[side].getWorldPosition(new THREE.Vector3()));
       const head = m.root.worldToLocal(d.bones.head.getWorldPosition(new THREE.Vector3()));
+      // 숙인 고개의 입 위치로 컵 테두리를 맞춘다.
+      const sipDown = held?.item.kind === "drink" ? DOLL_SIP.mouthDown * d.drinkLean : 0;
+      const sipBack = held?.item.kind === "drink" ? DOLL_SIP.mouthBack * d.drinkLean : 0;
+      const radius = held ? buildFood.rimRadius(held.item.id) : 0;
+      const cupAngle = radius ? d.drinkTilt : 0;
+      // 기울어진 컵에서 캐릭터 쪽 테두리가 입에 닿도록 손의 위치를 역산한다.
+      const rimY = (a.tip ?? 0) * Math.cos(cupAngle) - radius * Math.sin(cupAngle);
+      const rimZ = -(a.tip ?? 0) * Math.sin(cupAngle) - radius * Math.cos(cupAngle);
+      const drinkClearance = held?.item.kind === "drink" ? DOLL_SIP.clearance : 0;
       // Hold in front of the chest; lift only the eating hand toward the mouth.
       a.target.set(shoulder.x + sign * 0.025, shoulder.y - 0.14, shoulder.z + 0.24);
-      a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - (a.tip ?? 0), head.z + d.mouth.z), a.reach);
+      a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - rimY - sipDown, head.z + d.mouth.z - sipBack - rimZ + drinkClearance), a.reach);
       // 눈 뭉치기: 두 손을 발 앞 눈밭에 모으고 번갈아 토닥인다
       if (!held && scoop) a.target.set(sign * 0.07, SNOW_CROUCH.handY + Math.sin(now * 9 + (sign > 0 ? 0 : Math.PI)) * SNOW_CROUCH.pat, SNOW_CROUCH.handZ);
       if (!held && stamp && side === "right") a.target.set(sign * 0.06, SNOW_CROUCH.handY + SNOW_STAMP.up - Math.abs(Math.sin(now * SNOW_STAMP.speed)) * SNOW_STAMP.press, SNOW_CROUCH.handZ - 0.04);
@@ -558,7 +649,7 @@ function poseDoll(c, m, dt, now, seat) {
       }
       if (both) {
         // 받칠 때는 두 손을 모으고, 봉지 음식은 반대 손만 용기 위에서 입까지 움직인다.
-        const holdY = head.y - 0.37, holdZ = head.z + d.mouth.z + 0.025;
+        const holdY = head.y - 0.37, holdZ = head.z + d.mouth.z + 0.025 + drinkClearance;
         const shown = m.food[both.side].shown;
         const tip = buildFood.tip(both.item.id, shown?.stage ?? both.stage, shown?.sub ?? 0);
         a.target.set(sign * 0.085, holdY, holdZ);
@@ -566,7 +657,9 @@ function poseDoll(c, m, dt, now, seat) {
           a.target.set(0.025 * sign, holdY + tip + 0.015, holdZ);
           a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - (both.item.eatStyle === "toothpick" ? buildFood.pickedReach(both.item.id) : 0.065), head.z + d.mouth.z), a.reach);
         } else if (!picking) {
-          a.target.lerp(new THREE.Vector3(head.x + sign * 0.085, head.y + d.mouth.y - tip, head.z + d.mouth.z), a.reach);
+          const contactY = tip * Math.cos(cupAngle) - radius * Math.sin(cupAngle);
+          const contactZ = -tip * Math.sin(cupAngle) - radius * Math.cos(cupAngle);
+          a.target.lerp(new THREE.Vector3(head.x + sign * 0.085, head.y + d.mouth.y - contactY - sipDown, head.z + d.mouth.z - sipBack - contactZ + drinkClearance), a.reach);
         }
       }
       // 간식 주기: 가슴 앞 음식에서 조각을 떼어(pinch) 발 앞 바닥으로 내린다
@@ -575,9 +668,11 @@ function poseDoll(c, m, dt, now, seat) {
         a.target.lerp(pinch.lerp(low, smooth01(c.give.t, GIVE.pinch, FEED_FOLLOW.giveSec - 0.1)), gv);
       }
       // 팔이 아주 짧은 인형(pet)은 동물 머리에 닿지 못하고 큰 머리 밑에 가려지므로, 손을 바깥(out)·위(up)로 내밀어 쓰다듬는 팔이 보이게 한다
+      // 썰매: 양옆 꼬챙이를 쥔다
+      if (c.sled && !held) { const hip = m.root.worldToLocal(d.bones.hips.getWorldPosition(new THREE.Vector3())), H = SLED_POSE.hand, tip = c.sledTip?.[side] ?? sledTip(Infinity); a.target.set(shoulder.x + sign * H[0], hip.y + H[1] + tip.y * 0.6, hip.z + tip.z + H[2]); }
       if (petting) { const p = m.root.worldToLocal(c.pet.hands[side].clone()); if (d.pet) { p.x += sign * d.pet.out; p.y += d.pet.up; } a.target.lerp(p, pv); }
       // 가슴·턱을 뚫고 올라가지 않게 앞으로 둥글게 돌아 올라온다
-      a.target.z += Math.sin(Math.PI * a.reach) * 0.05;
+      a.target.z += Math.sin(Math.PI * a.reach) * (held?.item.kind === "drink" ? 0.11 : 0.05);
       a.solve(a.target, a.weight);
       f.anchor.userData.face = eating && a.reach > 0.3 ? d.bones.head : null;
     } else if (side === seatWave) {
@@ -591,6 +686,12 @@ function poseDoll(c, m, dt, now, seat) {
     if (key !== f.key) { f.key = key; f.anchor.clear(); if (h) f.anchor.add(buildFood(h.item.id, f.shown.stage, f.shown.sub)); }
   }
   updateTwoHandVisual(c, m);
+  for (const side of ["left", "right"]) {
+    const held = m.food[side].anchor.children[0];
+    if (held?.userData.nativeFood) prioritizeFood(THREE, held, m.root);
+  }
+  if (m.biteFood?.userData.nativeFood) prioritizeFood(THREE, m.biteFood, m.root);
+  drinkSteam.update(c, dt, buildFood.tip);
   updateSnowBall(c, m, scoop, holdBall);
 }
 // 헤롱헤롱 흔들림: 빠르기(라디안/초) · 몸 기울기 · 고개 기울기 (라디안). 별은 머리 위 반지름 r 로 spin 빠르기로 돈다
@@ -628,6 +729,7 @@ function updateSnowBall(c, m, scoop, holdBall) {
   }
 }
 const buildFood = await loadFoodSprites(THREE, MENU);
+const drinkSteam = createDrinkSteam(THREE);
 const [LONGHAIR_CATS, DOGS] = await Promise.all([loadLonghairCats(THREE), loadDogs(THREE)]);
 /** 털색·무늬·장모를 조합한 고양이 SD 인형 (발 = 원점, +z 를 본다) */
 function buildCat(coat = "tabby") {
@@ -708,6 +810,8 @@ const ease = (a, b, k) => a + (b - a) * Math.min(1, k);
  */
 function posePerson(c, dt, now) {
   const m = c.model, seat = c.seat;
+  showSled(c, m);
+  if (c.sled) { poseSledder(c, m, dt, now); return; }
   let yaw = c.aimYaw ?? yawOf(c.facing), y = c.pos.y;
   if (seat) { yaw = seat.yaw; y = seat.group.position.y + 0.16; }
   c.yaw = turn(c.yaw, yaw, dt * 14);
@@ -717,6 +821,56 @@ function posePerson(c, dt, now) {
   m.root.position.set(seatedAt?.x ?? c.pos.x, y + hopY + oy * ART, seatedAt?.z ?? c.pos.z).addScaledVector(camRight, ox * ART * 1.5); m.root.rotation.y = c.yaw;
   if (c.pet && !seat) m.root.position.addScaledVector(c.pet.lean, c.pet.k); // 쓰다듬을 때 손이 닿게 반걸음 다가서거나, 너무 붙어 있으면 물러선다
   poseDoll(c, m, dt, now, seat);
+}
+/** 썰매·꼬챙이 모델은 처음 탈 때 만들어 인형에 붙여 두고, 내리면 숨긴다. 썰매 색은 이름으로 정해 누구 화면에서나 같다 */
+function showSled(c, m) {
+  if (c.sled && !m.sled) {
+    const S = window.ParkSledRental, name = c === player ? state.nick : c.nickname || "";
+    let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    m.sled = S.buildSled(THREE, S.SLED_COLORS[h % S.SLED_COLORS.length]); m.root.add(m.sled);
+    m.picks = { left: S.buildPick(THREE), right: S.buildPick(THREE) }; m.root.add(m.picks.left, m.picks.right);
+    m.sled.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  }
+  if (m.sled) m.sled.visible = m.picks.left.visible = m.picks.right.visible = !!c.sled;
+}
+// 범퍼카 쿵 (8-15): 눈가루가 사방으로 튀고 머리 위에 별이 잠깐 돌며 몸이 흔들린다. 세기(다가가던 빠르기)가 클수록 크게. 가까우면 쿵 소리
+const SLED_BUMP_FX = { sec: 0.9, puffs: 14, shake: 0.09, hear: 14 };
+function sledBumpFx(c, power) {
+  const k = Math.min(1, 0.4 + power / 180);
+  c.bumpFx = { t: 0, k };
+  popText("쿵!", c.pos, 1.5);
+  for (let i = 0; i < SLED_BUMP_FX.puffs; i++) {
+    const a = (i / SLED_BUMP_FX.puffs) * Math.PI * 2 + rr(-0.2, 0.2);
+    puff(new THREE.Vector3(c.pos.x + Math.cos(a) * 0.3, c.pos.y + 0.08, c.pos.z + Math.sin(a) * 0.3), { size: 0.035 + 0.03 * k, life: 0.6, rise: 0.3, op: 0.8, dx: Math.cos(a) * (0.8 + k), dz: Math.sin(a) * (0.8 + k) });
+  }
+  const d = c.pos.distanceTo(player.pos);
+  if (d < SLED_BUMP_FX.hear) sound.play("bump", (0.35 + 0.5 * k) * (1 - d / SLED_BUMP_FX.hear));
+}
+const _UP = new THREE.Vector3(0, 1, 0);
+/** 썰매 탄 사람: 썰매 위에 앉아 보는 쪽으로 돌고, 꼬챙이는 손에서 썰매 옆 얼음으로 내려 짚는다 */
+function poseSledder(c, m, dt, now) {
+  c.yaw = c.heading ?? turn(c.yaw, yawOf(c.facing), dt * 6);
+  m.root.position.copy(c.pos); m.root.rotation.y = c.yaw;
+  // 밀기: 서버 상태의 '남은 틱'이 다시 커지면 새로 밀기 시작. 그때부터 화면 시간으로 동작을 돌린다
+  c.strokeAnim ??= { left: { t: Infinity, last: 0 }, right: { t: Infinity, last: 0 }, back: { t: Infinity, last: 0 } };
+  c.sledTip ??= {};
+  ["left", "right", "back"].forEach((side, i) => { const a = c.strokeAnim[side], v = c.strokeVals?.[i] ?? 0; if (v > a.last) a.t = 0; else a.t += dt * TICK_RATE; a.last = v; });
+  // 뒤로 밀기 중에는 두 손이 함께 뒤로 민다
+  const backing = c.strokeAnim.back.t < SLED_STROKE_TICKS;
+  for (const side of ["left", "right"]) c.sledTip[side] = backing ? sledTip(c.strokeAnim.back.t, true) : sledTip(c.strokeAnim[side].t);
+  poseDoll(c, m, dt, now, SLED_SEAT);
+  // 쿵: 몸이 흔들리고 별이 돈다
+  const fx = c.bumpFx; let fk = 0;
+  if (fx) { fx.t += dt; fk = fx.k * (1 - smooth01(fx.t, 0.15, SLED_BUMP_FX.sec)); if (fx.t >= SLED_BUMP_FX.sec) c.bumpFx = null; }
+  m.body.rotation.z += Math.sin(now * 38) * SLED_BUMP_FX.shake * fk;
+  dizzyStars(m, Math.min(1, fk * 1.4), now);
+  m.root.updateWorldMatrix(true, true);
+  const hip = m.root.worldToLocal(m.doll.bones.hips.getWorldPosition(new THREE.Vector3())), T = SLED_POSE.tip;
+  for (const [side, sign] of [["left", 1], ["right", -1]]) {
+    const hand = m.root.worldToLocal(m.food[side].anchor.getWorldPosition(new THREE.Vector3())), pick = m.picks[side];
+    const tip = c.sledTip[side]; pick.position.set(hand.x + sign * T[0], tip.y, hip.z + tip.z);
+    pick.quaternion.setFromUnitVectors(_UP, hand.sub(pick.position).normalize());
+  }
 }
 function dressPlayer() { if (player.model) dropModel(player.model); player.model = buildPerson(state.look); scene.add(player.model.root); }
 
@@ -778,11 +932,12 @@ const spawn = layer("spawns").objects[0];
 const state = { mode: "boot", look: { ...DEFAULT_LOOK }, nick: "", idle: 0 };
 try { const s = JSON.parse(localStorage.getItem("parkPixel3d") || "{}"); if (typeof s.look?.hair === "string") state.look = { ...DOLL_PICKS.find((p) => dollKind(p.look) === dollKind(s.look)).look }; } catch {}
 const save = () => { try { localStorage.setItem("parkPixel3d", JSON.stringify({ look: state.look })); } catch {} };
-const newChar = (shadowW = 0.85) => ({ model: null, pos: new THREE.Vector3(), facing: "down", yaw: 0, hop: 0, moving: false, walkT: 0, seat: null, hands: [], handsKey: "", eating: null, act: null, emote: null, eatSaid: -1, steamT: 0, snow: { s: "", t: 0, puffT: 0 }, shadow: makeShadow(shadowW) });
+const newChar = (shadowW = 0.85) => ({ model: null, pos: new THREE.Vector3(), facing: "down", yaw: 0, hop: 0, moving: false, walkT: 0, seat: null, hands: [], handsKey: "", eating: null, act: null, emote: null, eatSaid: -1, snow: { s: "", t: 0, puffT: 0 }, shadow: makeShadow(shadowW) });
 const player = Object.assign(newChar(), { tag: $("tag"), bubble: $("emoteBubble") });
 state.pos = player.pos;
-const sim = { prev: { x: spawn.x, y: spawn.y }, cur: { x: spawn.x, y: spawn.y }, facing: "down", moving: false, seated: false };
-const placePlayer = (alpha) => { const x = sim.prev.x + (sim.cur.x - sim.prev.x) * alpha, y = sim.prev.y + (sim.cur.y - sim.prev.y) * alpha; player.pos.set(x / 32, heightAt(x / 32, y / 32), y / 32); };
+// body: 썰매를 탄 동안의 썰매 상태 (shared SledBody, 8-14). prevH = 직전 틱 썰매 각도 (화면 보간)
+const sim = { prev: { x: spawn.x, y: spawn.y }, cur: { x: spawn.x, y: spawn.y }, facing: "down", moving: false, seated: false, body: null, prevH: 0 };
+const placePlayer = (alpha) => { const x = sim.prev.x + (sim.cur.x - sim.prev.x) * alpha, y = sim.prev.y + (sim.cur.y - sim.prev.y) * alpha; player.pos.set(x / 32, standY(x / 32, y / 32, player.sled), y / 32); };
 placePlayer(1); dressPlayer();
 
 const FACE_VEC = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0], "down-left": [-1, 1], "down-right": [1, 1], "up-left": [-1, -1], "up-right": [1, -1] };
@@ -794,7 +949,8 @@ const net = { room: null, user: null, token: "", status: "off", leaveReason: und
 const remotes = new Map(), animals = new Map();
 const myView = () => net.room?.state?.players?.get(net.room.sessionId);
 const serverTick = () => net.room?.state?.tick ?? 0;
-const othersLatest = () => [...remotes.values()].map((r) => r.latest);
+// 발밑 충돌 대상 (서버 othersOf 와 같게): 썰매를 탔으면 썰매 탄 사람끼리만, 걸으면 걷는 사람끼리만
+const othersLatest = () => { const riding = !!myView()?.sled; return [...remotes.values()].filter((r) => !!r.latest.sled === riding).map((r) => r.latest); };
 const online = () => net.status === "online";
 function send(type, payload) { const room = net.room; if (online()) net.lag.run(() => { if (net.room === room && online()) room.send(type, payload); }); }
 
@@ -820,7 +976,10 @@ function setRemoteLook(r, key) {
 }
 /** 사람 모델을 치운다. 인형을 복제할 때 생긴 뼈대 텍스처는 GPU 에 남으므로 직접 해제한다 (모양·재질은 원본과 함께 쓰니 그대로) */
 function dropModel(model) {
+  model.armDepth.dispose();
+  drinkSteam.dispose(model);
   scene.remove(model.root); model.doll?.mixer.stopAllAction();
+  for (const o of [model.sled, model.picks?.left, model.picks?.right]) o?.traverse((q) => q.geometry?.dispose());
   model.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
   if (model.biteFood && !model.biteFood.userData.nativeFood) for (const mesh of model.biteFood.children) mesh.material.dispose();
 }
@@ -894,7 +1053,7 @@ function attachRoom(room) {
         if (!mine()) return;
         const e = emote(p); if (e) net.lag.run(() => { showEmote(player, e.id, e.remainingMs); sound.play("pop", 0.6); });
         // 콜백 시점의 값을 복사해 두고 지연 후 전달
-        const st = { pos: { x: p.x, y: p.y }, seq: p.seq }, isFirst = first; first = false;
+        const st = ownState(p), isFirst = first; first = false;
         net.lag.run(() => mine() && onOwnState(st, isFirst));
       };
       emit(); cb.onChange(p, emit); return;
@@ -903,9 +1062,9 @@ function attachRoom(room) {
     const push = () => {
       if (!mine()) return;
       const e = emote(p); if (e) net.lag.run(() => showEmote(r, e.id, e.remainingMs));
-      const snap = { t: room.state.tick * TICK_MS, x: p.x, y: p.y, facing: toFacing(p.facing), moving: p.moving, seated: p.seatId !== "", seatId: p.seatId };
+      const snap = { t: room.state.tick * TICK_MS, x: p.x, y: p.y, facing: toFacing(p.facing), moving: p.moving, seated: p.seatId !== "", seatId: p.seatId, sled: p.sled || "", heading: p.heading, strokeL: p.strokeL, strokeR: p.strokeR, strokeB: p.strokeB, vx: p.vx, vy: p.vy, bumpTick: p.bumpTick, bumpPower: p.bumpPower };
       const look = p.look, nickname = p.nickname;
-      net.lag.run(() => { r.latest = { x: snap.x, y: snap.y }; r.buffer.push(snap); r.nickname = nickname; setRemoteLook(r, look); });
+      net.lag.run(() => { r.latest = { x: snap.x, y: snap.y, sled: snap.sled, vx: snap.vx, vy: snap.vy }; r.buffer.push(snap); r.nickname = nickname; setRemoteLook(r, look); });
     };
     push(); cb.onChange(p, push);
   });
@@ -944,7 +1103,7 @@ function attachRoom(room) {
       const me = myView();
       if (me) {
         net.prediction.reset(me.seq);
-        onOwnState({ pos: { x: me.x, y: me.y }, seq: me.seq }, true);
+        onOwnState(ownState(me), true);
       }
       net.status = "online"; rememberSession();
     });
@@ -963,13 +1122,23 @@ function attachRoom(room) {
   });
 }
 
+/** 서버 상태 중 내 위치·입력 번호, 썰매를 탔으면 썰매 상태 (콜백 시점의 값을 복사) */
+const ownState = (p) => ({ pos: { x: p.x, y: p.y }, seq: p.seq, body: p.sled ? { x: p.x, y: p.y, vx: p.vx, vy: p.vy, heading: p.heading, spin: p.spin, strokeL: p.strokeL, strokeR: p.strokeR, strokeB: p.strokeB } : null });
 /** 서버가 확인해 준 내 위치: 처음이면 그 자리로(입장 위치는 서버가 정함), 아니면 남은 입력을 다시 적용해 예측 위치를 바로잡는다 */
 let ghost = null;
 function onOwnState(st, first) {
   if (ghost) ghost.position.set(st.pos.x / 32, heightAt(st.pos.x / 32, st.pos.y / 32) + 0.5, st.pos.y / 32);
   // 들어오면 공원 안쪽을 본다 (고르는 동안은 카메라를 보고 있었다)
-  if (first) { sim.prev = { ...st.pos }; sim.cur = { ...st.pos }; sim.facing = ENTRANCE_FACING; follower.cancel(); return; }
-  const c = net.prediction.reconcile(st.pos, st.seq, GRID, othersLatest(), mySpeed()), err = Math.hypot(c.x - sim.cur.x, c.y - sim.cur.y);
+  if (first && !st.body) { sim.prev = { ...st.pos }; sim.cur = { ...st.pos }; sim.facing = ENTRANCE_FACING; follower.cancel(); return; }
+  // 썰매 (8-14): 처음 타면 서버가 놓은 자리·상태 그대로, 타는 동안은 서버 상태에 남은 꼬챙이 입력을 다시 적용한다
+  if (st.body) {
+    if (first || !sim.body) { sim.body = { ...st.body }; sim.prev = { ...st.pos }; sim.cur = { ...st.pos }; sim.prevH = st.body.heading; follower.cancel(); return; }
+    const b = net.prediction.reconcileSled(st.body, st.seq, myGrid(), othersLatest()), err = Math.hypot(b.x - sim.cur.x, b.y - sim.cur.y);
+    if (err > 0) { net.lastCorrection = err; net.corrections++; sim.prev = { x: sim.prev.x + b.x - sim.cur.x, y: sim.prev.y + b.y - sim.cur.y }; sim.cur = { x: b.x, y: b.y }; }
+    sim.body = b; return;
+  }
+  sim.body = null;
+  const c = net.prediction.reconcile(st.pos, st.seq, myGrid(), othersLatest(), mySpeed()), err = Math.hypot(c.x - sim.cur.x, c.y - sim.cur.y);
   if (err > 0) { net.lastCorrection = err; net.corrections++; sim.prev = { x: sim.prev.x + c.x - sim.cur.x, y: sim.prev.y + c.y - sim.cur.y }; sim.cur = { ...c }; }
 }
 
@@ -977,7 +1146,7 @@ function onOwnState(st, first) {
 function onNotice(n) {
   const item = n.item ? localized(MENU.get(n.item)?.name ?? { ko: n.item }) : "";
   const text = t(`notice.${n.code}`, { item });
-  if (n.code === "HANDS_FULL" || n.code === "SEAT_FULL" || n.code === "SNOW_HANDS_BUSY" || n.code === "SNOW_ROLL_BLOCKED" || n.code === "SNOW_PUT_BLOCKED" || n.code === "SNOW_CARRY_EDGE" || n.code === "SNOW_TONGS_EDGE" || n.code === "SNOW_DUCK_BLOCKED") say(text); else toast(text, 3000);
+  if (n.code === "HANDS_FULL" || n.code === "SEAT_FULL" || n.code === "SNOW_HANDS_BUSY" || n.code === "SNOW_ROLL_BLOCKED" || n.code === "SNOW_PUT_BLOCKED" || n.code === "SNOW_CARRY_EDGE" || n.code === "SNOW_TONGS_EDGE" || n.code === "SNOW_DUCK_BLOCKED" || n.code === "SLED_HANDS_BUSY") say(text); else toast(text, 3000);
   if (n.code === "ORDER_READY") { popText("야호!", player.pos, 1.9); sound.play("ready", 0.8); }
 }
 
@@ -1022,14 +1191,14 @@ function syncHands(c, hands) {
   const before = c.hands; let eatH = null; c.handsKey = sig;
   c.hands = list.map((h) => { const item = MENU.get(h.item); if (!item) return null; const o = { item, side: h.hand === "left" ? "left" : "right", stage: h.stage, eating: h.eating }; if (h.eating) eatH = o; return o; }).filter(Boolean);
   const same = eatH && c.eating && c.eating.h.item === eatH.item && c.eating.h.side === eatH.side;
-  c.eating = eatH ? { h: eatH, t: same ? c.eating.t : 0 } : null; if (!same) c.eatSaid = -1;
+  const elapsedAtJoin = eatH && hasDrinkStages(eatH.item) ? eatH.stage * eatH.item.eatSec / 3 : 0;
+  c.eating = eatH ? { h: eatH, t: same ? c.eating.t : elapsedAtJoin } : null; if (!same) c.eatSaid = -1;
   if (c.hands.length > before.length) c.hop = 0.45;
   return before;
 }
-/** 먹는 동안 '냠'·'호록', 뜨거운 간식은 김. 다 먹으면 폴짝 */
+/** 먹는 동안 '냠'·'호록'. 다 먹으면 폴짝 */
 function foodFx(c, dt, before) {
   if (before && before.some((h) => h.eating) && c.hands.length < before.length) { c.hop = 0.45; popText("맛있다 ♥", c.pos, 1.9); }
-  for (const h of c.hands) if (h.item.hot && (c.steamT -= dt) <= 0) { c.steamT = 0.6; puff(new THREE.Vector3(c.pos.x, c.pos.y + 0.85, c.pos.z), { size: 0.05, life: 1, rise: 0.4, op: 0.6 }); }
   const e = c.eating; if (!e) return;
   e.t += dt; const bite = Math.floor(e.t);
   if (bite !== c.eatSaid && e.t % 1 > 0.5) { c.eatSaid = bite; popText(t(e.h.item.kind === "drink" ? "eat.sip" : "eat.bite"), c.pos, 1.8, 0.4); }
@@ -1074,7 +1243,7 @@ function drawJoy() {
   el.style.left = joy.ox + "px"; el.style.top = joy.oy + "px"; el.firstChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
 }
 function simTick(input) {
-  const next = step(sim.cur, input, TICK_SEC, GRID, othersLatest(), mySpeed());
+  const next = step(sim.cur, input, TICK_SEC, myGrid(), othersLatest(), mySpeed());
   sim.facing = facingFromInput(input, sim.facing);
   sim.moving = isMoving(input) && (next.x !== sim.cur.x || next.y !== sim.cur.y);
   sim.prev = sim.cur; sim.cur = next;
@@ -1085,6 +1254,15 @@ function fixedTick() {
   if (state.mode !== "play") { simTick(NO_INPUT); sendInput(NO_INPUT); return; }
   // 눈덩이에 맞아 헤롱헤롱하는 동안은 걷지 않는다 (서버도 이동 입력을 버린다). 걸어가던 곳도 취소
   if (myDizzy()) { if (follower.active) { follower.cancel(); pending = null; } simTick(NO_INPUT); sendInput(NO_INPUT); return; }
+  // 썰매: 걷기 입력 대신 꼬챙이 버튼으로 민다 (서버와 같은 sledStep). 미끄러지는 동안은 매 틱 보낸다
+  if (sim.body) {
+    if (follower.active) { follower.cancel(); pending = null; }
+    const push = sledButtons(), next = sledStep(sim.body, push, TICK_SEC, myGrid(), othersLatest());
+    sim.prevH = sim.body.heading; sim.prev = sim.cur; sim.cur = { x: next.x, y: next.y }; sim.body = next;
+    sim.facing = facingFromHeading(next.heading); sim.moving = false;
+    if (online()) { const msg = net.prediction.nextInput(NO_INPUT, { ...push, active: sledActive(next) }); if (msg) send(MSG.input, msg); }
+    return;
+  }
   const kb = readKeys(), drag = joy?.active ? joyInput() : steerInput();
   if (sim.seated) {
     // 앉아 있는 동안은 움직이지 않고, 방향키·끌기를 하면 일어나기를 요청한다 (서버가 자리 앞에 세움)
@@ -1099,9 +1277,11 @@ function fixedTick() {
 }
 /** 그 지점(px)이 있는 칸으로 길을 찾아 걸어간다. 막힌 곳·갈 수 없는 곳이면 false */
 function walkTo(target) {
+  if (sim.body) return false; // 썰매는 꼬챙이로만 민다
   const goal = tileOf(target, TILE_SIZE);
-  if (isBlockedTile(GRID, goal.col, goal.row)) return false;
-  const path = findPath(GRID, tileOf(sim.cur, TILE_SIZE), goal);
+  const grid = myGrid();
+  if (isBlockedTile(grid, goal.col, goal.row)) return false;
+  const path = findPath(grid, tileOf(sim.cur, TILE_SIZE), goal);
   if (!path) return false;
   const wps = path.length > 0 ? path.map((s) => tileCenter(s, TILE_SIZE)) : [tileCenter(goal, TILE_SIZE)];
   follower.start(wps); const d = wps[wps.length - 1]; dest.position.set(d.x / 32, heightAt(d.x / 32, d.y / 32) + 0.03, d.y / 32);
@@ -1129,7 +1309,7 @@ for (const tr of trucks) tr.place = TRUCK_PLACES.get(tr.id);
 const truckInFront = () => trucks.find((tr) => tr.place && isAtTruckFront(sim.cur, tr.place));
 const foodIcon = (id) => `background-image:url(/sprites/food-hd/${id}.png)`;
 let menuTruck = null;
-const canOrderHere = () => !menuTruck && !myView()?.orderTruck && !!truckInFront();
+const canOrderHere = () => !menuTruck && !orderWait && !myView()?.orderTruck && !!truckInFront();
 function interactTruck(tr, fromClick) {
   if (!isAtTruckFront(sim.cur, tr.place)) { if (fromClick && walkTo(truckFrontPoint(tr.place))) pending = { kind: "truck", truck: tr }; return; }
   if (occupiedHands(Array.from(myView()?.hands ?? [])) >= HANDS_MAX) { say(t("notice.HANDS_FULL")); return; }
@@ -1142,7 +1322,18 @@ function openMenu(tr) {
   $("menu").classList.remove("hidden");
 }
 function closeMenu() { menuTruck = null; $("menu").classList.add("hidden"); }
-function order(tr, m) { if (!canHoldFood(Array.from(myView()?.hands ?? []), m.id)) { say(t("notice.HANDS_FULL")); return; } closeMenu(); send(MSG.order, { truck: tr.id, item: m.id }); }
+function order(tr, m) { if (!canHoldFood(Array.from(myView()?.hands ?? []), m.id)) { say(t("notice.HANDS_FULL")); return; } closeMenu(); orderWait = { tr, m, until: performance.now() + ORDER_WAIT_MS }; sendOrderWait(); }
+// 내 캐릭터는 예측으로 서버보다 앞서 걷는다 (입력 대기열 최대 0.5초 + 통신 지연, 새로고침 직후처럼 화면이 버벅이면 더).
+// 화면에서 트럭 앞에 닿자마자 주문하면 서버는 아직 트럭 앞이 아니라고 거절하므로, 서버 위치도 트럭 앞에 올 때까지 이만큼(ms)은 기다렸다 보낸다.
+// 그 사이 트럭 앞을 벗어나거나 시간이 지나면 그냥 보낸다 (서버가 NOT_AT_TRUCK 으로 알린다)
+const ORDER_WAIT_MS = 2000;
+let orderWait = null;
+function sendOrderWait() {
+  if (!orderWait) return;
+  const { tr, m, until } = orderWait, v = myView();
+  if (!(v && isAtTruckFront(v, tr.place)) && isAtTruckFront(sim.cur, tr.place) && performance.now() < until) return;
+  orderWait = null; send(MSG.order, { truck: tr.id, item: m.id });
+}
 const orderHere = () => { const tr = truckInFront(); if (tr) interactTruck(tr, false); };
 /** 내 주문 상태 (화면 위 가운데). 주문이 없으면 "" */
 function orderText() {
@@ -1381,6 +1572,24 @@ function speedOf(sessionId) {
 const mySpeed = () => (net.room ? speedOf(net.room.sessionId) : WALK_SPEED);
 /** 안고 있는 큰 눈덩이 반지름 (px). 손에 든 작은 눈덩이면 0 */
 function myThrowR() { let r = 0; if (myView()?.snow === "carry") net.room.state.bigballs.forEach((b) => { if (b.roller === net.room.sessionId) r = b.r; }); return r; }
+// 꼬챙이 밀기 (8-14): 조이스틱(화면 왼쪽 아래 끌기) 또는 키보드 A·← = 왼손, D·→ = 오른손, W·↑ = 두 손, S·↓ = 뒤로 (똑바로 뒤로만)
+function sledButtons() {
+  const both = keys.has("w") || keys.has("arrowup");
+  const pads = { l: both || keys.has("a") || keys.has("arrowleft"), r: both || keys.has("d") || keys.has("arrowright"), b: keys.has("s") || keys.has("arrowdown") };
+  if (pads.l || pads.r || pads.b || !joy?.active) return pads;
+  // 조이스틱: 끄는 쪽(시점 기준)으로 썰매를 돌려 민다. 키처럼 한 손씩 밀어 도는 것이라 방향 맞추기가 쉽지 않다
+  const dx = joy.x - joy.ox, dy = joy.y - joy.oy;
+  if (Math.hypot(dx, dy) < JOY_DEAD) return pads;
+  return sledInputToward(sim.body, { x: VIEW_T.x * dy + VIEW_R.x * dx, y: VIEW_T.y * dy + VIEW_R.y * dx });
+}
+/** 썰매 버튼·B (8-13): 대여소 카운터 앞이면 빌려 타기, 타고 있으면 대여소 가까운 얼음에서 내리기. 손이 차 있으면 서버가 안내한다 */
+const canRentSled = () => state.mode === "play" && online() && !sim.seated && !myDizzy() && !myView()?.sled && !!rentalInReach(sim.cur, SLED_RENTALS);
+// 내리기: 빌린 곳이 아니어도 가까운 대여소 어디서나
+const canReturnHere = () => state.mode === "play" && online() && !!myView()?.sled && !!returnRentalNear(sim.cur, SLED_RENTALS, myGrid());
+function sledAction() {
+  if (canReturnHere()) { follower.cancel(); pending = null; send(MSG.sled, { act: "return" }); }
+  else if (canRentSled()) { aim = null; follower.cancel(); pending = null; send(MSG.sled, { act: "rent" }); }
+}
 /** 집게 버튼·Y: 빈손이면 가까이 놓인 눈오리 집게 줍기, 들고 있으면 발 앞에 내려놓기 */
 const canPick = () => { const me = myView(); return state.mode === "play" && online() && !sim.seated && !myDizzy() && inSnowPlay() && !!me && me.snow === "" && me.hands.length === 0 && !me.orderTruck && tongsNear(); };
 function tongsAction() {
@@ -2089,7 +2298,8 @@ addEventListener("keydown", (e) => {
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault(); // 페이지가 스크롤되지 않게
   keys.add(k);
   if (k === "escape") { closeMenu(); closeHandMenu(); closeMap(); closeHelp(); closePanels(); closeEmotes(); closeCredits(); $("dress").classList.add("hidden"); }
-  if (k === " ") orderHere(); if (k === "q") eat(); if (k === "m") openMap(); if (k === "e") toggleSeat(); if (k === "f") petNearby(); if (k === "t" && !e.repeat) rollAction(); if (k === "g" && !e.repeat) carryAction(); if (k === "y" && !e.repeat) tongsAction(); if (k === "r" && !e.repeat) { if (canThrow()) aim = { kind: "key" }; else if (canStamp()) stampDuck(); else scoopSnow(); }
+  if (sim.body) { if (k === "m") openMap(); if (k === "b" && !e.repeat) sledAction(); if (k === "z") rotateView(-Math.PI / 4, 0); if (k === "x") rotateView(Math.PI / 4, 0); if (k === "=" || k === "+") zoomBy(0.8); if (k === "-") zoomBy(1.25); return; } // 썰매: 꼬챙이 키는 fixedTick 이 읽는다
+  if (k === " ") orderHere(); if (k === "q") eat(); if (k === "m") openMap(); if (k === "e") toggleSeat(); if (k === "f") petNearby(); if (k === "t" && !e.repeat) rollAction(); if (k === "g" && !e.repeat) carryAction(); if (k === "y" && !e.repeat) tongsAction(); if (k === "b" && !e.repeat) sledAction(); if (k === "r" && !e.repeat) { if (canThrow()) aim = { kind: "key" }; else if (canStamp()) stampDuck(); else scoopSnow(); }
   if (k === "z") rotateView(-Math.PI / 4, 0); if (k === "x") rotateView(Math.PI / 4, 0); if (k === "=" || k === "+") zoomBy(0.8); if (k === "-") zoomBy(1.25);
   if (k === "f1" && DEV_KEYS) { e.preventDefault(); toggleCollisionView(); }
   // 숫자키 하나에 처리를 하나만: 트럭 메뉴 → 간식 고르기 → 이모티콘
@@ -2192,6 +2402,7 @@ function updateUI() {
   if (key !== ui.eat) { ui.eat = key; $("btnEat").classList.toggle("hidden", !h); if (h) { $("btnEat").children[0].setAttribute("style", foodIcon(h.item)); $("btnEat").children[1].textContent = t("action.eat"); } }
   let near = null, nd = 9; for (const l of LANDMARKS) { const d = Math.hypot(state.pos.x - l.x, state.pos.z - l.z); if (d < nd) { nd = d; near = l; } }
   const where = tr ? tr.name : near ? near.name : ""; setText("where", where).classList.toggle("hidden", !where);
+  const sledBtn = canReturnHere() ? "sledReturn" : canRentSled() ? "sledRent" : ""; if (sledBtn !== ui.sled) { ui.sled = sledBtn; $("btnSled").classList.toggle("hidden", !sledBtn); if (sledBtn) $("btnSled").lastChild.textContent = t(`action.${sledBtn}`); }
   const sitS = sim.seated ? "stand" : seatsInRange(sim.cur, SEAT_LIST).length ? "sit" : ""; if (sitS !== ui.sit) { ui.sit = sitS; $("btnSit").classList.toggle("hidden", !sitS); if (sitS) $("btnSit").lastChild.textContent = t(`action.${sitS}`); }
   // 간식(마실 것 말고)을 들고 있으면 쓰다듬기 대신 간식 주기
   const pet = !animalNear(PET_RANGE_PX) ? "" : treatIndex(hands) >= 0 ? "feed" : "pet"; if (pet !== ui.pet) { ui.pet = pet; $("btnPet").classList.toggle("hidden", !pet); if (pet) { $("btnPet").firstChild.textContent = pet === "feed" ? "🍪" : "🐾"; $("btnPet").lastChild.textContent = t(`action.${pet}`); } }
@@ -2217,7 +2428,7 @@ function placeTag(c, showName, hideAll = false) {
   c.tag.style.display = showName && ok && !far ? "" : "none"; c.bubble.style.display = !hideAll && ok && !far ? "" : "none";
   if (ok) { c.tag.style.left = c.bubble.style.left = x + "px"; c.tag.style.top = y + "px"; c.bubble.style.top = (showName ? y - 22 : y) + "px"; }
 }
-$("btnShop").onclick = orderHere; $("btnEat").onclick = eat; $("btnSit").onclick = toggleSeat; $("btnPet").onclick = petNearby; $("btnRoll").onclick = rollAction; $("btnTongs").onclick = tongsAction; $("btnCarry").onclick = carryAction; $("btnSnow").onclick = () => { if (canThrow()) return; if (canStamp()) stampDuck(); else scoopSnow(); }; $("btnEmote").onclick = openEmotes; $("menuClose").onclick = closeMenu;
+$("btnSled").onclick = sledAction; $("btnShop").onclick = orderHere; $("btnEat").onclick = eat; $("btnSit").onclick = toggleSeat; $("btnPet").onclick = petNearby; $("btnRoll").onclick = rollAction; $("btnTongs").onclick = tongsAction; $("btnCarry").onclick = carryAction; $("btnSnow").onclick = () => { if (canThrow()) return; if (canStamp()) stampDuck(); else scoopSnow(); }; $("btnEmote").onclick = openEmotes; $("menuClose").onclick = closeMenu;
 $("handClose").onclick = closeHandMenu; $("handMenu").addEventListener("click", (e) => { if (e.target.id === "handMenu") closeHandMenu(); });
 $("orderCancel").onclick = () => send(MSG.cancelOrder);
 $("menu").addEventListener("click", (e) => { if (e.target.id === "menu") closeMenu(); });
@@ -2312,8 +2523,8 @@ function openPlayerMenu(nickname, x, y) {
 }
 $("pmHide").onclick = () => { if (!menuNick) return; hidePlayer(menuNick); toast(t("player.hidden", { nickname: menuNick }), 3000); closePanels(); };
 function closePanels() { for (const id of ["channels", "settings", "playerMenu"]) $(id).classList.add("hidden"); clearInterval(channelTimer); }
-$("helpLine").textContent = "WASD·클릭 이동 · Space 주문 · Q 먹기 (내 캐릭터 클릭: 고르기) · E·자리 클릭 앉기/일어나기 · 1–8 이모티콘 · F 동물 쓰다듬기 · M 지도 · Z/X 돌리기";
-$("helpLine").classList.toggle("hidden", !FINE);
+// 키보드 조작은 ? 안내 안에만 (키보드·마우스가 있는 기기)
+$("helpKeys").classList.toggle("hidden", !FINE);
 
 document.body.style.setProperty("--emotes", `url(${SPR.emotes})`); document.body.style.setProperty("--emote-btn", `url(${SPR["emote-button"]})`);
 $("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button>`;
@@ -2518,8 +2729,10 @@ function renderOthers(now, dt) {
   const serverNow = net.clock.toServer(now), at = serverNow === null ? null : serverNow - net.clock.interpolationDelay;
   for (const [id, r] of remotes) {
     const s = at === null ? null : r.buffer.sample(at);
-    if (s) { r.px = { x: s.x, y: s.y }; r.facing = s.facing; r.moving = s.moving && !s.seated; r.seat = s.seated ? SEATS.find((q) => q.id === s.seatId) || null : null; }
-    r.pos.set(r.px.x / 32, heightAt(r.px.x / 32, r.px.y / 32), r.px.y / 32);
+    if (s) { r.px = { x: s.x, y: s.y }; r.facing = s.facing; r.moving = s.moving && !s.seated; r.seat = s.seated ? SEATS.find((q) => q.id === s.seatId) || null : null; r.sled = s.sled; r.strokeVals = [s.strokeL, s.strokeR, s.strokeB];
+      if (r.seenBump === undefined) r.seenBump = s.bumpTick; else if (s.bumpTick !== r.seenBump) { r.seenBump = s.bumpTick; if (r.sled) sledBumpFx(r, s.bumpPower); }
+      r.heading = r.heading == null ? s.heading : turn(r.heading, s.heading, dt * 14); }
+    r.pos.set(r.px.x / 32, standY(r.px.x / 32, r.px.y / 32, r.sled), r.px.y / 32);
     r.walkT = r.moving ? r.walkT + dt * speedOf(id) / WALK_SPEED : 0; // 무거우면 걸음도 느리게 r.hop = Math.max(0, r.hop - dt);
     r.hidden = isHidden(r.nickname);
     if (r.model) { r.model.root.visible = !r.hidden; r.shadow.visible = !r.hidden; }
@@ -2553,6 +2766,7 @@ function frame(t) {
   renderer.setRenderTarget(null); renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
+const bridgeRay = new THREE.Ray(), bridgeHit = new THREE.Vector3();
 /** 한 프레임의 게임 진행 (그리기 전까지) */
 let nextSessionSave = 0;
 function update(dt, now, nowMs) {
@@ -2566,8 +2780,11 @@ function update(dt, now, nowMs) {
   while (tickAcc >= TICK_MS) { tickAcc -= TICK_MS; fixedTick(); }
   // 고르는 동안 가끔 손을 흔든다
   if (state.mode === "pick" && !player.act && (pickWave += dt) > 3.2) { pickWave = 0; player.act = { kind: "wave", t: 0 }; }
-  syncSeat(); arrivePending(); updateSteer();
+  syncSeat(); arrivePending(); sendOrderWait(); updateSteer();
+  player.sled = myView()?.sled || "";
+  { const bt = myView()?.bumpTick ?? 0; if (player.seenBump === undefined) player.seenBump = bt; else if (bt !== player.seenBump) { player.seenBump = bt; if (player.sled) sledBumpFx(player, myView().bumpPower); } }
   placePlayer(tickAcc / TICK_MS);
+  if (sim.body) { const a = tickAcc / TICK_MS, d = Math.atan2(Math.sin(sim.body.heading - sim.prevH), Math.cos(sim.body.heading - sim.prevH)); player.heading = sim.prevH + d * a; player.strokeVals = [sim.body.strokeL, sim.body.strokeR, sim.body.strokeB]; }
   Object.assign(player, { facing: sim.facing, moving: sim.moving });
   player.walkT = sim.moving ? player.walkT + dt * mySpeed() / WALK_SPEED : 0; player.hop = Math.max(0, player.hop - dt);
   foodFx(player, dt, syncHands(player, myView()?.hands)); updateSnowballs(nowMs, dt); updateSnowmen(dt); updateBigBalls(dt); updateTongs(now); updateDucks(dt); updateAim(); updateDizzy(nowMs); syncSnow(player, myView(), dt); updateEmoteOf(player, dt);
@@ -2577,6 +2794,8 @@ function update(dt, now, nowMs) {
   for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.z += p.dz * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
   snow.uTime.value = now; snow.uCenter.value.set(camTarget.x, camTarget.y - 1, camTarget.z);
   updateCamera(dt);
+  // 썰매를 탄 채 다리 밑에 있거나 다리가 카메라와 나 사이를 가리면 다리를 반투명하게 (다리 위를 걸을 땐 그대로)
+  world.setBridgeSeeThrough(!!player.sled && (world.bridgeBox.containsPoint(camTarget) || bridgeRay.set(camTarget, tmp.subVectors(camera.position, camTarget).normalize()).intersectBox(world.bridgeBox, bridgeHit) !== null && bridgeHit.distanceTo(camTarget) < camera.position.distanceTo(camTarget)));
   posePerson(player, dt, now);
   for (const r of remotes.values()) if (r.model && !r.hidden) posePerson(r, dt, now);
   for (const a of animals.values()) poseCat(a, dt, now);
