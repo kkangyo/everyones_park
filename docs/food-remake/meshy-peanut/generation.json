@@ -1,0 +1,35 @@
+{
+  "provider": "Meshy AI",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "reference_model": "nano-banana-2",
+  "source": "docs/food-remake/sources/ttangkongppang.png",
+  "tasks": {
+    "bag-image": {
+      "task_id": "01a28ec4-f7cc-7277-a107-a554bcfb4074",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "piece-image": {
+      "task_id": "01a28ec5-114a-72bf-8c41-89adf169ded1",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "bag-model": {
+      "task_id": "01a28ec5-a7c0-7520-bc56-9e392949187d",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    },
+    "piece-model": {
+      "task_id": "01a28ec5-d5c2-76f9-9465-ba7ff60ad88f",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "credits": 42,
+  "outputs": [
+    "assets/models/peanut-bread-bag.glb",
+    "assets/models/peanut-bread.glb",
+    "assets/models/peanut-bread-half.glb"
+  ]
+}

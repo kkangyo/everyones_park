@@ -96,7 +96,8 @@ import {
 import { initSideControls } from "./side-controls.js";
 import { BITES, loadFoodSprites } from "./food-sprites.js";
 import { createDrinkSteam } from "./drink-steam.js";
-import { prioritizeArms, prioritizeFood } from "./held-depth.js";
+import { prioritizeFood } from "./held-depth.js";
+import { peanutMotion, peanutPickPoint, PEANUT_SCALE } from "./peanut-bread.js";
 import { createArmIK } from "./arm-ik.js";
 import { startEditor } from "./editor.js";
 import { parkDaylight } from "./daylight.js";
@@ -266,7 +267,7 @@ const pivot = (x, y, z, p) => { const g = new THREE.Group(); g.position.set(x, y
 // 인형 네 벌(마루 meshy-child · 하늘 meshy-woman · 펭귄 meshy-penguin, 각 약 360~420KB · 알파카 meshy-alpaca 1.5MB): 텍스처 512 JPEG · 좌표 양자화 · meshopt 압축. 동작 idle · walk · run · sit(의자에 앉기) · wave(한 손 안녕).
 // 곱슬머리(meshy-child)는 Meshy 웹에서 받은 동작 묶음이라 jump 가 더 있다: 폴짝은 jump 동작으로. (wave 가 없는 인형은 팔 뼈를 돌려 안녕한다)
 // 어느 인형을 입을지는 꾸미기 값의 머리 모양으로 정한다 (curly·short = 마루, penguin = 펭귄, alpaca = 알파카, sheep = 양, 그 밖(roller·long…) = 하늘). 서버의 꾸미기 키 형식을 그대로 쓰려고.
-// idle 은 안녕 동작의 첫 장면(정면을 보고 두 발을 나란히, 두 팔은 내림) 한 장면이다 (Meshy Idle 은 둘러보며 한 발이 앞에 있어서).
+// 마루의 idle 은 안녕 동작의 첫 장면(정면을 보고 두 발을 나란히, 두 팔은 내림)으로 고정한다. 원래 Idle 은 배를 내밀고 몸을 흔든다.
 // 만들 때 손본 것: 걷기·뛰기의 엉덩이·허리 흔들림을 줄였고, 머리카락은 머리 뼈만 따라가게 했다 (팔을 들어도 옆머리가 끌려가지 않게).
 // 키 1m 로 만들었고 발 = 원점, +z 를 본다. 뼈대(Armature)에 0.01 배율이 걸려 있어 뼈 좌표는 cm.
 // 뼈 회전(동작 위에 더한다): 다리 x− = 앞으로 들기, 팔 x+ = 앞으로 뻗기, 팔 z = 옆으로 들기 (오른팔 −, 왼팔 +)
@@ -274,7 +275,7 @@ const DOLL_H = 1.45;
 // 인형마다: 파일, 머리 뼈 배율·전체 배율·가로 배율, 앉기 보정(없으면 DOLL_SIT)
 const DOLL_KINDS = {
   // 곱슬머리: 키 1.2 로 만들어져 1 로 줄인다. 앉기(뒤돌아보고 앉는 동작의 마지막 장면)는 엉덩이가 덜 내려가고 덜 빠져서, 여자 인형 엉덩이 자리에 맞게 올리고 조금만 민다
-  curly: { file: "/models/meshy-child.glb", head: 1, scale: 1 / 1.2, wide: 1, sit: { down: -0.075, fwd: 0.042 } },
+  curly: { file: "/models/meshy-child.glb", head: 1, scale: 1 / 1.2, wide: 1, idleFrom: "wave", sit: { down: -0.075, fwd: 0.042 } },
   // 헤어롤 자리(파란 후드 긴 머리 소녀 Little Dreamer, scripts/fix-dreamer-rig.mjs → meshy-doll-clips.mjs → fix-meshy-walk-width.mjs): 키 1.4 로 만들어져 여자 인형 키로 줄인다.
   // 동작은 idle(기본 자세에서 팔을 내린 한 장면) · walk · run 뿐: 안녕은 팔 뼈를 돌려 흔들고, 폴짝은 몸 전체를 튀긴다. 앉기는 같은 Meshy 뼈대인 곱슬머리의 앉기 자세를 빌린다(sitFrom).
   // 앉기 보정: 빌린 자세의 골반 높이(곱슬머리 뼈 단위)가 키 배율만큼 낮아져서, 곱슬머리와 같은 엉덩이 높이가 되게 down = -0.075 - 0.185·DOLL_H·(1/1.2 - 1/1.4)
@@ -283,7 +284,7 @@ const DOLL_KINDS = {
     sitFix: [["Spine1", 1, 0, 0, -0.15], ["Spine2", 1, 0, 0, -0.15], ["Head", 1, 0, 0, -0.2]] },
   // 펭귄(scripts/meshy-penguin.mjs): 키 0.8 그대로 (사람보다 작게). 동작을 직접 만들어 안녕 팔 보정(DOLL_WAVE)은 하지 않는다 (waveFix).
   // 앉기는 엉덩이가 거의 바닥까지 내려가 여자 인형 엉덩이 높이만큼 올리고, 몸이 둥글어 등받이에 묻히지 않게 앞으로 민다
-  penguin: { file: "/models/meshy-penguin.glb", head: 1, scale: 1, wide: 1, h: 0.8, waveFix: false, sit: { down: -0.19, fwd: 0.1 } },
+  penguin: { file: "/models/meshy-penguin.glb", head: 1, scale: 1, wide: 1, h: 0.8, waveFix: false, sit: { down: -0.19, fwd: 0.1 }, mouth: { y: 0.17, z: 0.37 }, eatingSide: 0.12, pickTilt: 0.35 },
   // 알파카(scripts/fix-alpaca-rig.py → scripts/meshy-alpaca.py): 키 1.7 로 만들어져 여자 인형 키로 줄인다. 뼈 단위가 m (boneUnit, 다른 인형은 cm).
   // 동작은 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
   // 앉기는 좌판 높이에 맞춰 6cm 올리고, 모델의 뒤로 치우친 골반을 4cm 앞으로 맞춘다.
@@ -332,6 +333,17 @@ async function loadDolls() {
   const kinds = Object.keys(DOLL_KINDS), got = await Promise.all(kinds.map((k) => loadDoll(DOLL_KINDS[k].file)));
   if (!got.every(Boolean)) throw new Error("Meshy 인형을 불러오지 못함");
   const dolls = Object.fromEntries(kinds.map((k, i) => [k, got[i]]));
+  for (const k of kinds) {
+    const reference = dolls[k].clips[DOLL_KINDS[k].idleFrom];
+    if (!reference) continue;
+    const tracks = reference.tracks.map((track) => {
+      const pose = track.clone();
+      pose.times = new Float32Array([0]);
+      pose.values = new Float32Array(track.createInterpolant().evaluate(0));
+      return pose;
+    });
+    dolls[k].clips.idle = new THREE.AnimationClip("idle", 0, tracks);
+  }
   // 앉기 동작이 없는 인형은 뼈 이름이 같은 인형의 앉기를 빌린다 (동작은 뼈 이름으로 찾아 움직인다)
   for (const k of kinds) dolls[k].clips.sit ??= dolls[DOLL_KINDS[k].sitFrom]?.clips.sit;
   if (kinds.some((k) => !dolls[k].clips.sit)) throw new Error("앉기 동작이 없는 인형이 있다");
@@ -341,7 +353,6 @@ const DOLL = await loadDolls();
 function buildDoll(kind) {
   const K = DOLL_KINDS[kind], src = DOLL[kind];
   const root = new THREE.Group(), body = pivot(0, 0, 0, root), model = THREE.SkeletonUtils.clone(src.scene);
-  const armDepth = prioritizeArms(THREE, root, model);
   model.scale.set(DOLL_H * K.scale * K.wide, DOLL_H * K.scale, DOLL_H * K.scale * K.wide); body.add(model);
   // Meshy 인형은 외곽선 메시를 덧씌우지 않고 원래 표면만 표시한다.
   model.traverse((o) => { if (!o.isSkinnedMesh) return; o.castShadow = true; o.frustumCulled = false; });
@@ -367,8 +378,8 @@ function buildDoll(kind) {
     weight: 0, reach: 0, bites: 0, target: new THREE.Vector3(),
     solve: createArmIK(THREE, root, bones.arms[side], bone(side === "left" ? "LeftForeArm" : "RightForeArm"), food[side].anchor, sign),
   };
-  return { root, body, food, armDepth, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
-    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, sledKnee: K.sledKnee ?? SLED_POSE.knee, mouth: { ...DOLL_MOUTH, ...K.mouth }, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
+  return { root, body, food, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
+    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, sledKnee: K.sledKnee ?? SLED_POSE.knee, mouth: { ...DOLL_MOUTH, ...K.mouth }, eatingSide: K.eatingSide ?? 0, pickTilt: K.pickTilt ?? DOLL_PICK.tilt, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
 }
 const _dq = new THREE.Quaternion(), _dp = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _dax = new THREE.Vector3();
 /** 뼈를 인형(root) 기준 축으로 돌린다 (동작이 정한 자세 위에 더하기) */
@@ -385,6 +396,7 @@ function eatingPeriod(item) {
   return hasDrinkStages(item) ? item.eatSec / drinkSipCount : item.kind === "drink" ? 3 : 2.4;
 }
 function eatingReach(eating) {
+  if (eating.h.item.id === "ttangkongppang") return peanutMotion(eating).reach;
   const item = eating.h.item, drink = item.kind === "drink";
   const period = eatingPeriod(item);
   const phase = (eating.t % period) / period;
@@ -426,15 +438,17 @@ function updateTwoHandVisual(c, m) {
     sprite.position.copy(primary.anchor.worldToLocal(m.root.localToWorld(center)));
   }
   else {
-    // 용기는 몸 안쪽에 두고, 집는 손이 올라가도 제자리를 유지한다.
-    const center = m.root.worldToLocal(a.clone()); center.x = 0; center.z += 0.12;
+    // 용기는 받치는 손 앞에 두고, 집는 손이 올라가도 제자리를 유지한다.
+    const center = m.root.worldToLocal(a.clone()); center.x = 0; center.z += 0.04;
     sprite.position.copy(primary.anchor.worldToLocal(m.root.localToWorld(center)));
-    if (!m.biteFood || m.biteFood.userData.item !== h.item.id) {
+    const peanut = h.item.id === "ttangkongppang";
+    const peanutPose = peanut && c.eating?.h === h ? peanutMotion(c.eating) : null;
+    const biteStage = peanutPose?.half ? 1 : 0;
+    if (!m.biteFood || m.biteFood.userData.item !== h.item.id || m.biteFood.userData.biteStage !== biteStage) {
       if (m.biteFood) { if (!m.biteFood.userData.nativeFood) for (const mesh of m.biteFood.children) mesh.material.dispose(); m.root.remove(m.biteFood); }
-      const nativeBite = buildFood.picked(h.item.id);
+      const nativeBite = buildFood.picked(h.item.id, biteStage);
       const g = m.biteFood = nativeBite || new THREE.Group(); g.name = "picked-bite"; g.userData.item = h.item.id; m.root.add(g);
-      // 이쑤시개를 입 쪽으로 기울여 입체 떡이 볼·부리 안에 묻히지 않게 한다.
-      if (nativeBite) g.rotation.x = Math.PI / 4;
+      g.userData.biteStage = biteStage;
       const toothpick = h.item.eatStyle === "toothpick";
       const colors = { gunbam: 0xb86c32, sundae: 0x554047, tteokbokki: 0xe95522, ttangkongppang: 0xdca35c, twigim: 0xe5bd62 };
       if (!nativeBite && toothpick) part(sgeo("food-toothpick", () => new THREE.CylinderGeometry(0.004, 0.003, 0.12, 6).translate(0, 0.06, 0)), 0xe9cf93, 0, 0, 0, g);
@@ -451,15 +465,22 @@ function updateTwoHandVisual(c, m) {
         mesh.onAfterRender = () => { mesh.material.depthTest = true; };
       }
     }
+    // 손을 바꿔 들어도 집는 손의 바깥에서 입 쪽으로 기울인다.
+    if (m.biteFood.userData.nativeFood) {
+      if (peanut) m.biteFood.rotation.set(-.15, 0, 0);
+      else m.biteFood.rotation.set(m.doll.pickTilt, 0, (h.side === "right" ? 1 : -1) * DOLL_PICK.inward);
+    }
     const e = c.eating, phase = e ? (e.t % 2.4) / 2.4 : 0;
-    m.biteFood.visible = !!e && e.h === h && phase > 0.05 && phase < 0.62;
+    m.biteFood.visible = peanut ? !!peanutPose?.visible : !!e && e.h === h && phase > 0.05 && phase < 0.62;
     m.biteFood.position.copy(m.root.worldToLocal(b));
   }
 }
 // 먹기: 입 자리 = 머리 뼈에서 위로 y · 앞으로 z (m, 인형 기준). 손은 지금 보이는 간식의 끝(음식은 남은 것의 맨 위, 음료는 컵 테두리)이
 // 입에 닿을 만큼만 든다: 처음엔 덜 들고, 먹어서 줄어들수록 더 든다 (buildFood.tip).
-// 간식 그림은 카메라를 보는 판이라 위에서 내려다보면 윗부분이 뒤로 눕는다: 얼굴에 묻혀 사라지지 않게 얼굴 앞면보다 넉넉히 앞에 둔다
-const DOLL_MOUTH = { y: 0.06, z: 0.36 };
+// 입은 실제 얼굴 앞면에 둔다. 스프라이트 시절의 큰 전방 여백은 팔이 닿지 않아 몸통을 가로질러 펴지는 원인이 된다.
+const DOLL_MOUTH = { y: 0.06, z: 0.18 };
+// 이쑤시개는 손 바깥쪽에서 입 쪽으로 기울인다. 음식 중심의 회전된 위치를 빼서 손을 맞춘다.
+const DOLL_PICK = { tilt: -0.3, inward: 0.4 };
 /** 지금까지 먹은 만큼: 서버가 준 단계 안에서 몇 번째 입인지 (먹기 시작한 뒤 흐른 시간으로) */
 const biteOf = (e, h) => Math.min(BITES - 1, Math.max(0, Math.floor((e.t / h.item.eatSec * 3 - h.stage) * BITES)));
 // 먹을 때 고개 숙이기 · 씹을 때 끄덕이는 폭 (라디안)
@@ -599,6 +620,10 @@ function poseDoll(c, m, dt, now, seat) {
     // 입에 두 번 댈 때마다 그때까지 먹은 만큼으로 바꾼다
     const contact = eating && consumeReach > 0.9 && !a.atMouth;
     if (!h) f.shown = null;
+    else if (eating && h.item.id === "ttangkongppang") {
+      const step = Math.max(h.stage * BITES, peanutMotion(e).step);
+      f.shown = { item: h.item.id, stage: Math.floor(step / BITES), sub: step % BITES };
+    }
     else if (f.shown?.item !== h.item.id || (!eating && f.shown.stage !== h.stage)) { f.shown = { item: h.item.id, stage: h.stage, sub: 0 }; a.bites = 0; }
     else if (contact && hasDrinkStages(h.item)) {
       // 각 모금이 입에 닿을 때 다음 모습으로 넘어간다.
@@ -624,7 +649,7 @@ function poseDoll(c, m, dt, now, seat) {
       const drinkClearance = held?.item.kind === "drink" ? DOLL_SIP.clearance : 0;
       // Hold in front of the chest; lift only the eating hand toward the mouth.
       a.target.set(shoulder.x + sign * 0.025, shoulder.y - 0.14, shoulder.z + 0.24);
-      a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - rimY - sipDown, head.z + d.mouth.z - sipBack - rimZ + drinkClearance), a.reach);
+      a.target.lerp(new THREE.Vector3(head.x + sign * d.eatingSide, head.y + d.mouth.y - rimY - sipDown, head.z + d.mouth.z - sipBack - rimZ + drinkClearance), a.reach);
       // 눈 뭉치기: 두 손을 발 앞 눈밭에 모으고 번갈아 토닥인다
       if (!held && scoop) a.target.set(sign * 0.07, SNOW_CROUCH.handY + Math.sin(now * 9 + (sign > 0 ? 0 : Math.PI)) * SNOW_CROUCH.pat, SNOW_CROUCH.handZ);
       if (!held && stamp && side === "right") a.target.set(sign * 0.06, SNOW_CROUCH.handY + SNOW_STAMP.up - Math.abs(Math.sin(now * SNOW_STAMP.speed)) * SNOW_STAMP.press, SNOW_CROUCH.handZ - 0.04);
@@ -649,13 +674,25 @@ function poseDoll(c, m, dt, now, seat) {
       }
       if (both) {
         // 받칠 때는 두 손을 모으고, 봉지 음식은 반대 손만 용기 위에서 입까지 움직인다.
-        const holdY = head.y - 0.37, holdZ = head.z + d.mouth.z + 0.025 + drinkClearance;
+        const holdY = Math.max(head.y - 0.25, shoulder.y - 0.14), holdZ = head.z + d.mouth.z + 0.04 + drinkClearance;
         const shown = m.food[both.side].shown;
         const tip = buildFood.tip(both.item.id, shown?.stage ?? both.stage, shown?.sub ?? 0);
-        a.target.set(sign * 0.085, holdY, holdZ);
+        a.target.set(sign * 0.12, holdY, holdZ);
         if (picking && !h) {
-          a.target.set(0.025 * sign, holdY + tip + 0.015, holdZ);
-          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - (both.item.eatStyle === "toothpick" ? buildFood.pickedReach(both.item.id) : 0.065), head.z + d.mouth.z), a.reach);
+          a.target.set(0.06 * sign, holdY + tip + 0.015, holdZ + 0.04);
+          const toothpick = both.item.eatStyle === "toothpick";
+          const contact = new THREE.Vector3(0, toothpick ? buildFood.pickedHeight(both.item.id) : 0.065, 0);
+          if (toothpick) contact.applyEuler(new THREE.Euler(d.pickTilt, 0, sign * DOLL_PICK.inward));
+          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y, head.z + d.mouth.z).sub(contact), a.reach);
+          if (both.item.id === "ttangkongppang") {
+            const motion = e?.h === both ? peanutMotion(e) : null;
+            const rest = new THREE.Vector3(sign * .13, holdY + .035, holdZ + .12);
+            const pick = peanutPickPoint(motion?.piece ?? 0);
+            const insideBag = new THREE.Vector3(pick.x, holdY + pick.y, holdZ + .12 + pick.z);
+            a.target.copy(rest).lerp(insideBag, motion?.grab ?? 0);
+            const breadTip = (motion?.half ? .047 : .085) * PEANUT_SCALE;
+            a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - breadTip, head.z + d.mouth.z + .045), a.reach);
+          }
         } else if (!picking) {
           const contactY = tip * Math.cos(cupAngle) - radius * Math.sin(cupAngle);
           const contactZ = -tip * Math.sin(cupAngle) - radius * Math.cos(cupAngle);
@@ -673,7 +710,7 @@ function poseDoll(c, m, dt, now, seat) {
       if (petting) { const p = m.root.worldToLocal(c.pet.hands[side].clone()); if (d.pet) { p.x += sign * d.pet.out; p.y += d.pet.up; } a.target.lerp(p, pv); }
       // 가슴·턱을 뚫고 올라가지 않게 앞으로 둥글게 돌아 올라온다
       a.target.z += Math.sin(Math.PI * a.reach) * (held?.item.kind === "drink" ? 0.11 : 0.05);
-      a.solve(a.target, a.weight);
+      a.solve(a.target, a.weight, !!held);
       f.anchor.userData.face = eating && a.reach > 0.3 ? d.bones.head : null;
     } else if (side === seatWave) {
       turnBone(d.bones.arms[side], m.root, new THREE.Vector3(0, 0, 1), sign * (1.5 + Math.sin(now * 14) * 0.25));
@@ -976,7 +1013,6 @@ function setRemoteLook(r, key) {
 }
 /** 사람 모델을 치운다. 인형을 복제할 때 생긴 뼈대 텍스처는 GPU 에 남으므로 직접 해제한다 (모양·재질은 원본과 함께 쓰니 그대로) */
 function dropModel(model) {
-  model.armDepth.dispose();
   drinkSteam.dispose(model);
   scene.remove(model.root); model.doll?.mixer.stopAllAction();
   for (const o of [model.sled, model.picks?.left, model.picks?.right]) o?.traverse((q) => q.geometry?.dispose());
@@ -1191,7 +1227,7 @@ function syncHands(c, hands) {
   const before = c.hands; let eatH = null; c.handsKey = sig;
   c.hands = list.map((h) => { const item = MENU.get(h.item); if (!item) return null; const o = { item, side: h.hand === "left" ? "left" : "right", stage: h.stage, eating: h.eating }; if (h.eating) eatH = o; return o; }).filter(Boolean);
   const same = eatH && c.eating && c.eating.h.item === eatH.item && c.eating.h.side === eatH.side;
-  const elapsedAtJoin = eatH && hasDrinkStages(eatH.item) ? eatH.stage * eatH.item.eatSec / 3 : 0;
+  const elapsedAtJoin = eatH && (hasDrinkStages(eatH.item) || eatH.item.id === "ttangkongppang") ? eatH.stage * eatH.item.eatSec / 3 : 0;
   c.eating = eatH ? { h: eatH, t: same ? c.eating.t : elapsedAtJoin } : null; if (!same) c.eatSaid = -1;
   if (c.hands.length > before.length) c.hop = 0.45;
   return before;
@@ -1200,8 +1236,10 @@ function syncHands(c, hands) {
 function foodFx(c, dt, before) {
   if (before && before.some((h) => h.eating) && c.hands.length < before.length) { c.hop = 0.45; popText("맛있다 ♥", c.pos, 1.9); }
   const e = c.eating; if (!e) return;
-  e.t += dt; const bite = Math.floor(e.t);
-  if (bite !== c.eatSaid && e.t % 1 > 0.5) { c.eatSaid = bite; popText(t(e.h.item.kind === "drink" ? "eat.sip" : "eat.bite"), c.pos, 1.8, 0.4); }
+  e.t += dt;
+  const peanut = e.h.item.id === "ttangkongppang" ? peanutMotion(e) : null;
+  const bite = peanut ? peanut.piece * 2 + (peanut.phase >= .43 ? 1 : 0) + (peanut.phase >= .77 ? 1 : 0) : Math.floor(e.t);
+  if (bite !== c.eatSaid && (peanut ? bite > 0 : e.t % 1 > 0.5)) { c.eatSaid = bite; popText(t(e.h.item.kind === "drink" ? "eat.sip" : "eat.bite"), c.pos, 1.8, 0.4); }
 }
 
 // ───────── 이동: 서버와 같은 step()·발밑 충돌·A* (shared). 클릭은 경로를 따라 8방향 입력으로 바꿔 보낸다 ─────────
@@ -2108,10 +2146,10 @@ sun.shadow.mapSize.set(QUAL.shadow, QUAL.shadow);
 const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), tmp = new THREE.Vector3(), want = new THREE.Vector3(), lastPos = state.pos.clone(), vel = new THREE.Vector3();
 let shadowTick = 0;
 // 가림 막기: 캐릭터와 카메라 사이를 가게(포장마차·트럭) 모델이 가리면, 가린 곳 바로 앞까지 카메라를 당겨 캐릭터가 보이게 한다.
-// 0.1초마다 발·가운데·머리 높이에서 카메라 쪽으로 광선을 쏴 보고, 가까워질 땐 빠르게·다시 물러날 땐 천천히 움직인다.
+// 0.1초마다 발·가운데·머리 높이에서 실제 카메라 위치까지 광선을 쏴 보고, 가까워질 땐 빠르게·다시 물러날 땐 천천히 움직인다.
 // 지붕 아래(포장마차 안 의자 등)에 들어가 있으면 카메라를 지붕보다 낮게 두되, 너무 코앞으로 붙지 않게 COMFY 거리만큼은 떨어지도록 내려다보는 각도를 낮춘다.
 // 나무 등은 넣지 않는다 (숲에서 계속 들락거리지 않게)
-const occl = { ray: new THREE.Raycaster(), dist: 13, want: 13, pitch: 0.62, pitchWant: 0.62, next: 0, MIN: 1.2, GAP: 0.35, COMFY: 3.2, LOW: 0.12, UP: new THREE.Vector3(0, 1, 0), LIFT: [-0.4, 0, 0.6], from: new THREE.Vector3(), dir: new THREE.Vector3() };
+const occl = { ray: new THREE.Raycaster(), dist: 13, want: 13, pitch: 0.62, pitchWant: 0.62, next: 0, MIN: 1.2, GAP: 0.35, COMFY: 3.2, LOW: 0.12, UP: new THREE.Vector3(0, 1, 0), LIFT: [-0.4, 0, 0.6], from: new THREE.Vector3(), dir: new THREE.Vector3(), eye: new THREE.Vector3() };
 // 가게 모델은 정점 위치를 정수로 줄여 저장(KHR_mesh_quantization)해서, 이 three.js(r128) 의 광선 검사가 제자리를 못 읽는다.
 // 모델을 다 불러오면 한 번만 실제 좌표(월드)로 풀어 낸 검사용 덩어리를 만들어 둔다 (화면에는 그리지 않는다). 비춰 보이는 비닐 막·전구 빛은 뺀다
 function occlusionProxy(group) {
@@ -2136,14 +2174,36 @@ function occlusionProxy(group) {
 }
 /** 지금 시점(yaw·pitch, 거리 maxDist)에서 가게에 가리지 않는 카메라 거리와 내려다보는 각도 */
 function occludedView(maxDist, yaw, pitch) {
-  const { ray, from, dir } = occl, near = [];
+  const { ray, from, dir, eye } = occl, near = [];
   for (const tr of trucks) {
     const status = tr.group.userData.modelStatus ?? "none";
     if (!tr.occMesh || tr.occStatus !== status) { tr.occMesh?.geometry.dispose(); tr.occMesh = occlusionProxy(tr.group); tr.occStatus = status; }
     const sphere = tr.occMesh.geometry.boundingSphere;
     if (camTarget.distanceTo(sphere.center) <= sphere.radius + maxDist) near.push(tr.occMesh);
   }
-  // 지붕 아래면: 지붕까지 높이
+  // 세 광선은 같은 카메라 위치에서 끝난다. 평행하게 쏘면 머리 위 지붕이나
+  // 카메라 뒤 물체까지 가림으로 잡아, 정면이 뚫린 가게 앞에서도 확대된다.
+  function visibleDistance(atPitch) {
+    dir.set(Math.sin(yaw) * Math.cos(atPitch), Math.sin(atPitch), Math.cos(yaw) * Math.cos(atPitch));
+    eye.copy(camTarget).addScaledVector(dir, maxDist);
+    let best = maxDist;
+    for (const lift of occl.LIFT) {
+      from.copy(camTarget).y += lift;
+      dir.subVectors(eye, from);
+      const length = dir.length();
+      dir.divideScalar(length);
+      ray.set(from, dir); ray.near = 0.3; ray.far = length;
+      for (const mesh of near) {
+        if (!ray.ray.intersectsBox(mesh.geometry.boundingBox)) continue;
+        const hit = ray.intersectObject(mesh)[0];
+        if (hit) best = Math.min(best, hit.distance / length * maxDist - occl.GAP);
+      }
+    }
+    return best;
+  }
+  let best = visibleDistance(pitch);
+  if (best === maxDist) return { dist: maxDist, pitch };
+  // 실제 시야가 막혔고 지붕 아래에 있을 때만 각도를 낮춘다.
   let roof = Infinity;
   for (const mesh of near) {
     const b = mesh.geometry.boundingBox;
@@ -2151,16 +2211,9 @@ function occludedView(maxDist, yaw, pitch) {
     ray.set(camTarget, occl.UP); ray.near = 0.2; ray.far = 8;
     const hit = ray.intersectObject(mesh)[0]; if (hit) roof = Math.min(roof, hit.distance);
   }
-  if (roof < Infinity) pitch = Math.max(occl.LOW, Math.min(pitch, Math.asin(Math.min(1, Math.max(0, roof - occl.GAP) / occl.COMFY))));
-  dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-  let best = maxDist;
-  if (roof < Infinity) best = Math.min(best, (roof - occl.GAP) / Math.max(0.05, dir.y));
-  for (const mesh of near) for (const lift of occl.LIFT) {
-    from.copy(camTarget).y += lift;
-    ray.set(from, dir); ray.near = 0.3; ray.far = maxDist;
-    if (!ray.ray.intersectsBox(mesh.geometry.boundingBox)) continue;
-    const hit = ray.intersectObject(mesh)[0];
-    if (hit) best = Math.min(best, hit.distance - occl.GAP);
+  if (roof < Infinity) {
+    pitch = Math.max(occl.LOW, Math.min(pitch, Math.asin(Math.min(1, Math.max(0, roof - occl.GAP) / occl.COMFY))));
+    best = visibleDistance(pitch);
   }
   return { dist: Math.max(occl.MIN, best), pitch };
 }

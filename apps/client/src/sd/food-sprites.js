@@ -1,5 +1,6 @@
 import { createFoodModels } from "./food-models.js";
 import { loadGlbFoods } from "./food-glb.js";
+import { createPeanutBread } from "./peanut-bread.js";
 
 // HD sheets contain three square consumption frames. Keep their shared grip
 // instead of trimming each frame, so a bite never shifts the food in the hand.
@@ -45,7 +46,8 @@ function analyse(data, rim, lastTo) {
 }
 
 export async function loadFoodSprites(THREE, menu) {
-  const models = createFoodModels(THREE), glb = await loadGlbFoods(THREE);
+  const [peanuts, glb] = await Promise.all([createPeanutBread(THREE), loadGlbFoods(THREE)]);
+  const models = createFoodModels(THREE, peanuts);
   const loader = new THREE.TextureLoader();
   const sheets = new Map(await Promise.all([...menu.keys()].map(async (id) => {
     const texture = await loader.loadAsync(`/sprites/food-hd/${id}.png`);
@@ -126,9 +128,10 @@ export async function loadFoodSprites(THREE, menu) {
     return sprite;
   }
   /** 손(쥔 자리)에서 입에 닿을 끝까지의 높이(m): 음식은 남은 것의 맨 위, 음료·상자는 테두리 */
-  buildFood.picked = (id) => models.picked(id);
+  buildFood.picked = (id, half = 0) => models.picked(id, half);
   buildFood.rimRadius = (id) => glb.rimRadius(id);
   buildFood.pickedReach = (id) => models.pickedReach(id);
+  buildFood.pickedHeight = (id) => models.pickedHeight(id);
   buildFood.tip = (id, stage, sub = 0) => {
     if (glb.has(id)) return glb.tip(id, stage, sub);
     if (models.has(id)) return models.tip(id, stage, sub);
