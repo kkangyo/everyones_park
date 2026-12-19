@@ -1959,7 +1959,8 @@ function updateCamera(dt) {
   if (dt > 0) { tmp.subVectors(state.pos, lastPos).divideScalar(dt).setY(0); if (tmp.lengthSq() > 36) tmp.set(0, 0, 0); vel.lerp(tmp, 1 - Math.exp(-dt * 3)); } lastPos.copy(state.pos);
   const pick = state.mode === "pick", k = 1 - Math.exp(-dt * 6);
   // 고르는 동안은 얼굴 앞 가까이, 들어가면 공원 안쪽을 보는 시점으로 물러난다
-  want.set(state.pos.x, state.pos.y + (pick ? 0.8 : 0.6), state.pos.z); if (!pick && state.mode !== "edit") want.addScaledVector(vel, 0.35);
+  // view.lift: 바라보는 점을 캐릭터 위로 올린다 (큰 트리 전체를 화면에 담을 때. 평소 0)
+  want.set(state.pos.x, state.pos.y + (pick ? 0.8 : 0.6) + (view.lift || 0), state.pos.z); if (!pick && state.mode !== "edit") want.addScaledVector(vel, 0.35);
   camTarget.lerp(want, 1 - Math.exp(-dt * (pick ? 6 : 4.5)));
   camS.yaw = turn(camS.yaw, pick ? yawOf("down") : view.yawT, k * 1.2); camS.pitch = ease(camS.pitch, pick ? 0.14 : view.pitchT, k * 1.2);
   camS.dist = ease(camS.dist, pick ? 5.6 : view.distT, k); camS.off = ease(camS.off, pick ? 0.14 : 0, k);
@@ -2544,13 +2545,18 @@ function renderOthers(now, dt) {
 }
 // 144Hz 모니터에서도 초당 60번만 그린다 (같은 PC 의 다른 창·탭이 GPU 를 나눠 쓸 수 있게)
 const FRAME_MS = 1000 / 60;
-let lastFrame = 0;
+let lastFrame = 0, noRender = false;
+// 프레임 단위 렌더 (개발용 __park.setManual): 켜져 있으면 실시간으로 그리지 않고, 자동 스크립트가 stepFrame 으로 한 장씩 진행시킨다
+let manual = null;
+let destHidden = false; // 목적지 고리 숨기기 (개발용 __park.setDestRing)
 function frame(t) {
+  if (manual) { requestAnimationFrame(frame); return; }
   if (t - lastFrame < FRAME_MS - 2) { requestAnimationFrame(frame); return; }
   lastFrame = Math.max(lastFrame + FRAME_MS, t - FRAME_MS); // 16.7ms 눈금에 맞춰 평균 60 (144Hz 에서도 48 로 떨어지지 않게)
   const dt = Math.min(clock.getDelta(), 0.05);
   update(dt, clock.elapsedTime, performance.now());
-  renderer.setRenderTarget(null); renderer.render(scene, camera);
+  // 개발용 __park.setRender(false): 여러 창을 띄울 때 보지 않는 창은 그리기를 쉬어 GPU 를 아낀다 (움직임·통신은 그대로)
+  if (!noRender) { renderer.setRenderTarget(null); renderer.render(scene, camera); }
   requestAnimationFrame(frame);
 }
 /** 한 프레임의 게임 진행 (그리기 전까지) */
@@ -2572,7 +2578,7 @@ function update(dt, now, nowMs) {
   player.walkT = sim.moving ? player.walkT + dt * mySpeed() / WALK_SPEED : 0; player.hop = Math.max(0, player.hop - dt);
   foodFx(player, dt, syncHands(player, myView()?.hands)); updateSnowballs(nowMs, dt); updateSnowmen(dt); updateBigBalls(dt); updateTongs(now); updateDucks(dt); updateAim(); updateDizzy(nowMs); syncSnow(player, myView(), dt); updateEmoteOf(player, dt);
   renderOthers(nowMs, dt); updateTreats(dt); updatePets(dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
-  dest.visible = follower.active && state.mode === "play";
+  dest.visible = follower.active && state.mode === "play" && !destHidden; // 개발용 __park.setDestRing(false) 로 끌 수 있다
   if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); }
   for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.z += p.dz * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
   snow.uTime.value = now; snow.uCenter.value.set(camTarget.x, camTarget.y - 1, camTarget.z);
@@ -2611,5 +2617,16 @@ requestAnimationFrame(frame);
 // 첫 그림이 나온 뒤 불러오는 화면을 걷는다
 requestAnimationFrame(() => { $("boot").classList.add("done"); setTimeout(() => $("boot").remove(), 500); });
 // 개발 서버에서만: 콘솔·자동 시험에서 상태를 볼 수 있게
-if (import.meta.env.DEV) window.__park = { advance: (sec) => { for (let i = 0; i < sec / 0.05; i++) update(0.05, clock.elapsedTime, performance.now()); }, project, state, sim, net, player, dressPlayer, remotes, animals, trucks, SEATS, heightAt, view, walkTo, enterPark, choosePreset, openPick, switchChannel, myView };
+if (import.meta.env.DEV) window.__park = { advance: (sec) => { for (let i = 0; i < sec / 0.05; i++) update(0.05, clock.elapsedTime, performance.now()); }, project, state, sim, net, player, dressPlayer, remotes, animals, trucks, SEATS, heightAt, view, walkTo, enterPark, choosePreset, openPick, switchChannel, myView,
+  // 자동 시험·녹화 스크립트가 쓰는 동작: 트럭까지 걸어가 메뉴 열기, 먹기, 이모트
+  interactTruck, eat, sendEmote, truckFrontPoint,
+  setRender: (on) => { noRender = !on; },
+  setDestRing: (on) => { destHidden = !on; },
+  // 프레임 단위 렌더: 게임 시간을 dt 씩 넘기며 한 장씩 그린다. 무거운 장면도 PC 성능과 상관없이 고르게 찍힌다
+  setManual: (on) => { manual = on ? { t: clock.elapsedTime, ms: performance.now() } : null; if (!on) clock.getDelta(); },
+  stepFrame: (dt) => { if (!manual) return; manual.t += dt; manual.ms += dt * 1000; update(dt, manual.t, manual.ms); renderer.setRenderTarget(null); renderer.render(scene, camera); },
+  // 3D 해상도 배율 (평소 최대 1.5). 프레임 단위 렌더에서는 시간이 남으니 화면 배율(3)까지 올려 선명하게
+  setDpr: (d) => { QUAL.dpr = d; resize(); },
+  setDaylight: (mode) => { daylightMode = mode; nextDaylightUpdate = 0; updateDaylight(performance.now()); }, // "auto" | "day" | "night"
+  canStand: (p) => { const t = tileOf(p, TILE_SIZE); return !isBlockedTile(GRID, t.col, t.row); } };
 }

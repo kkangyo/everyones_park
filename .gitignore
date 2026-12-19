@@ -45,3 +45,8 @@ assets/maps/.backup/
 assets/models/*_*.glb
 # 크리스마스 트리 Meshy 원본 부품·레퍼런스 그림 (수백 MB, 로컬 전용). 게임은 scripts/optimize-christmas-tree.mjs 로 줄인 assets/models/xmas-*.glb 를 쓴다
 assets/christmas-tree/
+
+# 릴스 녹화·편집 스크립트와 결과. 로컬 전용
+recordings/
+scripts/record-reels.cjs
+scripts/reels/
