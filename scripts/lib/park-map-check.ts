@@ -7,7 +7,8 @@ import { collisionGridFromTiled, boxHitsWall, footBox } from "../../packages/sha
 import { findPath, tileOf, tileCenter } from "../../packages/shared/src/pathfinding";
 import { truckPlacementsFromTiled, truckFrontPoint, TRUCKS } from "../../packages/shared/src/food";
 import { seatsFromTiled, seatStandPoint, distanceToSeat, SIT_RANGE_PX } from "../../packages/shared/src/seats";
-import { WINTER_TILE as T, MAIN_LOOP } from "./winter-park-layout";
+import { WINTER_TILE as T } from "./winter-park-layout";
+import { LOOP_CHECKPOINTS as MAIN_LOOP } from "./park-paths-plan";
 
 type Layer = { name: string; type: string; data?: number[]; objects?: { name: string; x: number; y: number; width?: number; height?: number; properties?: { name: string; value: unknown }[] }[] };
 export type ParkMap = { width: number; height: number; tilewidth: number; tileheight: number; editor3d?: { trees: Record<string, string>; treeScales?: Record<string, number>; groundStyles?: Record<string, string>; lamps: { x: number; y: number; style?: string }[]; heights: Record<string, number> }; layers: Layer[] };
@@ -32,7 +33,7 @@ export function checkParkMap(raw: ParkMap): ParkMapCheck {
     else {
       if (Object.entries(e.trees).some(([k, v]) => !validKey(k) || !["pine", "spruce", "bare0", "bare1", "bare2", "bare3", "bare4", "bare5", "bare6", "bare7"].includes(v))) errors.push("나무 종류 또는 위치가 잘못됨");
       if (e.treeScales !== undefined && (!e.treeScales || typeof e.treeScales !== "object" || Array.isArray(e.treeScales) || Object.entries(e.treeScales).some(([k, v]) => !validKey(k) || !Number.isFinite(v) || v < 0.5 || v > 2))) errors.push("나무 크기는 50~200% 범위여야 함");
-      const groundIds = ["grass-bare", "grass-dusting", "grass-patchy", "grass-deep", "brick-brown", "brick-brown-snow", "block-gray", "block-gray-snow", "stone-light", "gravel", "asphalt", "edge-brick", "edge-gray", "shore-earth", "shore-pebbles", "shore-stone", "shore-reeds", "shore-snow"];
+      const groundIds = ["grass-bare", "grass-dusting", "grass-patchy", "grass-deep", "brick-brown", "brick-brown-snow", "block-gray", "block-gray-snow", "stone-light", "gravel", "asphalt", "edge-brick", "edge-gray", "shore-earth", "shore-pebbles", "shore-stone", "shore-reeds", "shore-snow", "asphalt-line", "hex-paver", "dirt-packed", "scoria", "deck-wood"];
       if (e.groundStyles !== undefined && (!e.groundStyles || typeof e.groundStyles !== "object" || Array.isArray(e.groundStyles) || Object.entries(e.groundStyles).some(([k, v]) => !validKey(k) || !groundIds.includes(v)))) errors.push("바닥 타일 종류 또는 위치가 잘못됨");
       if (Object.entries(e.heights).some(([k, v]) => !validKey(k) || !Number.isFinite(v) || v < -2 || v > 3)) errors.push("지형 높이가 허용 범위(-2~3)를 벗어남");
       if (e.lamps.some((o) => o.style !== undefined && !["basic", "copper", "globe", "ornate", "hanging", "twin", "shade", "triple", "modern"].includes(o.style))) errors.push("가로등 종류가 잘못됨");
@@ -84,7 +85,7 @@ export function checkParkMap(raw: ParkMap): ParkMapCheck {
     if (ground[i] === T.ice + 1) { ice++; if (!grid.blocked[i]) { problems.push(`얼음 칸 (${i % raw.width}, ${Math.floor(i / raw.width)})이 막혀 있지 않음`); break; } }
     if (ground[i] === T.bridge + 1) { bridge++; if (grid.blocked[i]) { problems.push(`다리 칸 (${i % raw.width}, ${Math.floor(i / raw.width)})이 막혀 있음`); break; } }
   }
-  // 큰 산책로 고리가 끊기지 않았는지 (포장된 칸만으로)
+  // 큰 순환로 고리가 끊기지 않았는지 (포장된 칸만으로, 점검점은 park-paths-plan 의 순환 드라이브)
   const paved = { ...grid, blocked: Uint8Array.from(grid.blocked, (n, i) => (n || ![T.path + 1, T.plaza + 1, T.bridge + 1, T.stage + 1].includes(ground[i]!) ? 1 : 0)) };
   let loopLength = 0;
   for (let i = 0; i < MAIN_LOOP.length; i++) {

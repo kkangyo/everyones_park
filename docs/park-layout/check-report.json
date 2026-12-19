@@ -7,18 +7,18 @@
     4608,
     5632
   ],
-  "walkableTiles": 14515,
-  "reachableWalkableTiles": 14515,
+  "walkableTiles": 14023,
+  "reachableWalkableTiles": 14023,
   "trucks": 4,
-  "benches": 44,
+  "benches": 61,
   "tables": 8,
-  "seats": 92,
+  "seats": 126,
   "landmarks": 10,
-  "checkedRoutes": 106,
+  "checkedRoutes": 140,
   "iceTiles": 1218,
   "bridgeTiles": 60,
   "mainLoopSegments": 18,
-  "loopLengthTiles": 358,
+  "loopLengthTiles": 392,
   "truckRoutes": [
     {
       "id": "eomuk",
@@ -26,15 +26,15 @@
     },
     {
       "id": "bungeoppang",
-      "tiles": 67
+      "tiles": 56
     },
     {
       "id": "hotteok",
-      "tiles": 74
+      "tiles": 42
     },
     {
       "id": "drink",
-      "tiles": 70
+      "tiles": 25
     }
   ],
   "landmarkRoutes": [
@@ -44,7 +44,7 @@
     },
     {
       "id": "central-garden",
-      "tiles": 69
+      "tiles": 57
     },
     {
       "id": "north-pond",
@@ -64,7 +64,7 @@
     },
     {
       "id": "winter-grove",
-      "tiles": 33
+      "tiles": 32
     },
     {
       "id": "overlook",
@@ -72,7 +72,7 @@
     },
     {
       "id": "forest-walk",
-      "tiles": 90
+      "tiles": 84
     },
     {
       "id": "creek-bridge",
