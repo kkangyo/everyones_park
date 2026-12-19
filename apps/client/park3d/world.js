@@ -54,11 +54,16 @@ const fieldAt = (f, x, z) => { const fx = Math.max(0, Math.min(MW - 1.001, x - 0
 // 공원 안(바깥 숲이 아닌 칸)과, 바깥 칸이 공원 가장자리에서 몇 칸 떨어졌는지 (9칸까지)
 const inside = new Uint8Array(MW * MH); for (let i = 0; i < MW * MH; i++) inside[i] = GROUND[i] !== G.outside ? 1 : 0;
 const edgeDist = new Uint8Array(MW * MH).fill(255); { const q = []; for (let i = 0; i < MW * MH; i++) if (inside[i]) { edgeDist[i] = 0; q.push(i); } for (let h = 0; h < q.length; h++) { const i = q[h], x = i % MW, y = (i / MW) | 0; if (edgeDist[i] >= 9) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= MW || yy >= MH) continue; const j = yy * MW + xx; if (edgeDist[j] === 255) { edgeDist[j] = edgeDist[i] + 1; q.push(j); } } } }
-// 칸마다 바탕 높이: 큰 언덕 + 잔물결(작은 오르내림은 낮게) + 바깥 산자락 (지도 맨 끝에서는 다시 낮춰 바깥 바닥과 잇는다)
+// 칸마다 바탕 높이: 큰 언덕 + 잔물결 + 바깥 산자락 (지도 맨 끝에서는 다시 낮춰 바깥 바닥과 잇는다).
+// 언덕·잔물결은 길·광장·물가에서 RELIEF.flat 칸 안에서는 없애고 RELIEF.full 칸까지 서서히 살린다:
+// 길 위에서는 의미 없이 오르락내리락하지 않고, 길에서 떨어진 눈밭만 완만하게 구른다.
+// 일부러 둔 높낮이(원형 무대 단, 목교 아치, 연못, 놀이마당 언덕 editor3d.heights)는 아래에서 따로 얹는다
+const RELIEF = { flat: 2.5, full: 10 };
 const BASE = new Float32Array(MW * MH);
 for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
   const i = y * MW + x, border = Math.min(x, y, MW - 1 - x, MH - 1 - y);
-  BASE[i] = ((vnoise(x * 0.055 + 3.7, y * 0.055 + 11.2) - 0.5) * 3 + (vnoise(x * 0.13 + 50, y * 0.13 + 20) - 0.5) * 0.4
+  const relief = smooth(RELIEF.flat, RELIEF.full, softDist[i]);
+  BASE[i] = (((vnoise(x * 0.055 + 3.7, y * 0.055 + 11.2) - 0.5) * 3 + (vnoise(x * 0.13 + 50, y * 0.13 + 20) - 0.5) * 0.4) * relief
     + smooth(0, 7, Math.min(9, edgeDist[i])) * (1.3 + vnoise(x * 0.08 + 7, y * 0.08) * 1.4)) * smooth(0, 5, border);
 }
 // 물(얼음 칸)은 둘레 땅보다 낮게. 이어진 물(얼음·목교)마다 물가 땅 바탕 높이의 아래쪽 WATER_BED.shoreRank 쯤으로 물 높이를 내리고,
@@ -208,7 +213,7 @@ for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) {
     const r = Math.hypot(tx + 0.5 - x, ty + 0.5 - z); if (r > 1.8) continue; const w = (1 - r / 1.8) ** 2; sum += (TILE_H[gAt(tx, ty)] + baseAt(tx, ty)) * w; ws += w;
   }
   let h = sum / ws;
-  h += (vnoise(x * 0.07, z * 0.07) * 0.65 + vnoise(x * 0.19 + 31, z * 0.19 + 7) * 0.35 - 0.42) * 0.5 * smooth(1.2, 6, fieldAt(softDist, x, z));
+  h += (vnoise(x * 0.07, z * 0.07) * 0.65 + vnoise(x * 0.19 + 31, z * 0.19 + 7) * 0.35 - 0.42) * 0.5 * smooth(2, 7, fieldAt(softDist, x, z));
   // 무대·목교는 가장자리만 살짝 깎은 단으로 (칸 경계의 꼭짓점은 반 높이)
   for (const t of [G.stage, G.bridge]) { let k = 0, b = 0; for (const [dx, dz] of [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]]) if (gAt(Math.floor(x + dx), Math.floor(z + dz)) === t) { k++; b = baseAt(Math.floor(x + dx), Math.floor(z + dz)); } if (k) h = h + (b + RAISED[t] - h) * (k / 4); }
   HEIGHT[j * HW + i] = h + bridgeLiftAt(x, z);
