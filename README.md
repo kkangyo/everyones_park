@@ -69,6 +69,25 @@ Vite는 포트가 이미 쓰이고 있으면 다른 포트로 바꾸지 않고 �
 | `/monitor` | Colyseus Monitor: 채널·접속자 확인 (개발 모드 전용) |
 | 콘솔 `game` | 개발 서버에서만. 예) `game.scene.getScene("Park").sync.me` (내 손·주문 상태) |
 
+### 디버깅
+
+- **서버 로그**: `pnpm dev` 를 띄운 터미널에 나온다. `.env` 의 `LOG_LEVEL=debug` 가 기본값이다.
+- **클라이언트 중단점**: 브라우저 DevTools(F12) → Sources 에서 `apps/client/src/...` 를 열고 건다. Vite 가 소스맵을 제공한다.
+- **서버 중단점**: 서버와 클라이언트를 따로 띄운다.
+  ```bash
+  cd apps/server && npx tsx watch --inspect src/index.ts   # 터미널 1
+  pnpm --filter @park/client dev                           # 터미널 2
+  ```
+  그다음 Chrome `chrome://inspect` → "Open dedicated DevTools for Node" 로 붙거나, VS Code 의 "Attach to Node Process" 를 쓴다.
+
+| 상황 | 방법 |
+| --- | --- |
+| 채널 자동 분할 | `.env` 에 `MAX_CLIENTS=2` 를 넣고 브라우저 창 3개 |
+| 재접속 | `pnpm --filter @park/server check:reconnection` |
+| 맵·동물·음식·자리 데이터 | `pnpm check:map` / `check:dogs` / `check:cats` / `check:food` / `check:food-hands` / `check:seats` / `check:animal-sounds` |
+| 타입 오류 | `pnpm typecheck` |
+| 운영 번들에서만 생기는 문제 | `pnpm preview` |
+
 ### 환경변수 (`apps/server/.env`)
 
 [apps/server/.env.example](apps/server/.env.example) 참고. `PORT`, `LOG_LEVEL`, `MAX_CLIENTS`(채널 정원, 자동 분할 시험 시 2로), `ASSETS_DIR`, `DB_PATH`(SQLite 파일, 기본 `apps/server/data.db`), `AUTH_SECRET`(입장 토큰 서명 키, **운영에서 필수**), `TOKEN_TTL_SEC`, `ADMIN_KEY`(관리자 API 키, 비우면 관리자 API 꺼짐), `STATS_TZ`(통계 날짜 시간대, 기본 `Asia/Seoul`).
