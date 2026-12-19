@@ -30,6 +30,8 @@ export const MSG = {
   look: "look",
   /** 클라 → 서버: 설원 놀이마당 눈 놀이 (SnowMessage). 놀이마당 안에서만 */
   snow: "snow",
+  /** 클라 → 서버: 얼음 썰매 빌리기·내리기 (SledMessage). 대여소 가까이에서만 (8-13) */
+  sled: "sled",
   /** 서버 → 클라: 나에게만 보내는 알림 (NoticeMessage) */
   notice: "notice",
   /** 서버 → 클라: 관리자 공지 (AnnounceMessage). 모든 채널에 (7-2) */
@@ -92,6 +94,11 @@ export interface SnowMessage {
   dist?: number;
 }
 
+/** 썰매 (8-13). rent = 카운터 앞에서 빌려 그 연못 얼음 위에 앉기, return = 대여소 가까운 얼음에서 내려 카운터 앞에 서기 */
+export interface SledMessage {
+  act: "rent" | "return";
+}
+
 export interface SitMessage {
   /** 앉을 자리 id (자리를 클릭해서 걸어간 경우). 이 자리가 가까이 있어야 하고, 다른 자리로 대신 앉지 않는다 */
   seat: string;
@@ -111,6 +118,7 @@ export interface SitMessage {
  * - SNOW_CARRY_EDGE: 안고 있던 눈덩이를 놀이마당 밖으로 가져갈 수 없어서 내려놓음 (머리 위 말풍선)
  * - SNOW_TONGS_EDGE: 눈오리 집게를 놀이마당 밖으로 가져갈 수 없어서 내려놓음 (머리 위 말풍선)
  * - SNOW_DUCK_BLOCKED: 발 앞이 장애물·놀이마당 밖이거나 다른 눈오리와 너무 붙어서 눈오리를 찍지 못함 (머리 위 말풍선)
+ * - SLED_HANDS_BUSY: 간식·눈덩이·집게를 들고 있어서 썰매(꼬챙이)를 빌리지 못함 (머리 위 말풍선)
  */
 export type NoticeCode =
   | "HANDS_FULL"
@@ -126,7 +134,8 @@ export type NoticeCode =
   | "SNOW_PUT_BLOCKED"
   | "SNOW_CARRY_EDGE"
   | "SNOW_TONGS_EDGE"
-  | "SNOW_DUCK_BLOCKED";
+  | "SNOW_DUCK_BLOCKED"
+  | "SLED_HANDS_BUSY";
 
 export interface NoticeMessage {
   code: NoticeCode;
@@ -154,6 +163,11 @@ export interface InputMessage {
   seq: number;
   x: Axis;
   y: Axis;
+  /** 썰매를 탄 동안 (8-14): 왼손·오른손 꼬챙이 버튼을 누르고 있는지 (1 = 누름). 썰매를 타면 x·y 는 쓰지 않는다 */
+  l?: 0 | 1;
+  r?: 0 | 1;
+  /** 두 손으로 뒤로 밀기 (S) */
+  b?: 0 | 1;
 }
 
 /** 서버 상태 중 플레이어 한 명 (클라이언트가 읽는 형태) */
@@ -195,6 +209,19 @@ export interface PlayerView {
   dizzyTick: number;
   /** 큰 눈덩이에 맞아 넘어졌는지 (SNOW_KNOCKDOWN_SEC 동안) */
   knockdown: boolean;
+  /** 타고 있는 썰매의 대여소 id (shared SledRental.id). 안 타면 "" (8-13) */
+  sled: string;
+  /** 썰매 상태 (8-14, shared SledBody): 빠르기(px/초)·앞쪽 각도·도는 빠르기·손마다 밀기 남은 틱. 안 타면 0 */
+  vx: number;
+  vy: number;
+  heading: number;
+  spin: number;
+  strokeL: number;
+  strokeR: number;
+  strokeB: number;
+  /** 썰매끼리 부딪힌 서버 틱 (8-15, 0 = 없음)과 세기 (다가가던 빠르기 px/초). bumpTick 이 바뀌면 쿵 효과 */
+  bumpTick: number;
+  bumpPower: number;
 }
 
 export interface HeldFoodView {

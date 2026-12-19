@@ -321,9 +321,30 @@ function terrainHeightAt(x, z) {
   }
 }
 
-// Water continues beneath bridge tiles; its shader moves without rebuilding geometry.
+// ───────── 얼어붙은 호수: 목교 밑까지 이어진 한 장의 얼음 ─────────
+// 마스크 R = 물 칸, G = 물가에서 떨어진 칸 수 / ICE_DEPTH (물 안쪽만, 8방향 거리). 가운데로 갈수록 깊고 맑은 청록 얼음,
+// 물가는 하얀 서리·눈 가루. 금·스케이트 자국·얼어붙은 기포는 칸 좌표로 정해져 늘 같은 자리에 있다
+const ICE_DEPTH = 8;
 const waterPositions = [], waterIndices = [], wetPixels = new Uint8Array(MW * MH * 4);
-for (let i = 0; i < MW * MH; i++) { const wet = isWaterTile(GROUND[i]) ? 255 : 0; wetPixels.set([wet, wet, wet, 255], i * 4); }
+{
+  const dist = new Float32Array(MW * MH).fill(Infinity), queue = [];
+  for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
+    const i = z * MW + x; if (!isWaterTile(GROUND[i])) continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => !isWaterTile(gAt(x + dx, z + dz)))) { dist[i] = 0.5; queue.push(i); }
+  }
+  for (let h = 0; h < queue.length; h++) {
+    const i = queue[h], x = i % MW, z = (i - x) / MW;
+    for (const [dx, dz, w] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [-1, 1, 1.41], [1, -1, 1.41], [-1, -1, 1.41]]) {
+      const nx = x + dx, nz = z + dz, j = nz * MW + nx;
+      if (nx < 0 || nz < 0 || nx >= MW || nz >= MH || !isWaterTile(GROUND[j]) || dist[j] <= dist[i] + w) continue;
+      dist[j] = dist[i] + w; queue.push(j);
+    }
+  }
+  for (let i = 0; i < MW * MH; i++) {
+    const wet = isWaterTile(GROUND[i]) ? 255 : 0, deep = wet ? Math.round(Math.min(1, dist[i] / ICE_DEPTH) * 255) : 0;
+    wetPixels.set([wet, deep, 0, 255], i * 4);
+  }
+}
 const waterMask = new THREE.DataTexture(wetPixels, MW, MH, THREE.RGBAFormat);
 waterMask.minFilter = waterMask.magFilter = THREE.LinearFilter; waterMask.needsUpdate = true;
 for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) {
@@ -338,41 +359,84 @@ waterGeometry.computeVertexNormals();
 const waterMaterial = new THREE.ShaderMaterial({
   uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, uNight: { value: 0 }, uMask: { value: waterMask }, uMapSize: { value: new THREE.Vector2(MW, MH) } }, fog: true,
   vertexShader: `
-    uniform float uTime; varying vec2 vWater;
+    varying vec2 vWater; varying vec3 vWorld;
     #include <fog_pars_vertex>
     void main() {
       vWater = position.xz;
-      vec3 p = position;
-      p.y += 0.012 * sin(p.x * 2.1 + p.z * 1.4 - uTime * 1.3);
-      vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+      vec4 world = modelMatrix * vec4(position, 1.0); vWorld = world.xyz;
+      vec4 mvPosition = viewMatrix * world;
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
     }`,
   fragmentShader: `
-    uniform float uTime; uniform float uNight; uniform sampler2D uMask; uniform vec2 uMapSize; varying vec2 vWater;
+    uniform float uTime; uniform float uNight; uniform sampler2D uMask; uniform vec2 uMapSize; varying vec2 vWater; varying vec3 vWorld;
     #include <fog_pars_fragment>
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+    // 얼음 금: 보로노이 칸 경계(가장 가까운 두 점의 거리 차)가 가는 선이 된다. 칸마다 선이 있거나 없거나
+    float cracks(vec2 p, float width) {
+      vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0; vec2 c1 = vec2(0.0);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 g = vec2(float(x), float(y)), o = hash2(i + g), r = g + o - f; float d = dot(r, r);
+        if (d < d1) { d2 = d1; d1 = d; c1 = i + g; } else if (d < d2) d2 = d;
+      }
+      float edge = sqrt(d2) - sqrt(d1);
+      return (1.0 - smoothstep(0.0, width, edge)) * step(0.72, hash(c1 * 1.7));
+    }
     void main() {
       vec2 p = vWater;
-      float wet = texture2D(uMask, p / uMapSize).r;
+      vec4 mask = texture2D(uMask, p / uMapSize);
+      float wet = mask.r;
       float shore = 0.48 + sin(p.x * 7.0 + sin(p.y * 5.0)) * 0.045;
       if (wet < shore) discard;
-      float a = p.x * 2.1 + p.y * 1.4 - uTime * 1.3;
-      float b = p.x * -3.8 + p.y * 2.6 - uTime * 0.83;
-      float swell = sin(a) * 0.5 + sin(b) * 0.24;
-      vec3 color = mix(vec3(0.22, 0.48, 0.60), vec3(0.47, 0.73, 0.80), 0.5 + swell * 0.4);
-      float ripple = sin(p.y * 15.0 + p.x * 2.2 + sin(a) * 1.5 - uTime * 2.0);
-      float broken = smoothstep(0.10, 0.85, sin(p.x * 4.2 + sin(b) + uTime * 0.4));
-      float crest = smoothstep(0.88, 0.99, ripple) * broken;
-      color = mix(color, vec3(0.79, 0.93, 0.96), crest * 0.38);
-      float glint = pow(max(0.0, sin(a * 2.3 + sin(b)) * sin(b * 1.7 - uTime * 0.3)), 20.0);
-      color += vec3(0.26, 0.28, 0.25) * glint;
-      float rim = 1.0 - smoothstep(shore, shore + 0.16, wet);
-      color = mix(color, vec3(0.72, 0.86, 0.89), rim * 0.65);
-      gl_FragColor = vec4(color * mix(vec3(1.0), vec3(0.53, 0.62, 0.80), uNight), 1.0);
+      float deep = smoothstep(0.0, 1.0, mask.g);
+      float cloud = fbm(p * 0.35);
+      // 깊은 얼음(청록) → 얕은 얼음(하늘색) → 물가 서리(흰색). 구름 같은 얼룩으로 경계를 흐트린다
+      vec3 color = mix(vec3(0.66, 0.84, 0.91), vec3(0.30, 0.56, 0.68), clamp(deep * 1.15 - 0.1 + (cloud - 0.5) * 0.5, 0.0, 1.0));
+      color = mix(color, vec3(0.80, 0.91, 0.95), smoothstep(0.55, 0.85, fbm(p * 0.9 + 3.0)) * 0.45);
+      // 얼음 속에 갇힌 하얀 기포: 깊은 곳 몇 군데에만 작은 무리로
+      vec2 bc = floor(p * 2.5), bf = fract(p * 2.5) - 0.5 - (hash2(bc) - 0.5) * 0.6;
+      float bubble = (1.0 - smoothstep(0.03, 0.08, length(bf))) * step(0.9, hash(bc + 4.0)) * smoothstep(0.62, 0.8, fbm(p * 0.4 + 21.0)) * smoothstep(0.25, 0.7, deep);
+      color = mix(color, vec3(0.86, 0.94, 0.98), bubble * 0.55);
+      // 금: 큰 금(칸 약 3m)과 잔금. 얼음 속 금은 하얗게, 가장자리는 살짝 어둡게
+      float crack = max(cracks(p * 0.22, 0.03), cracks(p * 0.7 + 9.0, 0.04) * 0.5 * smoothstep(0.55, 0.75, fbm(p * 0.3 + 2.0))) * smoothstep(0.42, 0.7, fbm(p * 0.45 + 7.0));
+      color = mix(color, vec3(0.93, 0.97, 1.0), crack * 0.6);
+      // 스케이트 자국: 길게 휘어진 가는 선이 군데군데 끊겨 지나간다
+      float scratch = 0.0;
+      for (int k = 0; k < 3; k++) {
+        float a = float(k) * 2.1 + 0.4; vec2 dir = vec2(cos(a), sin(a)), nrm = vec2(-dir.y, dir.x);
+        float u = dot(p, nrm) * 1.6 + sin(dot(p, dir) * 0.45 + float(k) * 3.0) * 1.2;
+        float line = 1.0 - smoothstep(0.0, 0.03, abs(fract(u * 0.5) - 0.5));
+        scratch += line * smoothstep(0.7, 0.8, noise(vec2(dot(p, dir) * 0.35, floor(u * 0.5) * 3.1 + float(k) * 11.0)));
+      }
+      color = mix(color, vec3(0.90, 0.96, 0.99), min(scratch, 1.0) * 0.22);
+      // 물가 서리·눈 가루: 물가 1~2칸이 눈이 날려 쌓인 듯 하얗고 고르지 않다
+      float frost = 1.0 - smoothstep(0.02, 0.22 + fbm(p * 1.3) * 0.18, mask.g);
+      float drift = smoothstep(0.45, 0.75, fbm(p * 2.2 + 5.0)) * smoothstep(0.5, 0.0, mask.g);
+      color = mix(color, vec3(0.94, 0.97, 1.0), clamp(frost * 0.85 + drift * 0.5, 0.0, 1.0));
+      float rim = 1.0 - smoothstep(shore, shore + 0.12, wet);
+      color = mix(color, vec3(0.97, 0.98, 1.0), rim * 0.8);
+      // 윤기: 비스듬히 볼수록 하늘이 비치고, 해가 비치는 쪽엔 반짝임. 잔 요철로 반사가 고르지 않게
+      vec3 V = normalize(cameraPosition - vWorld);
+      vec3 N = normalize(vec3((noise(p * 4.0) - 0.5) * 0.12, 1.0, (noise(p * 4.0 + 31.0) - 0.5) * 0.12));
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+      vec3 sky = mix(vec3(0.86, 0.92, 1.0), vec3(0.22, 0.27, 0.42), uNight);
+      color = mix(color, sky, fresnel * 0.45 * (1.0 - frost));
+      vec3 L = normalize(vec3(-3.0, 7.0, 5.0));
+      float spec = pow(max(dot(N, normalize(L + V)), 0.0), 90.0) * (1.0 - frost) * (1.0 - uNight);
+      vec2 sc = floor(p * 6.0), sf = fract(p * 6.0) - 0.5 - (hash2(sc + 8.0) - 0.5) * 0.7;
+      float sparkle = (1.0 - smoothstep(0.0, 0.06, length(sf))) * step(0.97, hash(sc)) * (0.5 + 0.5 * sin(uTime * 2.5 + hash(sc + 3.0) * 6.28)) * (1.0 - deep * 0.6);
+      color += vec3(1.0, 0.98, 0.92) * (spec * 0.55 + sparkle * 0.35);
+      gl_FragColor = vec4(color * mix(vec3(1.0), vec3(0.42, 0.47, 0.60), uNight), 1.0);
       #include <fog_fragment>
     }`,
 });
-const water = new THREE.Mesh(waterGeometry, waterMaterial); water.name = 'flowing-water'; scene.add(water);
+const water = new THREE.Mesh(waterGeometry, waterMaterial); water.name = 'frozen-lake'; water.receiveShadow = false; scene.add(water);
 
 // Separate timber slabs have visible thickness, gaps and an open water channel below.
 const deckPositions = [], deckColors = [];
@@ -658,12 +722,10 @@ for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
 }
 instanced(MOUND, 0, drifts, (t, p, s) => { p.set(t.x, heightAt(t.x, t.z) - 0.03, t.z); s.set(t.s, 0.12 + t.s * 0.04, t.s * 0.55); }, SNOWM);
 instanced(new THREE.ConeGeometry(0.055, 0.3, 5).translate(0, 0.15, 0), 0xb59a72, grass, (t, p, s, q) => { p.set(t.x, heightAt(t.x, t.z) - 0.03, t.z); s.setScalar(t.s); q.multiply(tilt.setFromAxisAngle(ax.set(1, 0, 0), t.lean)); });
-instanced(new THREE.CylinderGeometry(0.065, 0.085, 1, 8), 0x72553d, rails, (t, p, s) => {
-  const top = heightAt(t.x, t.z) - 0.04, bottom = waterHeightAt(t.x, t.z) - 0.23;
-  p.set(t.x, (top + bottom) / 2, t.z); s.set(1, Math.max(0.1, top - bottom), 1);
-});
-instanced(new THREE.CylinderGeometry(0.07, 0.08, 0.8, 8), 0x8f7556, rails, (t, p, s) => { p.set(t.x, heightAt(t.x, t.z) + 0.4, t.z); s.setScalar(1); });
-instanced(SBALL, 0xffffff, rails, (t, p, s) => { p.set(t.x, heightAt(t.x, t.z) + 0.82, t.z); s.set(0.09, 0.06, 0.09); });
+// 다리 밑 얼음으로 썰매가 지나가도록(8-13) 물속까지 내려가던 받침 기둥은 두지 않는다. 난간 기둥은 다리 바닥 위에만 선다
+const bridgeParts = [deck];
+bridgeParts.push(...instanced(new THREE.CylinderGeometry(0.07, 0.08, 0.8, 8), 0x8f7556, rails, (t, p, s) => { p.set(t.x, heightAt(t.x, t.z) + 0.4, t.z); s.setScalar(1); }));
+bridgeParts.push(...instanced(SBALL, 0xffffff, rails, (t, p, s) => { p.set(t.x, heightAt(t.x, t.z) + 0.82, t.z); s.set(0.09, 0.06, 0.09); }));
 for (const r of railBeams) {
   const dx = r.along === "x" ? 0.5 : 0, dz = r.along === "z" ? 0.5 : 0;
   const start = new THREE.Vector3(r.x - dx, heightAt(r.x - dx, r.z - dz), r.z - dz);
@@ -672,9 +734,22 @@ for (const r of railBeams) {
   // Upper/lower rails and underside beams all follow the arch instead of staying horizontal.
   for (const [offset, thickness, color] of [[0.77, 0.09, 0x8f7556], [0.35, 0.065, 0x8f7556], [-0.22, 0.18, 0x72553d], [0.83, 0.025, 0xfafcff]]) {
     const beam = box(direction.length(), thickness, 0.10, color, center.x, center.y + offset, center.z, null, Math.min(0.025, thickness * 0.3));
-    beam.name = offset === 0.77 ? "bridge-rail" : "bridge-structure";
+    beam.name = offset === 0.77 ? "bridge-rail" : "bridge-structure"; bridgeParts.push(beam);
     beam.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), direction.clone().normalize());
   }
+}
+
+// 썰매를 타고 다리 밑에 들어가면 다리(바닥·난간)를 반투명하게 해서 내 캐릭터가 보이게 한다. 다리 재질은 다른 것과 함께 쓰지 않게 복제해 둔다
+const bridgeMats = new Map();
+for (const o of bridgeParts) o.material = bridgeMats.get(o.material) ?? bridgeMats.set(o.material, o.material.clone()).get(o.material);
+let bridgeSee = 0, bridgeSeeWant = 0;
+// 다리를 감싸는 상자 (main.js 가 카메라와 캐릭터 사이를 다리가 가리는지 볼 때)
+const bridgeBox = new THREE.Box3(); for (const o of bridgeParts) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); o.updateMatrixWorld(true); if (o.isInstancedMesh) bridgeBox.union(o.geometry.boundingBox); else bridgeBox.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); }
+function updateBridgeSee(dt) {
+  bridgeSee += (bridgeSeeWant - bridgeSee) * Math.min(1, dt * 6);
+  const opacity = 1 - 0.7 * bridgeSee, clear = opacity < 0.995;
+  for (const m of bridgeMats.values()) { if (m.transparent !== clear) { m.transparent = clear; m.needsUpdate = true; } m.opacity = opacity; m.depthWrite = !clear; }
+  for (const o of bridgeParts) o.castShadow = !clear;
 }
 
 // ───────── 낮은 입구 표지석: 길을 가리지 않는 크림색 석재 ─────────
@@ -1119,6 +1194,14 @@ if (christmasTree) {
   christmasTree.root.position.set(x, heightAt(x, z) - 0.12, z); scene.add(christmasTree.root);
   christmasTree.ready.catch((error) => { if (!disposed) console.error("Failed to load christmas tree", error); });
 }
+// ───────── 얼어붙은 호수 양 끝 썰매 대여소 (sled-rental.js) ─────────
+// 지도 landmarks type "sled-rental" (scripts/add-sled-rentals.ts). 오두막 칸은 지도 obstacles 로 막혀 있고, 정면(카운터)은 front 쪽 = 호수 반대쪽
+const FACING_YAW = { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 };
+const sledRentals = window.ParkSledRental ? (layer("landmarks")?.objects || []).filter((o) => o.type === "sled-rental").map((o) => {
+  const rental = window.ParkSledRental.create(THREE), x = o.x / 32, z = o.y / 32;
+  rental.root.position.set(x, heightAt(x, z) - 0.04, z); rental.root.rotation.y = FACING_YAW[prop(o, "front")] ?? 0; scene.add(rental.root);
+  return rental;
+}) : [];
 // 가로등은 실제 조명(PointLight)을 쓰지 않는다: 가까운 몇 개만 켜면 다가갈 때 빛이 바뀌어 보이고 캐릭터가 하얗게 뜬다.
 // 밤 공원의 밝기는 땅에 깔린 빛 웅덩이와 빛나는 랜턴·후광이 맡아, 어디서 보든 모든 가로등이 똑같이 보인다
 /** 후광·빛 웅덩이를 그리는 거리 (m). 그보다 먼 가로등은 안개에 묻힌다 */
@@ -1144,15 +1227,19 @@ function updateStreetLights(time, night, focus) {
 
     // 눈덩이가 맞은 자리를 줄기·바위 겉면에 붙이려고 (main.js splatSnow) 나무·바위 자리와 크기를 내보낸다
     const treeSpots = trees.map((t) => ({ x: t.x, z: t.z, s: t.s })), rockSpots = rocks.map((r) => ({ x: r.x, z: r.z, s: r.s }));
-    return { root, heightAt, editHeightAt, treeSpots, rockSpots, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time, night = 0, focus) {
+    let lastTime = null;
+    return { root, heightAt, editHeightAt, iceHeightAt: waterHeightAt, setBridgeSeeThrough(on) { bridgeSeeWant = on ? 1 : 0; }, bridgeBox, treeSpots, rockSpots, inside, SEATS, trucks, modelsReady: Promise.all(truckModelLoads), update(time, night = 0, focus) {
+      updateBridgeSee(Math.max(0, time - (lastTime ?? time))); lastTime = time;
       waterMaterial.uniforms.uTime.value = time;
       waterMaterial.uniforms.uNight.value = night;
       stallNight.value = night;
       updateStreetLights(time, night, focus);
       christmasTree?.update(time, night);
+      for (const rental of sledRentals) rental.update(time, night);
     }, dispose() {
       disposed = true;
       christmasTree?.dispose();
+      for (const rental of sledRentals) rental.dispose();
       shopLibrary.dispose();
       const geometries = new Set(), materials = new Set(), textures = new Set();
       root.traverse((o) => { if (o.geometry) geometries.add(o.geometry); if (o.isInstancedMesh) o.dispose(); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m) materials.add(m); });

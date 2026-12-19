@@ -41,6 +41,11 @@
   #help .note { font-size: 13px; opacity: .7; margin: 8px 0 10px; }
   #help .go { width: 100%; height: 46px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 17px; }
   #help .note a { color: inherit; }
+  #help .sheet { max-height: calc(100dvh - env(safe-area-inset-bottom) - 24px); overflow-y: auto; }
+  #helpKeys h4 { margin: 10px 0 4px; font-size: 15px; font-weight: 400; }
+  #helpKeys dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; font-size: 13px; line-height: 1.45; }
+  #helpKeys dt { color: var(--on-ink); white-space: nowrap; }
+  #helpKeys dd { margin: 0; }
   #dupLogin .note { font-size: 15px; line-height: 1.5; margin: 0 0 14px; }
   #ctrlGuide { position: absolute; inset: 0; z-index: 40; --zx: 50%; --zy: 70%; color: #fff; text-align: center; font-size: 15px; line-height: 1.45; }
   #ctrlGuide > div { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px; box-sizing: border-box; text-shadow: 0 1px 3px rgba(30, 25, 50, .6); }
@@ -158,7 +163,6 @@
   #orderCancel { background: #e0605a; color: #fff; border-radius: 10px; padding: 6px 11px; font-size: 14px; }
   #order:not(.hidden) ~ #where { top: calc(env(safe-area-inset-top) + 160px); }
   .truckTag { background: rgba(43, 40, 64, .85); font-size: 13px; padding: 2px 9px; }
-  #helpLine { position: absolute; left: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); font-size: 12px; color: #fff; background: rgba(43, 40, 64, .6); padding: 4px 10px; border-radius: 10px; pointer-events: none; max-width: calc(100% - 200px); }
   #debug { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 140px); margin: 0; font: 11px/1.4 ui-monospace, monospace; color: #1b2433; background: rgba(255, 255, 255, .85); padding: 6px 8px; border-radius: 8px; pointer-events: none; white-space: pre; }
   .food:disabled { opacity: .45; cursor: not-allowed; }
   #handMenu .food:disabled { opacity: .6; }
@@ -177,7 +181,7 @@
   .privacy { font-size: 12px; opacity: .6; text-align: center; margin: 8px 0 0; }
   [hidden] { display: none !important; }
   /* 지도 편집 모드 (/?edit, 개발 서버에서만): 놀이 화면 요소는 숨기고 왼쪽에 도구 막대. 오른쪽 작은 지도·시점 버튼은 그대로 */
-  body.edit #status, body.edit #channels, body.edit #order, body.edit #where, body.edit #helpLine, body.edit #tag, body.edit #emotePal, body.edit #emoteBubble, body.edit #actions, body.edit #pick, body.edit #sideBtns, body.edit #today, body.edit #joy { display: none !important; }
+  body.edit #status, body.edit #channels, body.edit #order, body.edit #where, body.edit #tag, body.edit #emotePal, body.edit #emoteBubble, body.edit #actions, body.edit #pick, body.edit #sideBtns, body.edit #today, body.edit #joy { display: none !important; }
   #edit { left: 12px; top: calc(env(safe-area-inset-top) + 12px); flex-direction: column; width: 230px; max-width: calc(100vw - 48px); max-height: calc(100dvh - 110px); overflow-y: auto; }
   #edit button { text-align: left; padding: 7px 9px; }
   #edit .ePicker { border: 1px solid #d4cfdf; border-radius: 8px; }
@@ -225,7 +229,6 @@
 <div id="announce" class="hidden" role="status"></div>
 <div id="order" class="hidden"><span id="orderText"></span><button id="orderCancel">취소</button></div>
 <div id="where" class="hud"></div>
-<div id="helpLine" class="hud hidden"></div>
 <pre id="debug" class="hidden"></pre>
 <div id="toast" class="off"></div>
 <div id="tag" class="tag">나</div>
@@ -237,6 +240,7 @@
   <button class="act hidden" id="btnCarry"><span>🤲</span><span>들기</span></button>
   <button class="act hidden" id="btnRoll"><span>⛄</span><span>굴리기</span></button>
   <button class="act hidden" id="btnSnow"><span>❄️</span><span>눈 뭉치기</span></button>
+  <button class="act hidden" id="btnSled"><span>🛷</span><span>썰매 타기</span></button>
   <button class="act hidden" id="btnSit"><span>🪑</span><span>앉기</span></button>
   <button class="act hidden" id="btnEat"><span class="ic"></span><span></span></button>
   <button class="act main hidden" id="btnShop"><span>🍢</span><span>주문</span></button>
@@ -250,6 +254,10 @@
 <li><span>❄️</span><span>맨 위 Play ground 에서는 눈을 뭉쳐 던지고 눈사람을 만들어요</span></li>
 <li><span>👋</span><span>같은 채널 친구들이 보여요. 왼쪽 위에서 채널을 바꿔요</span></li>
 <li><span>❓</span><span>오른쪽 위 ? 를 누르면 이 안내를 다시 볼 수 있어요</span></li></ul>
+<div id="helpKeys" class="hidden"><h4>⌨️ 키보드</h4><dl>
+<dt>WASD · 클릭</dt><dd>걷기</dd><dt>Space</dt><dd>주문</dd><dt>Q</dt><dd>먹기 (내 캐릭터 클릭: 고르기)</dd><dt>E · 자리 클릭</dt><dd>앉기 / 일어나기</dd>
+<dt>1–8</dt><dd>이모티콘</dd><dt>F</dt><dd>동물 쓰다듬기</dd><dt>B</dt><dd>썰매 타기 / 내리기</dd><dt>썰매</dt><dd>A·D 한 손 밀기 · W 두 손 · S 뒤로</dd>
+<dt>M</dt><dd>지도</dd><dt>Z / X</dt><dd>시점 돌리기</dd></dl></div>
 <p class="note"><a href="#" id="helpCredits">음악 · 저작자 표기</a></p>
 <button class="go" id="helpGo">다음 · 화면 조작 보기</button></div></div>
 <!-- 화면 조작 안내: 실제로 누를 수 있는 구역(main.js CONTROL_ZONE)을 화면 위에 그대로 칠해 보여 준다 -->
@@ -265,7 +273,7 @@
 <h3 id="creditsMusic"></h3><ul id="creditsList"></ul><p class="note" id="creditsNote"></p><button class="go" id="creditsGo"></button></div></div>
 <div id="pick" class="hidden"><div class="ptitle">누구로 놀러 갈까요?</div>
 <form class="sheet" id="lobbyForm" novalidate>
-<div id="genderTabs" role="radiogroup" aria-label="캐릭터"><button type="button" role="radio" data-i="0">마루</button><button type="button" role="radio" data-i="1">하늘</button><button type="button" role="radio" data-i="2">펭귄</button><button type="button" role="radio" data-i="3">알파카</button><button type="button" role="radio" data-i="4">양</button></div>
+<div id="genderTabs" role="radiogroup" aria-label="캐릭터"><button type="button" role="radio" data-i="0">마루</button><button type="button" role="radio" data-i="1">하늘</button><button type="button" role="radio" data-i="2">펭귄</button><button type="button" role="radio" data-i="3">알파카</button><button type="button" role="radio" data-i="4">엄지</button></div>
 <div id="lobby">
 <div id="lobbyTabs" role="tablist"><button type="button" role="tab" data-mode="login">로그인</button><button type="button" role="tab" data-mode="signup">처음이에요</button></div>
 <label class="nick"><span>닉네임</span><input id="nick" name="nickname" autocomplete="username" spellcheck="false" placeholder="2–10자"><button id="nickDice" type="button" aria-label="랜덤 닉네임 추천">🎲</button></label>
@@ -297,6 +305,7 @@ window.addEventListener("error", (e) => window.bootFail(/WebGL/i.test(e.message 
 <script src="/park3d/ground.js"></script>
 <script src="/park3d/winter-shops.js"></script>
 <script src="/park3d/christmas-tree.js"></script>
+<script src="/park3d/sled-rental.js"></script>
 <script src="/park3d/world.js"></script>
 <script src="/park3d/editor-pickers.js"></script>
 <script type="module" src="/src/sd/main.js"></script>

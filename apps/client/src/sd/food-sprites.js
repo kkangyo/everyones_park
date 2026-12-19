@@ -1,4 +1,5 @@
 import { createFoodModels } from "./food-models.js";
+import { loadGlbFoods } from "./food-glb.js";
 
 // HD sheets contain three square consumption frames. Keep their shared grip
 // instead of trimming each frame, so a bite never shifts the food in the hand.
@@ -44,7 +45,7 @@ function analyse(data, rim, lastTo) {
 }
 
 export async function loadFoodSprites(THREE, menu) {
-  const models = createFoodModels(THREE);
+  const models = createFoodModels(THREE), glb = await loadGlbFoods(THREE);
   const loader = new THREE.TextureLoader();
   const sheets = new Map(await Promise.all([...menu.keys()].map(async (id) => {
     const texture = await loader.loadAsync(`/sprites/food-hd/${id}.png`);
@@ -67,6 +68,7 @@ export async function loadFoodSprites(THREE, menu) {
   const materials = new Map();
   const eye = new THREE.Vector3(), at = new THREE.Vector3(), head = new THREE.Vector3();
   function buildFood(id, stage, sub = 0) {
+    if (glb.has(id)) return glb.build(id, stage, sub);
     if (models.has(id)) return models.build(id, stage, sub);
     const [sheet, n] = check(id, stage, sub), key = n ? `${id}:${stage}.${n}` : `${id}:${stage}`;
     if (!materials.has(key)) {
@@ -125,8 +127,10 @@ export async function loadFoodSprites(THREE, menu) {
   }
   /** 손(쥔 자리)에서 입에 닿을 끝까지의 높이(m): 음식은 남은 것의 맨 위, 음료·상자는 테두리 */
   buildFood.picked = (id) => models.picked(id);
+  buildFood.rimRadius = (id) => glb.rimRadius(id);
   buildFood.pickedReach = (id) => models.pickedReach(id);
   buildFood.tip = (id, stage, sub = 0) => {
+    if (glb.has(id)) return glb.tip(id, stage, sub);
     if (models.has(id)) return models.tip(id, stage, sub);
     const [sheet, n] = check(id, stage, sub), seg = sheet.segments[stage];
     const row = sheet.rim ? sheet.stages[stage].top : Math.max(sheet.stages[stage].edible, n ? cutRow(seg, n) : 0);

@@ -8,6 +8,9 @@
  *   sizzle.wav       트럭 조리 소리 (지글지글). 2.5초 반복
  *   ready.wav        간식이 나왔을 때 '띵동'
  *   pop.wav          이모티콘 보낼 때 '뽁'
+ *   bump.wav         썰매끼리 부딪힐 때 '쿵' (8-15, 나무 썰매가 퉁 하고 부딪히는 낮은 소리 + 얼음 긁는 소리)
+ *
+ * 파일 이름을 주면 그 파일만 만든다:  pnpm gen:sound bump.wav
  *
  * 최종 소리로 바꿀 때도 같은 파일 이름을 지키면(형식은 mp3·ogg 도 가능, assets.ts 경로만 수정) 코드 수정 없이 교체된다.
  */
@@ -151,13 +154,32 @@ function pop(): Float32Array {
   return normalize(buf, 0.6);
 }
 
+/** 쿵: 낮게 떨어지는 둔탁한 소리(나무 썰매) + 짧은 잡음(얼음 긁힘) */
+function bump(): Float32Array {
+  const len = Math.round(0.45 * SR);
+  const buf = new Float32Array(len), rand = rng(7);
+  let phase = 0, noise = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / SR;
+    const hz = 150 * Math.exp(-t / 0.09) + 55;
+    phase += (2 * Math.PI * hz) / SR;
+    const body = (Math.sin(phase) + 0.4 * Math.sin(2.7 * phase)) * Math.min(1, t / 0.003) * Math.exp(-t / 0.11);
+    noise = noise * 0.6 + (rand() * 2 - 1) * 0.4;
+    buf[i] = body + noise * 0.35 * Math.exp(-t / 0.05);
+  }
+  return normalize(buf, 0.8);
+}
+
 mkdirSync(OUT, { recursive: true });
-const files: Record<string, Float32Array> = {
-  "bgm-winter.wav": bgm(),
-  "sizzle.wav": sizzle(),
-  "ready.wav": ready(),
-  "pop.wav": pop(),
+const makers: Record<string, () => Float32Array> = {
+  "bgm-winter.wav": bgm,
+  "sizzle.wav": sizzle,
+  "ready.wav": ready,
+  "pop.wav": pop,
+  "bump.wav": bump,
 };
+const only = process.argv.slice(2);
+const files = Object.fromEntries(Object.entries(makers).filter(([name]) => !only.length || only.includes(name)).map(([name, make]) => [name, make()]));
 for (const [name, samples] of Object.entries(files)) {
   const bytes = encodeWav(samples);
   writeFileSync(resolve(OUT, name), bytes);

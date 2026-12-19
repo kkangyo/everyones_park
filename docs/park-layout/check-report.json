@@ -7,14 +7,14 @@
     4608,
     5632
   ],
-  "walkableTiles": 14023,
-  "reachableWalkableTiles": 14023,
+  "walkableTiles": 14011,
+  "reachableWalkableTiles": 14011,
   "trucks": 4,
   "benches": 61,
   "tables": 8,
   "seats": 126,
-  "landmarks": 10,
-  "checkedRoutes": 140,
+  "landmarks": 12,
+  "checkedRoutes": 142,
   "iceTiles": 1218,
   "bridgeTiles": 60,
   "mainLoopSegments": 18,
@@ -77,6 +77,14 @@
     {
       "id": "creek-bridge",
       "tiles": 63
+    },
+    {
+      "id": "sled-north",
+      "tiles": 105
+    },
+    {
+      "id": "sled-south",
+      "tiles": 47
     }
   ],
   "errors": [],
