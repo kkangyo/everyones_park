@@ -1,6 +1,6 @@
-// Hand-authored geometry matching the tteokbokki, eomuk and sundae HD sheets. All dimensions are metres.
+// Hand-authored geometry matching the tteokbokki and sundae HD sheets. All dimensions are metres.
 // Opaque meshes share cached materials/geometries; camera rotation never changes their pose.
-export function createFoodModels(T) {
+export function createFoodModels(T, peanuts) {
   const material = (name, color, roughness = 0.6, extra = {}) => {
     const m = new T.MeshPhysicalMaterial({ color, roughness, metalness: 0, ...extra }); m.name = name; return m;
   };
@@ -150,100 +150,9 @@ export function createFoodModels(T) {
   const picked=new T.Group();picked.name='picked-tteokbokki';toothpick(picked);
   riceCake(picked,[0,.18,0],.13,1,true);
   scallion(picked,.008,.195,.004,.2);batch(picked);picked.userData.riceCount=1;
-  // A thick sheet threaded onto a skewer: flat runs joined by true semicircular bends.
-  const fish=material('fish-cake-golden',0xffffff,.76,{vertexColors:true,clearcoat:.12,clearcoatRoughness:.55});
-  const fishPore=material('fish-cake-pores',0xa9783e,.9);
-  const fishLight=material('fish-cake-soft-grain',0xf2cf8c,.8);
-  fish.emissive.setHex(0x321b06);fish.emissiveIntensity=.12;
-  const fishCanvas=document.createElement('canvas');fishCanvas.width=fishCanvas.height=256;
-  const fx=fishCanvas.getContext('2d');fx.fillStyle='#fff7e4';fx.fillRect(0,0,256,256);
-  for(let i=0;i<1500;i++){
-    const x=(i*73.31)%256,y=(i*127.13)%256,r=.25+(i%5)*.18;
-    fx.globalAlpha=.12+(i%4)*.035;fx.fillStyle=i%5?'#bd9b62':'#ffffff';
-    fx.beginPath();fx.ellipse(x,y,r,r*(.6+(i%3)*.3),i*.7,0,Math.PI*2);fx.fill();
-  }
-  fx.globalAlpha=1;
-  for(let i=0;i<24;i++){
-    const x=(i*93.31)%256,y=(i*47.13)%256,r=3+(i%5)*1.4;
-    const toast=fx.createRadialGradient(x,y,0,x,y,r);toast.addColorStop(0,'rgba(162,105,43,0.12)');toast.addColorStop(1,'rgba(162,105,43,0)');
-    fx.fillStyle=toast;fx.fillRect(x-r,y-r,r*2,r*2);
-  }
-  const fishGrain=new T.CanvasTexture(fishCanvas);fishGrain.encoding=T.LinearEncoding;fishGrain.wrapS=fishGrain.wrapT=T.RepeatWrapping;
-  fish.map=fishGrain;fish.bumpMap=grain;fish.bumpScale=.00045;
-  const FISH_WIDTH=.138,FISH_THICKNESS=.011,FISH_BOTTOM=.078,FISH_RUN=.025,FISH_RADIUS=.018;
-  function fishAccordion(parent,foldCount,topFraction){
-    const path=[],runHeights=[];
-    let yy=FISH_BOTTOM;
-    const leaves=foldCount*2;
-    // Each turn has a vertical tangent at its farthest point, avoiding Z-shaped corners.
-    for(let leaf=0;leaf<leaves;leaf++){
-      const dir=leaf%2===0?1:-1,start=-dir*FISH_RUN;
-      runHeights.push(yy);
-      for(let j=0;j<=12;j++)path.push({y:yy,z:start+dir*2*FISH_RUN*j/12,ny:dir,nz:0});
-      if(leaf===leaves-1)break;
-      const radius=leaf>=leaves-3?.012+.006*topFraction:FISH_RADIUS;
-      const edge=dir*FISH_RUN;
-      for(let j=1;j<=24;j++){
-        const a=j/24*Math.PI;
-        path.push({y:yy+radius*(1-Math.cos(a)),z:edge+dir*radius*Math.sin(a),ny:dir*Math.cos(a),nz:-Math.sin(a)});
-      }
-      yy+=2*radius;
-    }
-    // Rounded rectangular cross-section gives the cut edges real soft thickness too.
-    const section=ringPoints(FISH_WIDTH/2,FISH_THICKNESS/2,.0048),rows=path.length,cols=section.length;
-    const positions=[],uv=[],colors=[],indices=[];
-    function bow(x){return .0028*Math.cos(x/FISH_WIDTH*Math.PI*2);}
-    function surface(p,x,t){
-      return [x*(1+.012*Math.sin(p.y*180)+.008*Math.cos(p.z*220)),p.y+p.ny*t+bow(x)+.0006*Math.sin(x*126+p.z*93),p.z+p.nz*t+.0012*Math.sin(x/FISH_WIDTH*Math.PI*2)+.0006*Math.cos(x*94+p.y*110)];
-    }
-    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-      const [x,t]=section[i],p=path[j];positions.push(...surface(p,x,t));uv.push(x/FISH_WIDTH+.5,j/(rows-1)*3);
-      const edge=Math.abs(x)/(FISH_WIDTH/2),toast=.10+.16*edge+.035*Math.sin(x*185+j*.29)+.025*Math.cos(j*.47-x*91);
-      const color=new T.Color().lerpColors(new T.Color(0xf0bd69),new T.Color(0xb87a31),toast);
-      colors.push(color.r,color.g,color.b);
-    }
-    for(let j=0;j<rows-1;j++)for(let i=0;i<cols;i++){
-      const a=j*cols+i,b=j*cols+(i+1)%cols,c=(j+1)*cols+(i+1)%cols,d=(j+1)*cols+i;
-      indices.push(a,b,c,a,c,d);
-    }
-    // End faces are pale, porous cut surfaces; all model edges are closed.
-    for(const end of [0,rows-1]){
-      const p=path[end],center=positions.length/3;positions.push(...surface(p,0,0));uv.push(.5,end/(rows-1)*3);
-      const c=new T.Color(0xe6b76c);colors.push(c.r,c.g,c.b);
-      for(let i=0;i<cols;i++){
-        const a=end*cols+i,b=end*cols+(i+1)%cols;
-        indices.push(...(end===0?[center,b,a]:[center,a,b]));
-      }
-    }
-    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();mesh(parent,geo,fish,[0,0,0]);
-    const noise=(i,k)=>{const v=Math.sin(i*k+3.17)*43758.5453;return v-Math.floor(v);};
-    for(let i=0;i<foldCount*76;i++){
-      const p=path[Math.floor(noise(i,127.1)*(rows-1))],x=(noise(i,311.7)-.5)*(FISH_WIDTH-.012),side=i%2?1:-1;
-      const pos=surface(p,x,side*(FISH_THICKNESS/2+.00015));
-      const o=mesh(parent,sphere,i%5?fishPore:fishLight,pos,[.0007+(i%3)*.00025,.0011,.00025]);
-      o.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(0,p.ny*side,p.nz*side));
-    }
-    // Small compressed collars make the skewer visibly pass through every layer.
-    for(const y of runHeights)for(const side of [-1,1])mesh(parent,new T.TorusGeometry(.0025,.0004,4,10),fishPore,[0,y+.0028+side*.0056,0],[1,1,1],[Math.PI/2,0,0]);
-    return yy+FISH_THICKNESS/2+.0028;
-  }
   function phase(stage,sub){
     if(!Number.isInteger(stage)||stage<0||stage>2)throw Error('Invalid 3D food stage');
     return Math.min(5,Math.max(0,Math.floor(sub)||0));
-  }
-  const fishTemplates=new Map();
-  function eomuk(stage=0,sub=0){
-    const n=phase(stage,sub),key=`${stage}.${n}`;
-    if(!fishTemplates.has(key)){
-      const g=new T.Group();mesh(g,new T.CylinderGeometry(.00045,.0025,.37,10),wood,[0,.145,0]);
-      for(let i=0;i<4;i++)mesh(g,cylinder,woodLine,[.0018,-.02+i*.018,.0002],[.0002,.014,.0002]);
-      const foldsLeft=3-stage,topFraction=1-n/7;
-      const tip=fishAccordion(g,foldsLeft,topFraction);
-      g.userData.foldCount=foldsLeft;g.userData.stage=stage;g.userData.sub=n;
-      g.userData.tip=tip;g.userData.sheetThickness=FISH_THICKNESS;g.userData.sheetWidth=FISH_WIDTH;g.userData.bendRadius=FISH_RADIUS;
-      batch(g);fishTemplates.set(key,g);
-    }
-    const g=fishTemplates.get(key).clone(true);g.name=`food-eomuk:${stage}${n?'.'+n:''}`;return g;
   }
   // Sundae: glossy brown casing and maroon cut faces packed with glass noodles.
   const casing=material('sundae-casing',0x553a32,.36,{clearcoat:.38,clearcoatRoughness:.24});
@@ -310,13 +219,14 @@ export function createFoodModels(T) {
   const pickedSundae=new T.Group();toothpick(pickedSundae);
   sundaeSlice(pickedSundae,[0,.18,0],[-.12,.1,.13],2,true);
   batch(pickedSundae);pickedSundae.userData.sliceCount=1;
-  const builders={tteokbokki:bowl,eomuk,sundae};
-  const caches={tteokbokki:templates,eomuk:fishTemplates,sundae:sundaeTemplates};
+  const builders={tteokbokki:bowl,sundae,ttangkongppang:(stage,sub)=>peanuts.build(stage,phase(stage,sub))};
+  const caches={tteokbokki:templates,sundae:sundaeTemplates,ttangkongppang:peanuts.cache};
   const bites={tteokbokki:picked,sundae:pickedSundae};
   return {
     has:(id)=>Object.hasOwn(builders,id),
     build:(id,stage=0,sub=0)=>builders[id](stage,sub),
-    picked:(id)=>bites[id]?.clone(true)??null,
+    picked:(id,half=0)=>id==="ttangkongppang"?peanuts.picked(half):bites[id]?.clone(true)??null,
+    pickedHeight:(id)=>bites[id]?.userData.foodHeight ?? .115,
     pickedReach:(id)=>bites[id] ? .04+bites[id].userData.foodHeight*Math.SQRT1_2 : .13,
     tip:(id,stage,sub=0)=>{
       const key=`${stage}.${phase(stage,sub)}`;

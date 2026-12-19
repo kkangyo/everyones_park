@@ -1,0 +1,21 @@
+{
+  "provider": "Meshy AI",
+  "source": "docs/food-remake/sources/eomuk.png",
+  "reference_model": "nano-banana-2",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "tasks": {
+    "image": {
+      "task_id": "01a28eeb-2c68-71bc-a71e-4b868ee2a99c",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "model": {
+      "task_id": "01a28eeb-fc24-753f-b82b-62bcf56b01cc",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "credits": 21,
+  "output": "assets/models/eomuk.glb"
+}

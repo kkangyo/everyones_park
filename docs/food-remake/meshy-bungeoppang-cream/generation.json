@@ -1,0 +1,22 @@
+{
+  "provider": "Meshy AI",
+  "source": "docs/food-remake/sources/bungeoppang-cream.png",
+  "reference_model": "nano-banana-2",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "tasks": {
+    "image": {
+      "task_id": "01a28ed4-fcd5-766d-a1e2-e358967b1c9b",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "model": {
+      "task_id": "01a28ed5-7676-7038-89fb-76dd34fb4ada",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "credits": 21,
+  "output": "assets/models/bungeoppang-cream.glb",
+  "texture_size": 1024
+}
