@@ -30,14 +30,16 @@ const {writeFileSync} = require('node:fs');
    for(let i=0;i<4;i++) {
     const model=api.buildPerson({...api.DEFAULT_LOOK,hair:kinds[i]});
     model.root.position.x=(i-1.5)*1.25;scene.add(model.root);
-    const c={model,pos:new T.Vector3((i-1.5)*1.25,0,0),facing:"down",yaw:0,hop:0,hands:[],eating:null,act:null,moving:false,walkT:0,seat:null};characters.push(c);
+    const c={model,pos:new T.Vector3((i-1.5)*1.25,0,0),facing:"down",yaw:0,hop:0,hands:[],eating:null,act:null,moving:false,walkT:0,seat:null,snow:{s:"",t:0}};characters.push(c);
    }
    const materials=new Set();let compared=0;
    for(const id of api.MENU.keys())for(let stage=0;stage<3;stage++){
     const sprite=api.buildFood(id,stage);
     if(sprite.userData.nativeFood){
-     if(!sprite.children.every(o=>o.isMesh))throw Error('Invalid native food '+id);
-     const again=api.buildFood(id,stage);sprite.children.forEach((mesh,i)=>{materials.add(mesh.material);if(mesh.geometry!==again.children[i].geometry)throw Error('Native food cache miss');});compared++;continue;
+     // Trays and toothpick foods group their pieces; every leaf must still be a cached mesh.
+     const meshes=o=>{const out=[];o.traverse(m=>{if(m.isMesh)out.push(m)});return out},leaves=meshes(sprite),againLeaves=meshes(api.buildFood(id,stage));
+     if(!leaves.length||!sprite.children.every(o=>o.isMesh||o.isGroup))throw Error('Invalid native food '+id);
+     leaves.forEach((mesh,i)=>{materials.add(mesh.material);if(mesh.geometry!==againLeaves[i]?.geometry)throw Error('Native food cache miss');});compared++;continue;
     }
     materials.add(sprite.material);
     if(!sprite.isSprite || sprite.material.map.image.width!==128 || sprite.center.y!==.25)throw Error('Invalid sprite '+id);

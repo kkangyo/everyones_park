@@ -7,8 +7,8 @@
     4608,
     5632
   ],
-  "walkableTiles": 14183,
-  "reachableWalkableTiles": 14183,
+  "walkableTiles": 14239,
+  "reachableWalkableTiles": 14239,
   "trucks": 4,
   "benches": 53,
   "tables": 8,
@@ -72,7 +72,7 @@
     },
     {
       "id": "forest-walk",
-      "tiles": 84
+      "tiles": 83
     },
     {
       "id": "creek-bridge",

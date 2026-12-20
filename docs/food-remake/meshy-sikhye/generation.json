@@ -1,0 +1,21 @@
+{
+  "provider": "Meshy AI",
+  "source": "docs/food-remake/sources/sikhye.png",
+  "reference_model": "nano-banana-2",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "tasks": {
+    "image": {
+      "task_id": "01a291fc-c05c-754b-a892-19fdb05118af",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "model": {
+      "task_id": "01a291fe-9241-725a-8286-0968b8de3db1",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "credits": 21,
+  "output": "assets/models/sikhye.glb"
+}

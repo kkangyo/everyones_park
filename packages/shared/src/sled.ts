@@ -34,8 +34,8 @@ export const SLED_STROKE_TICKS = 12;
 export const SLED_PUSH_TICKS = [3, 8] as const;
 /** 꼬챙이 하나가 미는 동안 앞으로 빨라지는 정도 (px/초²) */
 export const SLED_PUSH_ACCEL = 180;
-/** 한 손으로 미는 동안 도는 빠르기가 붙는 정도 (라디안/초²) */
-export const SLED_TURN_ACCEL = 5;
+/** 한 손으로 미는 동안 도는 빠르기가 붙는 정도 (라디안/초²). 한 번 밀면 약 35° 돈다 */
+export const SLED_TURN_ACCEL = 8;
 /** 가장 빠른 빠르기 (px/초) */
 export const SLED_MAX_SPEED = 230;
 /** 뒤로 밀기 (S): 두 꼬챙이를 몸 뒤에 찍어 앞으로 밀어 똑바로 뒤로만 간다. 미는 동안 뒤로 빨라지는 정도(px/초²)와 가장 빠른 뒤로 빠르기(px/초) */

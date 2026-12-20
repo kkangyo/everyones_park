@@ -1,0 +1,125 @@
+{
+  "credits": 126,
+  "models": [
+    {
+      "provider": "Meshy AI",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "credits": 21,
+      "tasks": {
+        "image": {
+          "task_id": "01a291b6-33b4-75bd-b53d-3f6fb2a3c0c7",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291b8-0747-70c8-b9b7-2354a87d1ebc",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "output": "assets/models/tteokbokki-tray.glb"
+    },
+    {
+      "provider": "Meshy AI",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "credits": 21,
+      "tasks": {
+        "image": {
+          "task_id": "01a291b6-4408-7625-9e4d-5083c43860ba",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291b8-15eb-77e6-a9c8-87fdd4c15975",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "output": "assets/models/tteokbokki-piece.glb"
+    },
+    {
+      "provider": "Meshy AI",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "credits": 21,
+      "tasks": {
+        "image": {
+          "task_id": "01a291b6-5178-7195-bb96-590ece96d89b",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291b8-2430-7282-95a5-6c00b95eae33",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "output": "assets/models/sundae-tray.glb"
+    },
+    {
+      "provider": "Meshy AI",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "credits": 21,
+      "tasks": {
+        "image": {
+          "task_id": "01a291b6-661e-7251-8d29-4b8ede1bda4f",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291b8-32cd-7255-a099-0b51e1e6965a",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "output": "assets/models/sundae-piece.glb"
+    },
+    {
+      "provider": "Meshy AI",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "credits": 21,
+      "tasks": {
+        "image": {
+          "task_id": "01a291b6-733d-75d6-aec8-4c5ef4aa3bc2",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291b8-4033-7186-b629-fdb5a1e3c6db",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "output": "assets/models/hotteok-honey.glb"
+    },
+    {
+      "provider": "Meshy AI",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "credits": 21,
+      "tasks": {
+        "image": {
+          "task_id": "01a291b6-8369-7245-9f48-d4ba49674f50",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291b8-4c68-7290-9100-99f20639b5a7",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "output": "assets/models/hotteok-seed.glb"
+    }
+  ]
+}

@@ -85,12 +85,13 @@ export function filledFoodCut(T, segments, crust, bread, filling, material, opti
       return distance;
     }
     const beans = [];
-    if (options.beans) {
+    if (options.beans || options.seeds) {
+      const spacing = options.seeds ? .012 : .014;
       const minX = Math.min(...contour.map(p => p[0])), maxX = Math.max(...contour.map(p => p[0]));
       const minZ = Math.min(...contour.map(p => p[2])), maxZ = Math.max(...contour.map(p => p[2]));
-      for (let x = Math.floor(minX / 0.014); x <= Math.ceil(maxX / 0.014); x++)
-        for (let z = Math.floor(minZ / 0.014); z <= Math.ceil(maxZ / 0.014); z++) {
-          const center = [(x + 0.2 + random(x, z, 1) * 0.6) * 0.014, 0, (z + 0.2 + random(x, z, 2) * 0.6) * 0.014];
+      for (let x = Math.floor(minX / spacing); x <= Math.ceil(maxX / spacing); x++)
+        for (let z = Math.floor(minZ / spacing); z <= Math.ceil(maxZ / spacing); z++) {
+          const center = [(x + 0.2 + random(x, z, 1) * 0.6) * spacing, 0, (z + 0.2 + random(x, z, 2) * 0.6) * spacing];
           let within = false;
           for (let i = 0, j = contour.length - 1; i < contour.length; j = i++) {
             const a = contour[i], b = contour[j];
@@ -98,9 +99,11 @@ export function filledFoodCut(T, segments, crust, bread, filling, material, opti
           }
           if (!within || edgeDistance(center) < crust + 0.001) continue;
           const angle = random(x, z, 3) * Math.PI;
-          beans.push({ x: center[0], z: center[2], rx: 0.0038 + random(x, z, 4) * 0.0016, rz: 0.005 + random(x, z, 5) * 0.002,
-            sin: Math.sin(angle), cos: Math.cos(angle), height: 0.002 + random(x, z, 6) * 0.002,
-            color: new T.Color().lerpColors(new T.Color(0x66232b), new T.Color(0x9e4a43), random(x, z, 7)) });
+          const variety = random(x, z, 7);
+          beans.push({ x: center[0], z: center[2], rx: options.seeds ? .0018 + random(x,z,4)*.0012 : 0.0038 + random(x, z, 4) * 0.0016,
+            rz: options.seeds ? .0035 + random(x,z,5)*.0025 : 0.005 + random(x, z, 5) * 0.002,
+            sin: Math.sin(angle), cos: Math.cos(angle), height: options.seeds ? .001 + random(x,z,6)*.001 : 0.002 + random(x, z, 6) * 0.002,
+            color: options.seeds ? new T.Color(variety < .3 ? 0x6d8831 : variety < .7 ? 0xe4ce93 : 0xc79742) : new T.Color().lerpColors(new T.Color(0x66232b), new T.Color(0x9e4a43), variety) });
         }
     }
     beanCount += beans.length;
@@ -109,7 +112,7 @@ export function filledFoodCut(T, segments, crust, bread, filling, material, opti
       if (shades.has(id)) return shades.get(id);
       const distance = edgeDistance(p), base = filling.clone();
       let height = 0;
-      if (options.beans) {
+      if (options.beans || options.seeds) {
         base.multiplyScalar(0.88 + 0.12 * Math.sin(p[0] * 670 + p[2] * 310) ** 2);
         for (const bean of beans) {
           const dx = p[0] - bean.x, dz = p[2] - bean.z;
@@ -119,7 +122,7 @@ export function filledFoodCut(T, segments, crust, bread, filling, material, opti
           height = Math.max(height, bean.height * dome);
           base.lerp(bean.color, Math.min(1, dome * 5));
           // A darker crease distinguishes bean skin from the surrounding paste.
-          if (Math.abs(dx * bean.cos + dz * bean.sin) < 0.0007) base.multiplyScalar(0.8);
+          if (Math.abs(dx * bean.cos + dz * bean.sin) < (options.seeds ? .0003 : .0007)) base.multiplyScalar(options.seeds ? .88 : .8);
         }
       }
       const color = bread.clone().lerp(base, Math.min(1, distance / crust));
@@ -130,7 +133,7 @@ export function filledFoodCut(T, segments, crust, bread, filling, material, opti
     function fill(a, b, c, depth = 0) {
       const lengths = [[a, b], [b, c], [c, a]].map(([p, q]) => (p[0] - q[0]) ** 2 + (p[2] - q[2]) ** 2);
       const longest = lengths.indexOf(Math.max(...lengths));
-      if (depth < (options.beans ? 9 : 6) && lengths[longest] > (options.beans ? 0.004 : 0.012) ** 2) {
+      if (depth < (options.beans || options.seeds ? 9 : 6) && lengths[longest] > (options.beans || options.seeds ? 0.004 : 0.012) ** 2) {
         if (longest === 1) [a, b, c] = [b, c, a];
         else if (longest === 2) [a, b, c] = [c, a, b];
         const mid = a.map((v, i) => (v + b[i]) / 2);
@@ -154,6 +157,7 @@ export function filledFoodCut(T, segments, crust, bread, filling, material, opti
   mesh.name = options.name ?? (options.beans ? "red-bean-cut-surface" : "custard-cut-surface");
   mesh.userData.beanRelief = !!options.beans;
   if (options.beans) { mesh.userData.beanCount = beanCount; mesh.userData.maxRelief = maxRelief; }
+  if (options.seeds) { mesh.userData.seedCount = beanCount; mesh.userData.maxRelief = maxRelief; }
   mesh.userData.contours = loops;
   mesh.userData.openContours = openContours;
   mesh.userData.openingArea = openingArea;

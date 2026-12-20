@@ -1,6 +1,7 @@
 import { createFoodModels } from "./food-models.js";
 import { loadGlbFoods } from "./food-glb.js";
 import { createPeanutBread } from "./peanut-bread.js";
+import { loadMeshyTrays } from "./meshy-trays.js";
 
 // HD sheets contain three square consumption frames. Keep their shared grip
 // instead of trimming each frame, so a bite never shifts the food in the hand.
@@ -46,8 +47,8 @@ function analyse(data, rim, lastTo) {
 }
 
 export async function loadFoodSprites(THREE, menu) {
-  const [peanuts, glb] = await Promise.all([createPeanutBread(THREE), loadGlbFoods(THREE)]);
-  const models = createFoodModels(THREE, peanuts);
+  const [peanuts, glb, trays] = await Promise.all([createPeanutBread(THREE), loadGlbFoods(THREE), loadMeshyTrays(THREE)]);
+  const models = createFoodModels(THREE, peanuts, trays);
   const loader = new THREE.TextureLoader();
   const sheets = new Map(await Promise.all([...menu.keys()].map(async (id) => {
     const texture = await loader.loadAsync(`/sprites/food-hd/${id}.png`);

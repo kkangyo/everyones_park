@@ -1,0 +1,20 @@
+{
+  "provider": "Meshy AI",
+  "reference_model": "nano-banana-2",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "credits": 21,
+  "tasks": {
+    "image": {
+      "task_id": "01a291b6-661e-7251-8d29-4b8ede1bda4f",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "model": {
+      "task_id": "01a291b8-32cd-7255-a099-0b51e1e6965a",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "output": "assets/models/sundae-piece.glb"
+}

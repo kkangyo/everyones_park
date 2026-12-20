@@ -1,0 +1,1523 @@
+{
+  "steps": [
+    {
+      "id": "tteokbokki",
+      "step": 0,
+      "quantity": 52,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 1,
+      "quantity": 50,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 2,
+      "quantity": 47,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 3,
+      "quantity": 44,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 4,
+      "quantity": 41,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 5,
+      "quantity": 38,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 6,
+      "quantity": 35,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 7,
+      "quantity": 32,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 8,
+      "quantity": 29,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 9,
+      "quantity": 26,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 10,
+      "quantity": 24,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 11,
+      "quantity": 21,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 12,
+      "quantity": 18,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 13,
+      "quantity": 15,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 14,
+      "quantity": 12,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 15,
+      "quantity": 9,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 16,
+      "quantity": 6,
+      "tip": 0.082
+    },
+    {
+      "id": "tteokbokki",
+      "step": 17,
+      "quantity": 3,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 0,
+      "quantity": 16,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 1,
+      "quantity": 16,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 2,
+      "quantity": 15,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 3,
+      "quantity": 14,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 4,
+      "quantity": 13,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 5,
+      "quantity": 12,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 6,
+      "quantity": 11,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 7,
+      "quantity": 10,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 8,
+      "quantity": 9,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 9,
+      "quantity": 8,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 10,
+      "quantity": 8,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 11,
+      "quantity": 7,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 12,
+      "quantity": 6,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 13,
+      "quantity": 5,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 14,
+      "quantity": 4,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 15,
+      "quantity": 3,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 16,
+      "quantity": 2,
+      "tip": 0.082
+    },
+    {
+      "id": "sundae",
+      "step": 17,
+      "quantity": 1,
+      "tip": 0.082
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 0,
+      "tip": 0.22086557745933533
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 1,
+      "tip": 0.2110501866624072
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 2,
+      "tip": 0.20259467859453006
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 3,
+      "tip": 0.1940888981079594
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 4,
+      "tip": 0.18558008660416678
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 5,
+      "tip": 0.178143444155117
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 6,
+      "tip": 0.17051291887692532
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 7,
+      "tip": 0.162437014747411
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 8,
+      "tip": 0.15454930052131374
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 9,
+      "tip": 0.1453899550257907
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 10,
+      "tip": 0.13659319631216724
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 11,
+      "tip": 0.1293117381187799
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 12,
+      "tip": 0.12109465696623183
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 13,
+      "tip": 0.11306141312870997
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 14,
+      "tip": 0.10306846411102351
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 15,
+      "tip": 0.09581008885453289
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 16,
+      "tip": 0.08966619498096406
+    },
+    {
+      "id": "hotteok-honey",
+      "step": 17,
+      "tip": 0.08096163750470914
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 0,
+      "tip": 0.19395053386688232
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 1,
+      "tip": 0.1827568649435795
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 2,
+      "tip": 0.17885760378073173
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 3,
+      "tip": 0.17239962457435823
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 4,
+      "tip": 0.16612852530033634
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 5,
+      "tip": 0.1580922279972583
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 6,
+      "tip": 0.1524132714794759
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 7,
+      "tip": 0.14725214723213897
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 8,
+      "tip": 0.1404012346837492
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 9,
+      "tip": 0.13380241041993846
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 10,
+      "tip": 0.12631751394225016
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 11,
+      "tip": 0.1207619997082289
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 12,
+      "tip": 0.11385205900296569
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 13,
+      "tip": 0.10763983194321362
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 14,
+      "tip": 0.09907001258039105
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 15,
+      "tip": 0.09090489218655128
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 16,
+      "tip": 0.08607858365716302
+    },
+    {
+      "id": "hotteok-seed",
+      "step": 17,
+      "tip": 0.07976128869628332
+    }
+  ],
+  "cases": [
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "tteokbokki",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "sundae",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-honey",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "roller",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "curly",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "penguin",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "alpaca",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "left",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "left",
+      "seated": true,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "right",
+      "seated": false,
+      "stage": 2
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 0
+    },
+    {
+      "id": "hotteok-seed",
+      "kind": "sheep",
+      "side": "right",
+      "seated": true,
+      "stage": 2
+    }
+  ],
+  "errors": []
+}

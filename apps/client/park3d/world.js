@@ -796,26 +796,29 @@ for (const o of layer("seats").objects) {
   const f0 = prop(o, "facing") || "down", side = f0 === "left" || f0 === "right", x = o.x / 32, z = o.y / 32, w = o.width / 32, h = o.height / 32, n = prop(o, "slots") || 2;
   const long = side ? h : w;
   const b = new THREE.Group(); b.position.set(x + w / 2, heightAt(x + w / 2, z + h / 2), z + h / 2); b.rotation.y = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 2 }[f0]; scene.add(b);
-  if (prop(o, "kind") === "stool") buildStool(b);
+  const kind = prop(o, "kind") === "stool" ? "stool" : "bench";
+  if (kind === "stool") buildStool(b);
   else {
-    box(long - 0.12, 0.16, 0.48, 0xc8946a, 0, 0.34, 0, b, 0.07); box(long - 0.12, 0.34, 0.13, 0xc8946a, 0, 0.62, -0.2, b, 0.06);
-    for (const s of [-1, 1]) for (const z of [-0.13, 0.13]) cyl(0.07, 0.08, 0.28, 0x55607a, s * (long / 2 - 0.28), 0.14, z, b, 10);
+    // 좌판 앞 끝은 유지하고 뒤쪽을 넓혀, 서 있을 때의 두꺼운 외투도 등받이 앞에 들어가게 한다.
+    box(long - 0.12, 0.16, 0.64, 0xc8946a, 0, 0.34, -0.08, b, 0.07); box(long - 0.12, 0.34, 0.13, 0xc8946a, 0, 0.62, -0.36, b, 0.06);
+    for (const s of [-1, 1]) for (const z of [-0.29, 0.13]) cyl(0.07, 0.08, 0.28, 0x55607a, s * (long / 2 - 0.28), 0.14, z, b, 10);
     // 둥근 금속 팔걸이와 나뭇결 이음선을 더해 작은 공원 가구처럼 보이게
     for (const s of [-1, 1]) {
-      box(0.12, 0.12, 0.5, 0xb9825c, s * (long / 2 - 0.04), 0.52, 0, b, 0.055);
-      box(0.1, 0.42, 0.1, 0x55607a, s * (long / 2 - 0.04), 0.34, 0, b, 0.045);
+      box(0.12, 0.12, 0.66, 0xb9825c, s * (long / 2 - 0.04), 0.52, -0.08, b, 0.055);
+      box(0.1, 0.42, 0.1, 0x55607a, s * (long / 2 - 0.04), 0.34, -0.08, b, 0.045);
     }
-    box(long - 0.3, 0.035, 0.018, 0xa86f4f, 0, 0.36, 0.04, b, 0.008); box(long - 0.3, 0.07, 0.36, 0xfafcff, 0, 0.44, 0.02, b, 0.035); box(long - 0.3, 0.06, 0.12, 0xfafcff, 0, 0.81, -0.2, b, 0.03);
+    box(long - 0.3, 0.035, 0.018, 0xa86f4f, 0, 0.36, 0.04, b, 0.008); box(long - 0.3, 0.07, 0.52, 0xfafcff, 0, 0.44, -0.06, b, 0.035); box(long - 0.3, 0.06, 0.12, 0xfafcff, 0, 0.81, -0.36, b, 0.03);
     // 등받이 꼭대기의 작고 불규칙한 눈 뭉치
-    for (const s of [-1, 0, 1]) { const cap = M(SPH, SNOWM, s * (long / 2 - 0.2), 0.82, -0.2, b); cap.scale.set(0.12, 0.045, 0.075); cap.castShadow = false; }
+    for (const s of [-1, 0, 1]) { const cap = M(SPH, SNOWM, s * (long / 2 - 0.2), 0.82, -0.36, b); cap.scale.set(0.12, 0.045, 0.075); cap.castShadow = false; }
   }
   const front = { down: [0,1], up: [0,-1], left: [-1,0], right: [1,0] }[f0];
   const slots = Array.from({ length: n }, (_, i) => ({ x: (side ? x + w / 2 : x + (i + 0.5) * w / n) + front[0] * 0.08, z: (side ? z + (i + 0.5) * h / n : z + h / 2) + front[1] * 0.08 }));
-  const seat = { id: o.name, side, facing: f0, yaw: b.rotation.y, box: { l: x, t: z, r: x + w, b: z + h }, slots, group: b, obj: o };
+  // 골반은 간이의자 중앙, 벤치는 등받이 앞에 둔다. 눈 덮인 벤치 좌판은 4.6cm 더 높다.
+  const seat = { id: o.name, kind, sitForward: kind === "stool" ? 0 : 0.13, sitLift: kind === "stool" ? 0 : 0.046, side, facing: f0, yaw: b.rotation.y, box: { l: x, t: z, r: x + w, b: z + h }, slots, group: b, obj: o };
   b.userData.seat = seat; SEATS.push(seat);
 }
 
-// 포장마차 천막 밑 1인용 간이의자: 빨간 플라스틱 둥근 의자. 앉는 높이는 벤치와 같다 (앉기 자세를 그대로 쓴다)
+// 포장마차 천막 밑 1인용 간이의자: 좌판 위가 0.429m인 빨간 플라스틱 둥근 의자.
 function buildStool(b) {
   cyl(0.2, 0.19, 0.06, 0xd9473c, 0, 0.39, 0, b, 16);
   cyl(0.17, 0.17, 0.012, 0xe86a5c, 0, 0.423, 0, b, 16);

@@ -1,6 +1,7 @@
 import { prepareDrink } from "./yuja-tea.js";
 import { prepareHotChocolate } from "./hot-choco.js";
 import { filledFoodCut } from "./food-cut.js";
+import { prepareCupDrink } from "./cup-drinks.js";
 
 // Meshy GLB 간식. 손에 든 모습은 food-models.js 와 같다 (단위 m, 인형 기준 축: y 위 · +z 앞, 손 = 원점).
 // 먹은 만큼 위에서부터 삼각형을 잘라내고(한 입 자국은 아래로 둥글게 파인다), 잘린 구멍으로 보이는 안쪽 면을 속(빵 → 팥/슈크림) 색으로 칠한다.
@@ -12,7 +13,11 @@ const GLB_FOODS = {
   "bungeoppang-red": { url: "/models/bungeoppang-red.glb", length: 0.32, grip: 0.058, keep: 0.058, bite: [0.032, 0.017], crust: 0.007, glow: 0.45, bread: 0xf2c27c, filling: 0x5c1d1f, fillingRoughness: 0.62, fillingGlow: 0.12, sealCut: true, fillingBeans: true },
   "bungeoppang-cream": { url: "/models/bungeoppang-cream.glb", length: 0.32, grip: 0.058, keep: 0.058, bite: [0.032, 0.017], crust: 0.009, glow: 0.28, bread: 0xffdfa5, filling: 0xffe692, fillingRoughness: 0.42, fillingGrain: 0.035, fillingGlow: 0.3, sealCut: true },
   "eomuk": { url: "/models/eomuk.glb", handSpace: true, meshName: "eomuk-fish-cake", keepMesh: "eomuk-skewer", keep: 0.12, bite: [0.028, 0.008], crust: 0.0025, glow: 0.2, skinRoughness: 0.55, bread: 0xf1cc91, filling: 0xf5d6a3, fillingRoughness: 0.7, fillingGrain: 0.025, fillingGlow: 0.1, sealCut: true, cutName: "eomuk-cut-surface", cutSeamTolerance: 0.003 },
+  "hotteok-honey": { url: "/models/hotteok-honey.glb", handSpace: true, meshName: "hotteok-honey-food", keepMesh: "hotteok-honey-paper", keepFromRetained: true, bite: [.028,.012], crust: .006, glow: .15, bread: 0xffd899, filling: 0xb96c16, fillingRoughness: .26, fillingGlow: .16, sealCut: true, cutName: "hotteok-honey-cut", cutSeamTolerance: .003 },
+  "hotteok-seed": { url: "/models/hotteok-seed.glb", handSpace: true, meshName: "hotteok-seed-food", keepMesh: "hotteok-honey-paper", keepUrl: "/models/hotteok-honey.glb", keepFromRetained: true, bite: [.028,.012], crust: .006, glow: .18, bread: 0xffd899, filling: 0x9d5c19, fillingRoughness: .42, fillingGlow: .12, sealCut: true, fillingSeeds: true, cutName: "hotteok-seed-cut", cutSeamTolerance: .003 },
   "yuja-tea": { url: "/models/yuja-tea.glb", cupHeight: 0.24, grip: 0.055, rimRadius: 0.092 },
+  "sikhye": { url: "/models/sikhye.glb", cupHeight: .22, grip: .055, drinkKind: "sikhye" },
+  "eomuk-soup": { url: "/models/eomuk-soup.glb", cupHeight: .20, grip: .055, drinkKind: "eomuk-soup" },
   "hot-choco": {
     url: "/models/hot-choco.glb", cupHeight: 0.19, grip: 0.055, centerX: -0.103, rimRadius: 0.099,
     profile: [[-0.24, 0.185], [-0.19, 0.225], [-0.13, 0.293], [-0.033, 0.316], [0.063, 0.323], [0.16, 0.326], [0.28, 0.334]],
@@ -24,11 +29,23 @@ export async function loadGlbFoods(T) {
   const loader = new T.GLTFLoader();
   if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
   const foods = new Map();
+  const scenes = new Map();
+  const sceneAt = (url) => {
+    if (!scenes.has(url)) scenes.set(url, loader.loadAsync(url).then(gltf => gltf.scene));
+    return scenes.get(url);
+  };
   await Promise.all(Object.entries(GLB_FOODS).map(async ([id, def]) => {
     try {
-      const scene = (await loader.loadAsync(def.url)).scene;
-      const prepareFood = id === "hot-choco" ? prepareHotChocolate : def.cupHeight ? prepareDrink : prepare;
-      foods.set(id, prepareFood(T, scene, def, STEPS));
+      const scene = await sceneAt(def.url);
+      const settings = def.keepUrl ? { ...def, keepScene: await sceneAt(def.keepUrl) } : def;
+      if (def.drinkKind) {
+        const garnishes = await sceneAt("/models/drink-garnishes.glb");
+        foods.set(id, prepareCupDrink(T, scene, settings, STEPS, garnishes));
+      }
+      else {
+        const prepareFood = id === "hot-choco" ? prepareHotChocolate : def.cupHeight ? prepareDrink : prepare;
+        foods.set(id, prepareFood(T, scene, settings, STEPS));
+      }
     }
     catch (err) { console.warn("[park] 간식 GLB 를 불러오지 못해 그림으로 대신한다", def.url, err); }
   }));
@@ -43,7 +60,7 @@ export async function loadGlbFoods(T) {
   };
   return {
     has: (id) => foods.has(id),
-    rimRadius: (id) => foods.has(id) ? GLB_FOODS[id].rimRadius ?? 0 : 0,
+    rimRadius: (id) => foods.has(id) ? foods.get(id).rimRadius ?? GLB_FOODS[id].rimRadius ?? 0 : 0,
     build: (id, stage = 0, sub = 0) => { const g = template(id, stage, sub).clone(true); const n = phase(stage, sub); g.name = `food-${id}:${stage}${n ? "." + n : ""}`; return g; },
     tip: (id, stage, sub = 0) => template(id, stage, sub).userData.tip,
   };
@@ -85,20 +102,21 @@ function prepare(T, scene, def) {
   const cutMaterial = def.sealCut ? inside.clone() : null;
   if (cutMaterial) { cutMaterial.side = T.DoubleSide; cutMaterial.name = def.cutName ?? (def.fillingBeans ? "red-bean-cut" : "custard-cut"); }
   const bread = new T.Color(def.bread), filling = new T.Color(def.filling);
-  const retained = def.keepMesh ? scene.getObjectByName(def.keepMesh) : null;
+  const retained = def.keepMesh ? (def.keepScene ?? scene).getObjectByName(def.keepMesh) : null;
   if (def.keepMesh && !retained?.isMesh) throw Error("Meshy 꼬치 메시가 없음");
   if (retained) {
     retained.material = retained.material.clone();
     if (retained.material.map) retained.material.map.encoding = T.LinearEncoding;
     retained.material.metalness = 0; retained.material.roughness = 0.8;
   }
+  const keep = def.keepFromRetained ? new T.Box3().setFromObject(retained).max.y + .016 : def.keep;
 
   return {
     cache: new Map(),
     build(k, seed) {
       const [R, D] = def.bite;
       // 먹은 높이 h 아래만 남긴다. 한 입 자국: 폭 2R 마다 깊이 D 반원으로 파인다 (seed 로 자국 자리를 바꾼다)
-      const h = top - ((top - def.keep) * k) / (STEPS - 1);
+      const h = top - ((top - keep) * k) / (STEPS - 1);
       const cut = k === 0 ? () => Infinity : (x) => {
         const dx = ((((x + seed * 0.009) % (2 * R)) + 2 * R) % (2 * R)) - R;
         return h - D * Math.sqrt(Math.max(0, 1 - (dx / R) ** 2));
@@ -145,7 +163,7 @@ function prepare(T, scene, def) {
         const back = geometry.clone();
         back.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
         g.add(new T.Mesh(back, inside));
-        if (def.sealCut) g.add(filledFoodCut(T, boundary, def.crust, bread, filling, cutMaterial, { beans: def.fillingBeans, name: def.cutName, seamTolerance: def.cutSeamTolerance }));
+        if (def.sealCut) g.add(filledFoodCut(T, boundary, def.crust, bread, filling, cutMaterial, { beans: def.fillingBeans, seeds: def.fillingSeeds, name: def.cutName, seamTolerance: def.cutSeamTolerance }));
       }
       if (retained) g.add(retained.clone(true));
       g.userData.nativeFood = true; g.userData.step = k; g.userData.tip = tip;

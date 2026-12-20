@@ -1,0 +1,20 @@
+{
+  "provider": "Meshy AI",
+  "reference_model": "nano-banana-2",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "credits": 21,
+  "tasks": {
+    "image": {
+      "task_id": "01a291b6-4408-7625-9e4d-5083c43860ba",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "model": {
+      "task_id": "01a291b8-15eb-77e6-a9c8-87fdd4c15975",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "output": "assets/models/tteokbokki-piece.glb"
+}

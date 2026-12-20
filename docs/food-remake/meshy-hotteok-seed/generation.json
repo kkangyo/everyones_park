@@ -1,0 +1,20 @@
+{
+  "provider": "Meshy AI",
+  "reference_model": "nano-banana-2",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "credits": 21,
+  "tasks": {
+    "image": {
+      "task_id": "01a291b6-8369-7245-9f48-d4ba49674f50",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "model": {
+      "task_id": "01a291b8-4c68-7290-9100-99f20639b5a7",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "output": "assets/models/hotteok-seed.glb"
+}

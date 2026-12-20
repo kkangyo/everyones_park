@@ -1,0 +1,20 @@
+{
+  "provider": "Meshy AI",
+  "reference_model": "nano-banana-2",
+  "geometry_model": "meshy-t2.5",
+  "texture_model": "meshy-n1",
+  "credits": 21,
+  "tasks": {
+    "image": {
+      "task_id": "01a291b6-5178-7195-bb96-590ece96d89b",
+      "status": "SUCCEEDED",
+      "consumed_credits": 6
+    },
+    "model": {
+      "task_id": "01a291b8-2430-7282-95a5-6c00b95eae33",
+      "status": "SUCCEEDED",
+      "consumed_credits": 15
+    }
+  },
+  "output": "assets/models/sundae-tray.glb"
+}

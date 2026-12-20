@@ -99,6 +99,7 @@ import { createDrinkSteam } from "./drink-steam.js";
 import { prioritizeFood } from "./held-depth.js";
 import { peanutMotion, peanutPickPoint, PEANUT_SCALE } from "./peanut-bread.js";
 import { createArmIK } from "./arm-ik.js";
+import { seatedPose } from "./seated-pose.js";
 import { startEditor } from "./editor.js";
 import { parkDaylight } from "./daylight.js";
 import { loadDogs } from "./dog.js";
@@ -275,26 +276,33 @@ const DOLL_H = 1.45;
 // 인형마다: 파일, 머리 뼈 배율·전체 배율·가로 배율, 앉기 보정(없으면 DOLL_SIT)
 const DOLL_KINDS = {
   // 곱슬머리: 키 1.2 로 만들어져 1 로 줄인다. 앉기(뒤돌아보고 앉는 동작의 마지막 장면)는 엉덩이가 덜 내려가고 덜 빠져서, 여자 인형 엉덩이 자리에 맞게 올리고 조금만 민다
-  curly: { file: "/models/meshy-child.glb", head: 1, scale: 1 / 1.2, wide: 1, idleFrom: "wave", sit: { down: -0.075, fwd: 0.042 } },
+  // 얼굴이 앞으로 둥글게 나와서, 이쑤시개 한 입은 입 자리보다 9cm 앞에 대야 얼굴에 묻히지 않는다 (toothpick: TOOTHPICK_POSE 를 인형마다 바꾼다)
+  curly: { file: "/models/meshy-child.glb", head: 1, scale: 1 / 1.2, wide: 1, idleFrom: "wave", sit: { down: -0.075, fwd: 0.042 }, toothpick: { lips: 0.09 } },
   // 헤어롤 자리(파란 후드 긴 머리 소녀 Little Dreamer, scripts/fix-dreamer-rig.mjs → meshy-doll-clips.mjs → fix-meshy-walk-width.mjs): 키 1.4 로 만들어져 여자 인형 키로 줄인다.
   // 동작은 idle(기본 자세에서 팔을 내린 한 장면) · walk · run 뿐: 안녕은 팔 뼈를 돌려 흔들고, 폴짝은 몸 전체를 튀긴다. 앉기는 같은 Meshy 뼈대인 곱슬머리의 앉기 자세를 빌린다(sitFrom).
   // 앉기 보정: 빌린 자세의 골반 높이(곱슬머리 뼈 단위)가 키 배율만큼 낮아져서, 곱슬머리와 같은 엉덩이 높이가 되게 down = -0.075 - 0.185·DOLL_H·(1/1.2 - 1/1.4)
-  // 빌린 앉기 자세는 고개를 27° 숙이고 등이 굽어 게임 카메라에서는 정수리만 보인다: 허리를 펴고 고개를 들어(sitFix, DOLL_WAVE 와 같은 형식) 얼굴이 보이게
+  // 빌린 앉기는 골반·다리에만 적용하고, 상체 뼈의 길이와 자세는 이 인형의 서 있기를 유지한다.
   roller: { file: "/models/meshy-woman.glb", head: 1, scale: 1 / 1.4, wide: 1, h: 1.4, sit: { down: -0.107, fwd: 0.036 }, sitFrom: "curly",
-    sitFix: [["Spine1", 1, 0, 0, -0.15], ["Spine2", 1, 0, 0, -0.15], ["Head", 1, 0, 0, -0.2]] },
+    trayHold: { halfWidth: 0.14, down: 0.10, forward: 0.22 },
+    // 입이 어깨보다 한참 앞이라 팔을 다 펴도 겨우 닿아, 위팔이 안쪽으로 쏠리며 어깨가 몸통에 말려 들어갔다.
+    // 마실 때 쇄골을 앞으로 내밀어(protract, 라디안) 팔꿈치가 바깥 아래로 접히게 하고 손만 입으로 올린다.
+    cupSip: { protract: .4, side: .08 } },
   // 펭귄(scripts/meshy-penguin.mjs): 키 0.8 그대로 (사람보다 작게). 동작을 직접 만들어 안녕 팔 보정(DOLL_WAVE)은 하지 않는다 (waveFix).
   // 앉기는 엉덩이가 거의 바닥까지 내려가 여자 인형 엉덩이 높이만큼 올리고, 몸이 둥글어 등받이에 묻히지 않게 앞으로 민다
-  penguin: { file: "/models/meshy-penguin.glb", head: 1, scale: 1, wide: 1, h: 0.8, waveFix: false, sit: { down: -0.19, fwd: 0.1 }, mouth: { y: 0.17, z: 0.37 }, eatingSide: 0.12, pickTilt: 0.35 },
+  // 펭귄·알파카·양은 팔이 짧아 입까지 닿지 않으니, 이쑤시개를 길게 들어 손에서 조각까지 reach(m) 로 꽂는다 (다른 인형은 TOOTHPICK.food).
+  // 펭귄·양은 손이 몸 가까이 아래에 있고 이쑤시개가 앞 위로 입을 향한다 (mouth, TOOTHPICK_POSE.mouth 형식)
+  penguin: { file: "/models/meshy-penguin.glb", head: 1, scale: 1, wide: 1, h: 0.8, waveFix: false, sit: { down: -0.19, fwd: 0.1 }, mouth: { y: 0.17, z: 0.37 }, eatingSide: 0.12, toothpick: { reach: 0.22, mouth: [-0.3, 0.55, 0.75] },
+    cupSip: { rimSign: 1, fullTilt: .22, emptyTilt: .42, mouthDown: .05, mouthBack: 0, clearance: .025, side: .07 } },
   // 알파카(scripts/fix-alpaca-rig.py → scripts/meshy-alpaca.py): 키 1.7 로 만들어져 여자 인형 키로 줄인다. 뼈 단위가 m (boneUnit, 다른 인형은 cm).
   // 동작은 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
   // 앉기는 좌판 높이에 맞춰 6cm 올리고, 모델의 뒤로 치우친 골반을 4cm 앞으로 맞춘다.
-  alpaca: { file: "/models/meshy-alpaca.glb", head: 1, scale: 1 / 1.7, wide: 1, h: 1.7, boneUnit: 1, sit: { down: -0.06, fwd: 0.04 } },
+  alpaca: { file: "/models/meshy-alpaca.glb", head: 1, scale: 1 / 1.7, wide: 1, h: 1.7, boneUnit: 1, sit: { down: -0.06, fwd: 0.04 }, toothpick: { reach: 0.09 } },
   // 말 모자 쓴 양(scripts/build-sheep-doll.mjs): 다리를 줄이기 전 서 있기 키 1.28 을 여자 인형 키로 줄인 배율 그대로 쓴다 (다리를 줄여 지금 키는 1.21).
   // 동작은 알파카처럼 idle · walk · sit 뿐이라 안녕은 팔 뼈를 돌려 흔든다.
   // 앉기는 짧은 다리를 의자 위로 내미는 자세라, 허벅지가 의자 판 위에 얹히고 발굽이 의자 앞 끝에 걸치게 10cm 올리고 3.5cm 앞으로 민다.
   // 썰매에서 무릎을 펴는 각(sledKnee)도 이 앉기의 무릎 굽힘(0.35)만큼만
   // 쓰다듬기: 팔(약 0.24m)이 동물 머리에 닿지 않고 큰 머리·목도리 밑으로 뻗어 가려져서, 손을 바깥으로 0.3m·위로 0.16m 내민다 (pet)
-  sheep: { file: "/models/meshy-sheep.glb", head: 1, scale: 1 / 1.28, wide: 1, h: 1.21, sit: { down: -0.1, fwd: 0.035 }, sledKnee: 0.35, pet: { out: 0.3, up: 0.16 } },
+  sheep: { file: "/models/meshy-sheep.glb", head: 1, scale: 1 / 1.28, wide: 1, h: 1.21, sit: { down: -0.1, fwd: 0.035 }, sledKnee: 0.35, pet: { out: 0.3, up: 0.16 }, toothpick: { reach: 0.13, mouth: [-0.3, 0.55, 0.75] } },
 };
 // 여자·남자 인형은 뺐다: 예전 꾸미기 값(짧은 머리 = 남자)은 마루, 그 밖(긴 머리 = 여자)은 하늘로 입힌다
 const dollKind = (l) => (l.hair === "short" || l.hair === "curly" ? "curly" : ["penguin", "alpaca", "sheep"].includes(l.hair) ? l.hair : "roller");
@@ -347,6 +355,7 @@ async function loadDolls() {
   // 앉기 동작이 없는 인형은 뼈 이름이 같은 인형의 앉기를 빌린다 (동작은 뼈 이름으로 찾아 움직인다)
   for (const k of kinds) dolls[k].clips.sit ??= dolls[DOLL_KINDS[k].sitFrom]?.clips.sit;
   if (kinds.some((k) => !dolls[k].clips.sit)) throw new Error("앉기 동작이 없는 인형이 있다");
+  for (const k of kinds) dolls[k].clips.sit = seatedPose(THREE, dolls[k].scene, dolls[k].clips.idle, dolls[k].clips.sit);
   return dolls;
 }
 const DOLL = await loadDolls();
@@ -364,22 +373,22 @@ function buildDoll(kind) {
   const food = {}, bu = K.boneUnit ?? 0.01;
   for (const [side, name] of [["left", "LeftHand"], ["right", "RightHand"]]) { const a = pivot(0, 0.07 / bu, 0.02 / bu, bone(name)); a.scale.setScalar(1 / (DOLL_H * K.scale * bu)); food[side] = { anchor: a, key: "" }; }
   // 안녕 동작이 있으면 그 위에 팔을 펴는 보정(DOLL_WAVE), 없으면 팔 뼈를 돌려서 흔든다 (poseDoll)
-  const bones = { head: bone("Head"), headScale: K.head, arms: { left: bone("LeftArm"), right: bone("RightArm") }, fore: { left: bone("LeftForeArm"), right: bone("RightForeArm") },
+  const bones = { head: bone("Head"), headScale: K.head, arms: { left: bone("LeftArm"), right: bone("RightArm") }, clavicles: { left: bone("LeftShoulder"), right: bone("RightShoulder") }, fore: { left: bone("LeftForeArm"), right: bone("RightForeArm") },
     wave: act.wave && K.waveFix !== false ? (K.waveBones || DOLL_WAVE).map(([n, x, y, z, ang]) => [bone(n), new THREE.Vector3(x, y, z).normalize(), ang]) : [],
     sit: (K.sitFix || []).map(([n, x, y, z, ang]) => [bone(n), new THREE.Vector3(x, y, z), ang]),
     spine: ["Spine1", "Spine2"].map(bone).filter(Boolean),
     legs: { left: bone("LeftLeg"), right: bone("RightLeg") }, hips: bone("Hips") };
   // AnimationMixer may skip writing unchanged keyframes. Restore its last
   // unmodified pose before every update so procedural rotations never accumulate.
-  const posed = [...new Set([bones.head, ...Object.values(bones.arms), bone("LeftForeArm"), bone("RightForeArm"), ...bones.wave.map(([b]) => b), ...bones.sit.map(([b]) => b), ...bones.spine, ...Object.values(bones.legs)].filter(Boolean))];
+  const posed = [...new Set([bones.head, ...Object.values(bones.arms), ...Object.values(bones.clavicles), bone("LeftForeArm"), bone("RightForeArm"), ...bones.wave.map(([b]) => b), ...bones.sit.map(([b]) => b), ...bones.spine, ...Object.values(bones.legs)].filter(Boolean))];
   const basePose = posed.map((b) => [b, b.quaternion.clone()]);
   const arm = {};
   for (const [side, sign] of [["left", 1], ["right", -1]]) arm[side] = {
-    weight: 0, reach: 0, bites: 0, target: new THREE.Vector3(),
+    weight: 0, reach: 0, pick: 0, bites: 0, target: new THREE.Vector3(),
     solve: createArmIK(THREE, root, bones.arms[side], bone(side === "left" ? "LeftForeArm" : "RightForeArm"), food[side].anchor, sign),
   };
   return { root, body, food, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
-    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, sledKnee: K.sledKnee ?? SLED_POSE.knee, mouth: { ...DOLL_MOUTH, ...K.mouth }, eatingSide: K.eatingSide ?? 0, pickTilt: K.pickTilt ?? DOLL_PICK.tilt, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
+    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, sledKnee: K.sledKnee ?? SLED_POSE.knee, mouth: { ...DOLL_MOUTH, ...K.mouth }, eatingSide: K.eatingSide ?? 0, cupSip: K.cupSip, toothpick: { ...TOOTHPICK_POSE, ...K.toothpick }, trayHold: K.trayHold, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
 }
 const _dq = new THREE.Quaternion(), _dp = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _dax = new THREE.Vector3();
 /** 뼈를 인형(root) 기준 축으로 돌린다 (동작이 정한 자세 위에 더하기) */
@@ -391,12 +400,14 @@ function turnBone(b, root, axis, ang) {
 // A bite has a gentle lift, a pause at the mouth, and a return to holding.
 // 음료도 입에 계속 대고 있지 않고 홀짝 마신 뒤 가슴 앞으로 내린다
 const drinkSipCount = 3 * BITES - 1; // 가득 찬 잔부터 마지막 한 모금까지 18가지 모습
-const hasDrinkStages = (item) => item.id === "yuja-tea" || item.id === "hot-choco";
+const stagedDrinks = new Set(["yuja-tea", "hot-choco", "sikhye", "eomuk-soup"]);
+const hasDrinkStages = (item) => stagedDrinks.has(item.id);
 function eatingPeriod(item) {
   return hasDrinkStages(item) ? item.eatSec / drinkSipCount : item.kind === "drink" ? 3 : 2.4;
 }
 function eatingReach(eating) {
   if (eating.h.item.id === "ttangkongppang") return peanutMotion(eating).reach;
+  if (eating.h.item.eatStyle === "toothpick") return toothpickMotion(eating).reach;
   const item = eating.h.item, drink = item.kind === "drink";
   const period = eatingPeriod(item);
   const phase = (eating.t % period) / period;
@@ -439,7 +450,8 @@ function updateTwoHandVisual(c, m) {
   }
   else {
     // 용기는 받치는 손 앞에 두고, 집는 손이 올라가도 제자리를 유지한다.
-    const center = m.root.worldToLocal(a.clone()); center.x = 0; center.z += 0.04;
+    const center = m.doll.trayCenter?.clone() ?? m.root.worldToLocal(a.clone());
+    if (!m.doll.trayCenter) { center.x = 0; center.z += 0.04; }
     sprite.position.copy(primary.anchor.worldToLocal(m.root.localToWorld(center)));
     const peanut = h.item.id === "ttangkongppang";
     const peanutPose = peanut && c.eating?.h === h ? peanutMotion(c.eating) : null;
@@ -450,6 +462,13 @@ function updateTwoHandVisual(c, m) {
       const g = m.biteFood = nativeBite || new THREE.Group(); g.name = "picked-bite"; g.userData.item = h.item.id; m.root.add(g);
       g.userData.biteStage = biteStage;
       const toothpick = h.item.eatStyle === "toothpick";
+      // 팔이 짧은 인형은 이쑤시개를 늘려 조각을 손에서 toothpick.reach 만큼 멀리 꽂는다 (끝이 조각 위로 나온 길이는 그대로)
+      const far = m.doll.toothpick.reach;
+      if (nativeBite && toothpick && far) {
+        const { foodHeight, toothpickLength } = g.userData;
+        g.getObjectByName(`${h.item.id}-toothpick`).scale.y = (far + toothpickLength - foodHeight) / toothpickLength;
+        g.getObjectByName("toothpick-food").position.y = far;
+      }
       const colors = { gunbam: 0xb86c32, sundae: 0x554047, tteokbokki: 0xe95522, ttangkongppang: 0xdca35c, twigim: 0xe5bd62 };
       if (!nativeBite && toothpick) part(sgeo("food-toothpick", () => new THREE.CylinderGeometry(0.004, 0.003, 0.12, 6).translate(0, 0.06, 0)), 0xe9cf93, 0, 0, 0, g);
       if (!nativeBite) part(SPH, colors[h.item.id], 0, toothpick ? 0.115 : 0.045, 0, g, h.item.id === "tteokbokki" ? 0.018 : 0.028, h.item.id === "tteokbokki" ? 0.038 : 0.023, 0.022);
@@ -465,13 +484,15 @@ function updateTwoHandVisual(c, m) {
         mesh.onAfterRender = () => { mesh.material.depthTest = true; };
       }
     }
-    // 손을 바꿔 들어도 집는 손의 바깥에서 입 쪽으로 기울인다.
-    if (m.biteFood.userData.nativeFood) {
-      if (peanut) m.biteFood.rotation.set(-.15, 0, 0);
-      else m.biteFood.rotation.set(m.doll.pickTilt, 0, (h.side === "right" ? 1 : -1) * DOLL_PICK.inward);
-    }
     const e = c.eating, phase = e ? (e.t % 2.4) / 2.4 : 0;
-    m.biteFood.visible = peanut ? !!peanutPose?.visible : !!e && e.h === h && phase > 0.05 && phase < 0.62;
+    if (peanut) m.biteFood.rotation.set(-.15, 0, 0);
+    if (h.item.eatStyle === "toothpick" && m.biteFood.userData.nativeFood) {
+      // 집는 손이 정한 방향(poseDoll)으로 이쑤시개를 돌린다. 먹는 동안 계속 들고, 조각은 찌른 뒤 입에 넣을 때까지만
+      if (m.doll.pickDir) m.biteFood.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), m.doll.pickDir);
+      m.biteFood.visible = !!e && e.h === h;
+      m.biteFood.getObjectByName("toothpick-food").visible = m.biteFood.visible && toothpickMotion(e).loaded;
+    }
+    else m.biteFood.visible = peanut ? !!peanutPose?.visible : !!e && e.h === h && phase > 0.05 && phase < 0.62;
     m.biteFood.position.copy(m.root.worldToLocal(b));
   }
 }
@@ -479,8 +500,22 @@ function updateTwoHandVisual(c, m) {
 // 입에 닿을 만큼만 든다: 처음엔 덜 들고, 먹어서 줄어들수록 더 든다 (buildFood.tip).
 // 입은 실제 얼굴 앞면에 둔다. 스프라이트 시절의 큰 전방 여백은 팔이 닿지 않아 몸통을 가로질러 펴지는 원인이 된다.
 const DOLL_MOUTH = { y: 0.06, z: 0.18 };
-// 이쑤시개는 손 바깥쪽에서 입 쪽으로 기울인다. 음식 중심의 회전된 위치를 빼서 손을 맞춘다.
-const DOLL_PICK = { tilt: -0.3, inward: 0.4 };
+// 이쑤시개로 한 입(떡볶이·순대): 한 번 먹는 동안(eatingPeriod) 용기 위에서 이쑤시개 끝을 내려 한 조각을 찌르고(stab),
+// 들어 올려 입으로 가져가(reach) 먹은 뒤 빈 이쑤시개로 돌아온다. 조각은 찌른 순간부터 입에 넣을 때까지만 꽂혀 있다(loaded).
+// 시간표는 한 번 먹는 동안의 비율 [시작, 끝] (stab·reach 는 올라가기 시작·다 올라감·내려가기 시작·다 내려감)
+const TOOTHPICK_T = { stab: [0.03, 0.13, 0.16, 0.24], reach: [0.2, 0.42, 0.62, 0.9], loaded: [0.13, 0.55] };
+// 찌르기 전 조각 위로 띄우는 높이(m) · 입에 댈 때 조각을 입 자리보다 앞에 두는 거리(입술에 닿게, 얼굴에 묻히지 않게) · 찌를 조각의 위치(용기 가운데에서 집는 손 쪽 x, 앞 z, 맨 위에서 내려간 y)
+// · 입에 댈 때 이쑤시개가 가리키는 방향(인형 기준, x 는 집는 손 바깥쪽이 +): 턱 아래 앞에서 입 쪽(위·안쪽·뒤)으로 (손이 얼굴 앞을 가리거나 큰 볼에 묻히지 않게).
+// 인형마다 DOLL_KINDS 의 toothpick 으로 바꾸고, reach(손에서 조각까지 m)를 더할 수 있다
+const TOOTHPICK_POSE = { hover: 0.035, lips: 0.025, piece: [0.035, 0.01, -0.012], mouth: [-0.55, 0.6, -0.6] };
+// 찌를 때 이쑤시개가 가리키는 방향: 거의 아래로, 조금 안쪽·몸 쪽
+const TOOTHPICK_STAB = [-0.25, -1, -0.15];
+function toothpickMotion(e) {
+  const T = TOOTHPICK_T, period = eatingPeriod(e.h.item), p = (e.t % period) / period;
+  return { stab: smooth01(p, T.stab[0], T.stab[1]) * (1 - smooth01(p, T.stab[2], T.stab[3])),
+    reach: smooth01(p, T.reach[0], T.reach[1]) * (1 - smooth01(p, T.reach[2], T.reach[3])), loaded: p > T.loaded[0] && p < T.loaded[1] };
+}
+const toothpickDir = ([x, y, z], sign) => new THREE.Vector3(x * sign, y, z).normalize();
 /** 지금까지 먹은 만큼: 서버가 준 단계 안에서 몇 번째 입인지 (먹기 시작한 뒤 흐른 시간으로) */
 const biteOf = (e, h) => Math.min(BITES - 1, Math.max(0, Math.floor((e.t / h.item.eatSec * 3 - h.stage) * BITES)));
 // 먹을 때 고개 숙이기 · 씹을 때 끄덕이는 폭 (라디안)
@@ -574,6 +609,15 @@ function poseDoll(c, m, dt, now, seat) {
   const bend = SNOW_CROUCH.bend * d.w.crouch + SNOW_PUSH.bend * d.w.push + SNOW_HUG.bend * d.w.hug;
   if (Math.abs(bend) > 0.01) for (const b of d.bones.spine) turnBone(b, m.root, new THREE.Vector3(1, 0, 0), bend);
   m.body.position.set(0, -d.sit.down * d.w.sit - SNOW_CROUCH.down * d.w.crouch, d.sit.fwd * d.w.sit);
+  if (seat && !c.sled) {
+    // 서버의 점유 칸은 유지하고, 골반을 의자 종류에 맞는 좌판 깊이에 맞춘다.
+    m.root.updateWorldMatrix(true, true);
+    const hip = seat.group.worldToLocal(d.bones.hips.getWorldPosition(new THREE.Vector3()));
+    const depth = seat.sitForward ?? 0.13;
+    const forward = new THREE.Vector3(0, 0, 1).transformDirection(seat.group.matrixWorld).multiplyScalar(depth - hip.z);
+    m.root.worldToLocal(forward.add(m.root.getWorldPosition(new THREE.Vector3())));
+    m.body.position.addScaledVector(forward, d.w.sit);
+  }
   if (c.sled) sledBody(m, d, c);
   m.body.scale.y = c.moving || seat ? 1 : 1 + Math.sin(now * 2.6) * 0.012;
   m.body.rotation.z = c.act?.kind === "shiver" ? (Math.floor(c.act.t / 0.07) % 2 ? 0.04 : -0.04) : 0;
@@ -594,8 +638,10 @@ function poseDoll(c, m, dt, now, seat) {
   d.drinkLean = ease(d.drinkLean ?? 0, lean, 1 - Math.exp(-dt * 8));
   const shownDrink = drinking ? m.food[e.h.side].shown : null;
   const consumed = shownDrink ? (shownDrink.stage * BITES + shownDrink.sub) / drinkSipCount : 0;
+  const oneHandSip = drinking && e.h.item.handsRequired === 1 ? d.cupSip : null;
+  const fullTilt = oneHandSip?.fullTilt ?? DOLL_SIP.fullTilt, emptyTilt = oneHandSip?.emptyTilt ?? DOLL_SIP.emptyTilt;
   const tilt = drinking && buildFood.rimRadius(e.h.item.id)
-    ? (DOLL_SIP.fullTilt + (DOLL_SIP.emptyTilt - DOLL_SIP.fullTilt) * consumed) * d.drinkLean : 0;
+    ? (fullTilt + (emptyTilt - fullTilt) * consumed) * d.drinkLean : 0;
   d.drinkTilt = ease(d.drinkTilt ?? 0, tilt, 1 - Math.exp(-dt * 10));
   if (d.drinkLean > 0.001) turnBone(d.bones.head, m.root, new THREE.Vector3(1, 0, 0), DOLL_SIP.nod * d.drinkLean);
   // 한 입: 간식 쪽으로 고개를 살짝 숙이고, 입에 댄 동안 오물오물 끄덕인다
@@ -606,6 +652,17 @@ function poseDoll(c, m, dt, now, seat) {
   // 팔 뼈를 돌려 흔드는 손: 앉아서 안녕, 또는 안녕 동작이 없는 인형이 서서 안녕 (빈 손으로. 오른손에만 들었으면 왼손)
   const freeSide = holdBall || holdsTongs(c.snow.s) || (c.hands.some((h) => h.side === "right") && !c.hands.some((h) => h.side === "left")) ? "left" : "right";
   const seatWave = seat && waving ? freeSide : null, boneWave = !A.wave && raise > 0.01 ? freeSide : null;
+  // 순대 접시는 양쪽 어깨의 가운데를 기준으로 같은 높이에서 받친다.
+  // 앉기 자세의 비대칭이나 어느 손에 주문이 들어왔는지가 접시 자세를 바꾸지 않게 한다.
+  const trayHold = both?.item.id === "sundae" ? d.trayHold : null;
+  d.trayCenter = null;
+  if (trayHold) {
+    m.root.updateWorldMatrix(true, true);
+    d.trayCenter = m.root.worldToLocal(d.bones.arms.left.getWorldPosition(new THREE.Vector3()))
+      .lerp(m.root.worldToLocal(d.bones.arms.right.getWorldPosition(new THREE.Vector3())), 0.5);
+    d.trayCenter.y -= trayHold.down;
+    d.trayCenter.z += trayHold.forward;
+  }
   for (const side of ["left", "right"]) {
     const sign = side === "left" ? 1 : -1, h = c.hands.find((q) => q.side === side), held = h || both, f = m.food[side], a = d.arm[side];
     // 눈 놀이는 빈손일 때만 (서버가 확인): 뭉칠 때는 두 손, 눈덩이는 오른손에 든다
@@ -614,6 +671,7 @@ function poseDoll(c, m, dt, now, seat) {
     const giving = gv > 0.01 && c.give.side === side, petting = pv > 0.01 && !!c.pet.hands[side];
     a.weight = ease(a.weight, held || snowArm || giving || petting || c.sled ? 1 : 0, kArm);
     const eating = held && e && e.h === held;
+    a.pick = ease(a.pick, trayHold && eating && !h ? 1 : 0, kArm);
     a.reach = ease(a.reach, eating && (!picking || !h) ? eatingReach(e) : 0, kArm);
     const consumeReach = picking && h && eating ? eatingReach(e) : a.reach;
     // 보이는 그림은 손이 입에 닿는 순간에만 줄어든다. 손이 내려와 있을 때 다음에 들 높이를 정한다
@@ -634,22 +692,26 @@ function poseDoll(c, m, dt, now, seat) {
     else if (contact && ++a.bites % 2 === 0) f.shown = { item: h.item.id, stage: h.stage, sub: h.stage === f.shown.stage ? Math.max(f.shown.sub, biteOf(e, h)) : biteOf(e, h) };
     a.atMouth = eating && consumeReach > 0.9;
     if (h && (a.reach < 0.1 || a.tip === undefined)) a.tip = buildFood.tip(h.item.id, f.shown.stage, f.shown.sub);
+    const sipArm = held?.item.kind === "drink" && held.item.handsRequired === 1 ? d.cupSip : null;
+    if (a.weight > 0.001 && sipArm?.protract && d.bones.clavicles[side]) turnBone(d.bones.clavicles[side], m.root, new THREE.Vector3(0, 1, 0), -sign * sipArm.protract * a.reach * a.weight);
     if (a.weight > 0.001) {
       m.root.updateWorldMatrix(true, true);
       const shoulder = m.root.worldToLocal(d.bones.arms[side].getWorldPosition(new THREE.Vector3()));
       const head = m.root.worldToLocal(d.bones.head.getWorldPosition(new THREE.Vector3()));
       // 숙인 고개의 입 위치로 컵 테두리를 맞춘다.
-      const sipDown = held?.item.kind === "drink" ? DOLL_SIP.mouthDown * d.drinkLean : 0;
-      const sipBack = held?.item.kind === "drink" ? DOLL_SIP.mouthBack * d.drinkLean : 0;
+      const sip = held?.item.kind === "drink" && held.item.handsRequired === 1 ? d.cupSip : null;
+      const sipDown = held?.item.kind === "drink" ? (sip?.mouthDown ?? DOLL_SIP.mouthDown) * d.drinkLean : 0;
+      const sipBack = held?.item.kind === "drink" ? (sip?.mouthBack ?? DOLL_SIP.mouthBack) * d.drinkLean : 0;
       const radius = held ? buildFood.rimRadius(held.item.id) : 0;
       const cupAngle = radius ? d.drinkTilt : 0;
       // 기울어진 컵에서 캐릭터 쪽 테두리가 입에 닿도록 손의 위치를 역산한다.
-      const rimY = (a.tip ?? 0) * Math.cos(cupAngle) - radius * Math.sin(cupAngle);
-      const rimZ = -(a.tip ?? 0) * Math.sin(cupAngle) - radius * Math.cos(cupAngle);
-      const drinkClearance = held?.item.kind === "drink" ? DOLL_SIP.clearance : 0;
+      const rimSign = sip?.rimSign ?? -1;
+      const rimY = (a.tip ?? 0) * Math.cos(cupAngle) + rimSign * radius * Math.sin(cupAngle);
+      const rimZ = -(a.tip ?? 0) * Math.sin(cupAngle) + rimSign * radius * Math.cos(cupAngle);
+      const drinkClearance = held?.item.kind === "drink" ? sip?.clearance ?? DOLL_SIP.clearance : 0;
       // Hold in front of the chest; lift only the eating hand toward the mouth.
       a.target.set(shoulder.x + sign * 0.025, shoulder.y - 0.14, shoulder.z + 0.24);
-      a.target.lerp(new THREE.Vector3(head.x + sign * d.eatingSide, head.y + d.mouth.y - rimY - sipDown, head.z + d.mouth.z - sipBack - rimZ + drinkClearance), a.reach);
+      a.target.lerp(new THREE.Vector3(head.x + sign * (sip?.side ?? d.eatingSide), head.y + d.mouth.y - rimY - sipDown, head.z + d.mouth.z - sipBack - rimZ + drinkClearance), a.reach);
       // 눈 뭉치기: 두 손을 발 앞 눈밭에 모으고 번갈아 토닥인다
       if (!held && scoop) a.target.set(sign * 0.07, SNOW_CROUCH.handY + Math.sin(now * 9 + (sign > 0 ? 0 : Math.PI)) * SNOW_CROUCH.pat, SNOW_CROUCH.handZ);
       if (!held && stamp && side === "right") a.target.set(sign * 0.06, SNOW_CROUCH.handY + SNOW_STAMP.up - Math.abs(Math.sin(now * SNOW_STAMP.speed)) * SNOW_STAMP.press, SNOW_CROUCH.handZ - 0.04);
@@ -678,12 +740,21 @@ function poseDoll(c, m, dt, now, seat) {
         const shown = m.food[both.side].shown;
         const tip = buildFood.tip(both.item.id, shown?.stage ?? both.stage, shown?.sub ?? 0);
         a.target.set(sign * 0.12, holdY, holdZ);
-        if (picking && !h) {
-          a.target.set(0.06 * sign, holdY + tip + 0.015, holdZ + 0.04);
-          const toothpick = both.item.eatStyle === "toothpick";
-          const contact = new THREE.Vector3(0, toothpick ? buildFood.pickedHeight(both.item.id) : 0.065, 0);
-          if (toothpick) contact.applyEuler(new THREE.Euler(d.pickTilt, 0, sign * DOLL_PICK.inward));
-          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y, head.z + d.mouth.z).sub(contact), a.reach);
+        if (trayHold) a.target.copy(d.trayCenter).x += sign * trayHold.halfWidth;
+        if (picking && !h && both.item.eatStyle === "toothpick") {
+          // 용기 위 조각에 이쑤시개 끝을 대고(띄웠다가 찌른다) → 조각이 입에 닿게. 손은 조각 중심에서 이쑤시개 방향으로 food 만큼 뒤
+          const P = d.toothpick, reachBite = P.reach ?? buildFood.pickedHeight(both.item.id), stab = e?.h === both ? toothpickMotion(e).stab : 0;
+          const piece = (d.trayCenter?.clone() ?? new THREE.Vector3(0, holdY, holdZ + 0.04)).add(new THREE.Vector3(sign * P.piece[0], tip + P.piece[2] + P.hover * (1 - stab), P.piece[1]));
+          const down = toothpickDir(TOOTHPICK_STAB, sign), toMouth = toothpickDir(P.mouth, sign);
+          a.target.lerp(piece.addScaledVector(down, -reachBite), trayHold ? a.pick : 1);
+          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y, head.z + d.mouth.z + P.lips).addScaledVector(toMouth, -reachBite), a.reach);
+          d.pickDir = down.lerp(toMouth, smooth01(a.reach, 0.1, 0.8)).normalize();
+        } else if (picking && !h) {
+          if (trayHold) {
+            const pickup = d.trayCenter.clone(); pickup.x += sign * 0.06; pickup.y += tip + 0.015;
+            a.target.lerp(pickup, a.pick);
+          } else a.target.set(0.06 * sign, holdY + tip + 0.015, holdZ + 0.04);
+          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - 0.065, head.z + d.mouth.z), a.reach);
           if (both.item.id === "ttangkongppang") {
             const motion = e?.h === both ? peanutMotion(e) : null;
             const rest = new THREE.Vector3(sign * .13, holdY + .035, holdZ + .12);
@@ -850,7 +921,7 @@ function posePerson(c, dt, now) {
   showSled(c, m);
   if (c.sled) { poseSledder(c, m, dt, now); return; }
   let yaw = c.aimYaw ?? yawOf(c.facing), y = c.pos.y;
-  if (seat) { yaw = seat.yaw; y = seat.group.position.y + 0.16; }
+  if (seat) { yaw = seat.yaw; y = seat.group.position.y + 0.16 + (seat.sitLift ?? 0.046); }
   c.yaw = turn(c.yaw, yaw, dt * 14);
   // jump 동작이 있는 인형은 동작이 직접 뛰므로 몸 전체를 튀기지 않는다
   const [ox, oy] = c.act?.kind === "jump" && m.doll.act.jump ? [0, 0] : actOffset(c.act, !!seat), hopY = c.hop > 0 ? Math.sin((1 - c.hop / 0.45) * Math.PI) * 0.22 : 0;

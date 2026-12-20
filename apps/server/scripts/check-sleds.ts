@@ -92,7 +92,7 @@ try {
   console.log(`PASS: 두 손으로 한 번 밀면 ${peak.toFixed(0)}px/s 까지 빨라졌다 멈춤 (${(p.y-at.y).toFixed(0)}px 미끄러짐)`);
   // 한 손만 밀면 그쪽으로 돈다 (왼손 = 왼쪽 = 각도 +). 8방향이 아니라 조금씩
   const h1=p.heading;await pole(room,1,0,1);await pole(room,0,0,40);
-  const turnL=p.heading-h1;assert.ok(turnL>0.15&&turnL<0.9,`왼손 한 번에 ${turnL.toFixed(2)}rad`);
+  const turnL=p.heading-h1;assert.ok(turnL>0.55&&turnL<0.7,`왼손 한 번에 약 35° (${turnL.toFixed(2)}rad)`);
   const h2=p.heading;await pole(room,0,1,1);await pole(room,0,0,40);
   const turnR=p.heading-h2;assert.ok(Math.abs(turnR+turnL)<1e-6,`오른손 한 번에 ${turnR.toFixed(2)}rad`);
   console.log(`PASS: 한 손 밀기 한 번에 ${(turnL*180/Math.PI).toFixed(0)}° 돌기 (왼손 +, 오른손 −)`);

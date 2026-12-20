@@ -1,0 +1,47 @@
+{
+  "credits": 42,
+  "models": [
+    {
+      "provider": "Meshy AI",
+      "source": "docs/food-remake/sources/sikhye.png",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "tasks": {
+        "image": {
+          "task_id": "01a291fc-c05c-754b-a892-19fdb05118af",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291fe-9241-725a-8286-0968b8de3db1",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "credits": 21,
+      "output": "assets/models/sikhye.glb"
+    },
+    {
+      "provider": "Meshy AI",
+      "source": "docs/food-remake/sources/eomuk-soup.png",
+      "reference_model": "nano-banana-2",
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "tasks": {
+        "image": {
+          "task_id": "01a291fc-cf36-77c9-a0cf-9dc21d2ae5c5",
+          "status": "SUCCEEDED",
+          "consumed_credits": 6
+        },
+        "model": {
+          "task_id": "01a291fe-a02f-7600-a4c4-0f96d709f0a9",
+          "status": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      },
+      "credits": 21,
+      "output": "assets/models/eomuk-soup.glb"
+    }
+  ]
+}

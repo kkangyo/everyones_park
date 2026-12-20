@@ -18,13 +18,15 @@ export function createDrinkSteam(T) {
       if (!held.item.hot || held.item.kind !== "drink") continue;
       const food = model.food[held.side], cup = food.anchor.children[0];
       if (!cup) continue;
+      const broth = held.item.id === "eomuk-soup";
+      const puffCount = broth ? 16 : 10;
       model.drinkSteam ??= new Map();
       let steam = model.drinkSteam.get(held.side);
       if (!steam) {
         steam = new T.Group();
         steam.name = "drink-steam";
         steam.userData.time = 0;
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 16; i++) {
           const material = new T.SpriteMaterial({
             map: texture, transparent: true, opacity: 0, depthWrite: false,
             color: 0xfff9ed, toneMapped: false,
@@ -49,15 +51,16 @@ export function createDrinkSteam(T) {
       }
       steam.position.copy(model.root.worldToLocal(origin));
       steam.children.forEach((sprite, i) => {
-        const age = (steam.userData.time / 1.8 + i / 10) % 1;
+        sprite.visible = i < puffCount;
+        const age = (steam.userData.time / (broth ? 2.1 : 1.8) + i / puffCount) % 1;
         const strand = i % 2 ? 1 : -1;
         sprite.position.set(
           strand * 0.025 + Math.sin(age * 6 + strand) * 0.016 * age,
-          0.008 + age * 0.23,
+          0.008 + age * (broth ? 0.28 : 0.23),
           Math.sin(age * 4 + i) * 0.012,
         );
         sprite.scale.set(0.045 + age * 0.07, 0.065 + age * 0.10, 1);
-        sprite.material.opacity = 0.34 * Math.sin(Math.PI * age) ** 1.5;
+        sprite.material.opacity = (broth ? 0.54 : 0.34) * Math.sin(Math.PI * age) ** 1.5;
       });
     }
   }

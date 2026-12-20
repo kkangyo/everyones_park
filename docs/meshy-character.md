@@ -111,11 +111,14 @@ node scripts/meshy-doll-clips.mjs meshy_child_motion.glb assets/models/meshy-chi
   node scripts/fix-dreamer-rig.mjs assets/models/Meshy_AI_Little_Dreamer_Rigged_20261122_animated_mixamo_All_animation.glb /tmp/dreamer-rigfix.glb
   node scripts/meshy-doll-clips.mjs /tmp/dreamer-rigfix.glb /tmp/dreamer-clips.glb "Walking=walk,Running=run,Idle=idle" darkbrown 0.64 none tex1024
   node scripts/fix-meshy-walk-width.mjs /tmp/dreamer-clips.glb assets/models/meshy-woman.glb 0.11 walk,run
+  node scripts/seal-dreamer-jacket.mjs assets/models/meshy-woman.glb assets/models/meshy-woman.glb
   ```
   - **소매가 딸려 올라감**: 자동 리깅이 어깨·소매 윗부분을 머리 뼈에 60~80% 붙여 놓아(T 자 기본 자세라 옆머리와 소매가 같은 높이), 걸으며 팔을 내리면 소매 윗부분이 머리 쪽에 남아 위로 끌려 올라가고 옆머리 끝은 팔 뼈를 따라 소매 속으로 끌려갔다. `fix-dreamer-rig.mjs` 가 머리카락(텍스처 갈색) 아닌 턱 아래 꼭짓점을 위치로 다시 칠한다(몸통은 척추 높이 순 · 소매는 팔 축을 따라 위팔→아래팔→손 · 엉덩이 아래로 갈수록 원래 무게). 머리카락은 0.64 위는 Head, 아래 끝은 Spine2·Spine1 로. 어깨에 얹힌 머리카락 끝과 소매가 같은 꼭짓점을 써서 막처럼 늘어나던 것은 경계 꼭짓점(28개)을 복제해 머리카락 삼각형만 복제본을 쓰게 했다.
   - **서 있기**: Idle 동작이 없어 `fix-dreamer-rig.mjs` 가 기본 자세에서 팔만 몸 옆으로 내린(수직에서 0.32rad) 한 장면 Idle 을 만든다. 다리는 기본 자세(발목 ±0.133, 11 자) 그대로. 안녕·폴짝·앉기 동작은 없다(게임이 팔 뼈를 돌려 흔들고, 앉기는 곱슬머리 것을 빌린다).
+  - **앉아서 먹을 때 어깨가 뚫림**: 머리카락과 옷을 분리한 경계가 팔을 들 때 벌어져 몸통 너머가 보였다. `seal-dreamer-jacket.mjs` 가 어깨·등과 소매 네 곳에 옷 안쪽 벽 344면을 추가한다. 벽의 바깥 가장자리는 경계의 위치와 관절 가중치를 그대로 복사해 팔을 움직여도 틈이 다시 벌어지지 않고, 안쪽 가장자리는 각 경계 꼭짓점이 가장 많이 붙은 뼈의 축(몸·팔 속)으로 들어가 그 뼈에만 붙는다. 처음에는 구멍마다 가운데 한 점으로 부채꼴을 이었는데, 양 어깨와 등을 가로지르는 큰 구멍(꼭짓점 147개)은 가운데가 몸통에 붙어 있어 팔을 들면 납작한 판이 몸 밖으로 펼쳐졌다. 머리카락의 가중치는 유지한다. `review-dreamer-jacket.cjs` 로 양손의 어묵·순대 먹기, 앉기·서기, 8방향 시점을 비교한다.
   - **걸음 11자**: 걷기·뛰기 무릎이 엉덩이 관절(±0.073) 바로 밑(±0.07)이라 X 자였다. 무릎 ±0.11 로 (서 있기 ±0.12 보다 조금 좁게). 이때 `fix-meshy-walk-width.mjs` 의 골반 내림이 뼈대 배율 0.01 을 빠뜨려 거의 0 이던 것을 고쳤다 (곱슬머리는 내릴 양이 1mm 남짓이라 다시 돌리지 않았다).
-  - 게임 설정 `DOLL_KINDS.roller`: `scale 1/1.4` · `h 1.4` · `head 1`(머리가 이미 크다) · 앉기 `down -0.107, fwd 0.036` (빌린 앉기 자세의 골반 높이가 키 배율만큼 낮아지는 만큼: −0.075 − 0.185·DOLL_H·(1/1.2 − 1/1.4). 같은 식이 예전 키 1.7 인형의 −0.141 과 맞는다) · `sitFix` 그대로 · 예전 인형용 `waveBones` 는 뺐다(안녕 동작이 없다).
+  - **앉아도 상체 형태 유지**: `seated-pose.js` 가 앉기 동작의 골반·다리를 유지하고, 척추 위의 모든 뼈 위치·회전·배율은 각 인형 자신의 서기 첫 자세에서 가져온다. 골반 기울기는 척추 시작점에서 상쇄한다. 여자 인형이 마루의 상체 뼈 길이까지 빌려 어깨가 좁아지던 문제를 막으며, 이전의 `sitFix` 허리·머리 보정은 제거했다.
+  - 게임 설정 `DOLL_KINDS.roller`: `scale 1/1.4` · `h 1.4` · `head 1`(머리가 이미 크다) · 앉기 높이 보정 `down -0.107` (−0.075 − 0.185·DOLL_H·(1/1.2 − 1/1.4)). 실제 의자에 앉으면 `world.js`의 의자별 기준에 골반을 맞춘다. 간이의자는 중앙, 벤치는 중심에서 앞쪽 0.13m이며, 눈 덮인 벤치는 간이의자보다 0.046m 높인다. 두꺼운 외투가 들어가도록 벤치의 등받이를 0.16m 뒤로 옮기고 좌판 뒤쪽을 확장했다. 좌판 앞 끝과 서버의 점유 칸·지도 좌표는 유지한다.
   - 뷰어에서는 Meshy 재질이 metalness 1 이라 어둡게 보인다 (게임은 툰 음영이라 상관없다).
 - (예전) 긴 머리 여자(헤어롤, 라벤더 래글런 맨투맨):
   ```
@@ -173,3 +176,8 @@ python3 scripts/fix-alpaca-rig.py assets/models/Meshy_AI_Cozy_Alpaca_Reference_T
   - 메시 압축(meshopt)은 안 했다(다른 인형은 400KB 안팎). gltf-transform 을 설치하면 meshy-doll-clips.mjs 처럼 줄일 수 있다.
 - 게임: `DOLL_KINDS.alpaca` (머리 모양 값 `alpaca`, 첫 화면 '알파카' 탭). 키 1.7 로 만들어져 `scale 1/1.7`(여자 인형 키) · `h 1.7` · 뼈 단위가 m 라 `boneUnit: 1`(손에 든 간식 자리 계산, 다른 인형은 cm) · 앉기 보정 `down -0.3, fwd -0.28`(엉덩이를 벤치 높이로 올리고 좌석 안쪽으로).
 - 확인: `/park3d/rig-viewer/` (원본·수정본을 나란히 재생, 바닥 선은 발목이 지나간 자리). 다른 모델은 `?a=<경로>&b=<경로>`.
+
+
+## 마실 때 어깨
+
+여자 인형(roller)은 입이 어깨보다 한참 앞에 있어서, 한 손으로 컵을 입에 대려면 팔을 끝까지 펴야 한다. 그러면 위팔이 몸 안쪽으로 쏠리면서 어깨가 몸통에 말려 들어간다. 그래서 `cupSip.protract`로 마시는 동안 쇄골(`RightShoulder`/`LeftShoulder`)을 앞으로 0.4라디안 내밀고, `cupSip.side`로 컵을 입 가운데에서 바깥쪽으로 0.08 옮긴다. 이렇게 하면 팔이 어깨에서 앞으로 뻗어 어깨 윤곽이 유지된다.
