@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import BetterSqlite3 from "better-sqlite3";
-import { DEFAULT_APPEARANCE, readAppearance, type Appearance } from "@park/shared";
+import { DEFAULT_APPEARANCE, readAppearance } from "@park/shared";
 import { createLogger } from "../logger";
-import { NicknameTakenError, type Database, type NewUser, type StatsRepo, type User, type UserRepo } from "./types";
+import { type Database, type NewUser, type RaceRepo, type StatsRepo, type User, type UserRepo } from "./types";
 
 const log = createLogger("db");
 
@@ -39,6 +39,30 @@ const MIGRATIONS: readonly string[] = [
      count  INTEGER NOT NULL,
      PRIMARY KEY (day, item)
    ) STRICT`,
+  // 4: 얼음썰매 레이스 랭킹 (8-19). 계정마다 최고 기록 하나, 이름은 랭킹 등록 창에서 쓴 것
+  `CREATE TABLE ice_race_records (
+     user_id  INTEGER PRIMARY KEY,
+     name     TEXT    NOT NULL,
+     time_ms  INTEGER NOT NULL,
+     at       INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX ice_race_records_time ON ice_race_records (time_ms, at)`,
+  // 5: 닉네임은 화면 이름일 뿐 계정마다 유일하지 않다 (손님은 userId + 비밀값으로 들어오고, 중복은 접속한 사람끼리만 막는다)
+  `CREATE TABLE users_new (
+     id            INTEGER PRIMARY KEY AUTOINCREMENT,
+     nickname      TEXT    NOT NULL,
+     nickname_key  TEXT    NOT NULL,
+     pin_hash      TEXT    NOT NULL,
+     gender        TEXT    NOT NULL,
+     outfit        TEXT    NOT NULL,
+     created_at    INTEGER NOT NULL,
+     face          TEXT    NOT NULL DEFAULT ''
+   ) STRICT;
+   INSERT INTO users_new (id, nickname, nickname_key, pin_hash, gender, outfit, created_at, face)
+     SELECT id, nickname, nickname_key, pin_hash, gender, outfit, created_at, face FROM users;
+   DROP TABLE users;
+   ALTER TABLE users_new RENAME TO users;
+   CREATE INDEX users_nickname_key ON users (nickname_key)`,
 ];
 
 interface UserRow {
@@ -73,28 +97,32 @@ export function openSqlite(path: string): Database {
   migrate(db);
 
   const findByKey = db.prepare<[string], UserRow>("SELECT * FROM users WHERE nickname_key = ?");
+  const findById = db.prepare<[number], UserRow>("SELECT * FROM users WHERE id = ?");
   const insert = db.prepare<[string, string, string, string, string, string, number]>(
     "INSERT INTO users (nickname, nickname_key, pin_hash, gender, face, outfit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   );
-  const updateAppearance = db.prepare<[string, string, string, number]>("UPDATE users SET gender = ?, face = ?, outfit = ? WHERE id = ?");
+  const updateNickname = db.prepare<[string, string, number]>("UPDATE users SET nickname = ?, nickname_key = ? WHERE id = ?");
+  const updatePinHash = db.prepare<[string, number]>("UPDATE users SET pin_hash = ? WHERE id = ?");
 
   const users: UserRepo = {
     async findByNicknameKey(key) {
       const row = findByKey.get(key);
       return row ? toUser(row) : undefined;
     },
+    async findById(id) {
+      const row = findById.get(id);
+      return row ? toUser(row) : undefined;
+    },
     async create(u: NewUser) {
       const createdAt = Date.now();
-      try {
-        const { lastInsertRowid } = insert.run(u.nickname, u.nicknameKey, u.pinHash, u.gender, u.face, u.outfit, createdAt);
-        return { ...u, id: Number(lastInsertRowid), createdAt };
-      } catch (err) {
-        if ((err as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE") throw new NicknameTakenError(u.nicknameKey);
-        throw err;
-      }
+      const { lastInsertRowid } = insert.run(u.nickname, u.nicknameKey, u.pinHash, u.gender, u.face, u.outfit, createdAt);
+      return { ...u, id: Number(lastInsertRowid), createdAt };
     },
-    async updateAppearance(id: number, a: Appearance) {
-      updateAppearance.run(a.gender, a.face, a.outfit, id);
+    async updateNickname(id, nickname, key) {
+      updateNickname.run(nickname, key, id);
+    },
+    async updatePinHash(id, pinHash) {
+      updatePinHash.run(pinHash, id);
     },
   };
 
@@ -134,9 +162,44 @@ export function openSqlite(path: string): Database {
     },
   };
 
+  const findRecord = db.prepare<[number], { time_ms: number; at: number }>("SELECT time_ms, at FROM ice_race_records WHERE user_id = ?");
+  const putRecord = db.prepare<[number, string, number, number]>(
+    "INSERT INTO ice_race_records (user_id, name, time_ms, at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, time_ms = excluded.time_ms, at = excluded.at",
+  );
+  const renameRecord = db.prepare<[string, number]>("UPDATE ice_race_records SET name = ? WHERE user_id = ?");
+  const rankOf = db.prepare<[number, number, number], { ahead: number }>(
+    "SELECT COUNT(*) AS ahead FROM ice_race_records WHERE time_ms < ? OR (time_ms = ? AND at < ?)",
+  );
+
+  const topRecords = db.prepare<[number], { name: string; time_ms: number }>("SELECT name, time_ms FROM ice_race_records ORDER BY time_ms, at LIMIT ?");
+  const findMine = db.prepare<[number], { name: string; time_ms: number; at: number }>("SELECT name, time_ms, at FROM ice_race_records WHERE user_id = ?");
+  const countRecords = db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM ice_race_records");
+
+  const races: RaceRepo = {
+    async submit(userId, name, timeMs, at) {
+      return db.transaction(() => {
+        const old = findRecord.get(userId), saved = !old || timeMs < old.time_ms;
+        if (saved) putRecord.run(userId, name, timeMs, at); else renameRecord.run(name, userId);
+        const best = saved ? { time_ms: timeMs, at } : old!;
+        return { best: best.time_ms, rank: rankOf.get(best.time_ms, best.time_ms, best.at)!.ahead + 1, saved };
+      })();
+    },
+    async top(limit) {
+      return topRecords.all(limit).map((r, i) => ({ rank: i + 1, name: r.name, time: r.time_ms }));
+    },
+    async mine(userId) {
+      const r = findMine.get(userId);
+      return r ? { rank: rankOf.get(r.time_ms, r.time_ms, r.at)!.ahead + 1, name: r.name, time: r.time_ms } : null;
+    },
+    async count() {
+      return countRecords.get()!.n;
+    },
+  };
+
   return {
     users,
     stats,
+    races,
     async close() {
       db.close();
     },

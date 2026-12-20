@@ -7,7 +7,8 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Server, type AuthContext } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { DEFAULT_APPEARANCE, SLED_BUMP_DIST, SLED_BUMP_KICK, SLED_MAX_BACK, SLED_MAX_SPEED, SLED_SPACING_PX, TICK_SEC, isBlockedTile, sledInputToward, sledStep, type AuthUser, type NoticeMessage } from '@park/shared';
+import { ICE_RACE_BAND, ICE_RACE_COUNTDOWN_SEC, ICE_RACE_OUTER_INSET, TICK_RATE, DEFAULT_APPEARANCE, SLED_BUMP_DIST, SLED_BUMP_KICK, SLED_MAX_BACK, SLED_MAX_SPEED, SLED_SPACING_PX, TICK_SEC, isBlockedTile, sledInputToward, sledStep, type AuthUser, type NoticeMessage } from '@park/shared';
+import { openDatabase } from '../src/db';
 import { ParkRoom } from '../src/rooms/ParkRoom';
 import { loadParkMap } from '../src/map';
 import { HeldFoodState } from '../src/schema/ParkState';
@@ -25,7 +26,8 @@ class TestRoom extends ParkRoom {
 const stats={join(){},leave(){},snack(){}} as unknown as StatsService;
 const map=loadParkMap();
 const server=new Server({transport:new WebSocketTransport({pingInterval:0}),greet:false,gracefullyShutdown:false});
-server.define('sled-test',TestRoom,{map,stats});
+const db=openDatabase({path:':memory:'});
+server.define('sled-test',TestRoom,{map,stats,races:db.races});
 const transport=server.transport as unknown as {server:{address():{port:number}}};
 const waitFor=async(fn:()=>boolean,ms=20000)=>{for(let i=0;i<ms/10;i++){if(fn())return;await delay(10);}throw Error('Timed out');};
 // 실제 화면처럼 틱(50ms)마다 입력 하나
@@ -91,9 +93,9 @@ try {
   assert.ok(p.y-at.y>60&&Math.abs(p.x-at.x)<2&&Math.abs(p.heading-h0)<1e-9,`곧게 ${(p.y-at.y).toFixed(0)}px 나아감`);
   console.log(`PASS: 두 손으로 한 번 밀면 ${peak.toFixed(0)}px/s 까지 빨라졌다 멈춤 (${(p.y-at.y).toFixed(0)}px 미끄러짐)`);
   // 한 손만 밀면 그쪽으로 돈다 (왼손 = 왼쪽 = 각도 +). 8방향이 아니라 조금씩
-  const h1=p.heading;await pole(room,1,0,1);await pole(room,0,0,40);
+  const h1=p.heading;await pole(room,1,0,1);await pole(room,0,0,40);await waitFor(()=>p.spin===0); // 입력이 서버에서 늦게 처리돼도 다 돈 뒤에 잰다
   const turnL=p.heading-h1;assert.ok(turnL>0.55&&turnL<0.7,`왼손 한 번에 약 35° (${turnL.toFixed(2)}rad)`);
-  const h2=p.heading;await pole(room,0,1,1);await pole(room,0,0,40);
+  const h2=p.heading;await pole(room,0,1,1);await pole(room,0,0,40);await waitFor(()=>p.spin===0);
   const turnR=p.heading-h2;assert.ok(Math.abs(turnR+turnL)<1e-6,`오른손 한 번에 ${turnR.toFixed(2)}rad`);
   console.log(`PASS: 한 손 밀기 한 번에 ${(turnL*180/Math.PI).toFixed(0)}° 돌기 (왼손 +, 오른손 −)`);
   // 뒤로 밀기(S): 보는 방향은 그대로, 똑바로 뒤로만. 계속 밀어도 SLED_MAX_BACK 까지
@@ -177,6 +179,67 @@ try {
   assert.ok(!isBlockedTile(gs,Math.floor(p.x/T),Math.floor(p.y/T)));
   await room2.leave();await waitFor(()=>!host.state.players.has(room2.sessionId));
   console.log('PASS: 남쪽 대여소에서도 빌림, 나가면 썰매도 사라짐');
+  // 레이스 (8-17): 대여소에서 멀면 안 되고, 남쪽 대여소에서 race 를 보내도 북쪽 출발선 위에 코스 방향을 보고 선다. 내리면 레이스도 끝
+  Object.assign(p,{...south.board,vx:0,vy:0});room.send('sled',{act:'return'});await waitFor(()=>p.sled==='');
+  Object.assign(p,{x:south.access.x+400,y:south.access.y});room.send('sled',{act:'race'});await delay(200);assert.equal(p.sled,'');assert.equal(p.race,'');
+  Object.assign(p,south.access);room.send('sled',{act:'race'});await waitFor(()=>p.race==='ready');
+  const race=map.iceRace,[sa,sb]=race.startLine(),onLine=((p.x-sa.x)*(sb.x-sa.x)+(p.y-sa.y)*(sb.y-sa.y))/Math.hypot(sb.x-sa.x,sb.y-sa.y)**2;
+  const toward=race.course().points[3]!,face=Math.atan2(toward.x-p.x,toward.y-p.y);
+  assert.equal(p.sled,north.id);assert.ok(race.inside(p)&&onLine>0&&onLine<1,`출발선 위 (${(onLine*100).toFixed(0)}%)`);
+  assert.ok(Math.abs(Math.atan2(Math.sin(p.heading-face),Math.cos(p.heading-face)))<0.5,`코스 쪽을 봄 (${p.heading.toFixed(2)} vs ${face.toFixed(2)})`);
+  const join3=await sdk.joinOrCreate('sled-test',{userId:3});await waitFor(()=>host.state.players.has(join3.sessionId));
+  const r3=host.state.players.get(join3.sessionId)!;Object.assign(r3,north.access);join3.send('sled',{act:'race'});await waitFor(()=>r3.race==='ready');
+  const apart=Math.hypot(r3.x-p.x,r3.y-p.y);assert.ok(apart>=20&&Math.abs(r3.heading-p.heading)<1e-9&&map.iceRace.inside(r3),`두 번째 레이서는 출발선을 따라 옆자리 (${apart.toFixed(0)}px)`);
+  join3.send('sled',{act:'return'});await waitFor(()=>r3.sled==='');assert.equal(r3.race,'');await join3.leave();
+  console.log('PASS: 레이스 — 남쪽 대여소에서 눌러도 북쪽 출발선에 코스 방향으로 섬, 레이서끼리는 출발선 옆자리, 내리면 레이스 끝');
+
+  // 레이스 하기 (8-18): 출발 전에는 밀어도 안 움직이고, start → 3·2·1 → running
+  const still0={x:p.x,y:p.y};await pole(room,1,1,6);assert.deepEqual({x:p.x,y:p.y},still0,'출발 전에는 밀 수 없음');
+  room.send('sled',{act:'start'});await waitFor(()=>p.race==='countdown');const cd=p.raceTick;
+  await waitFor(()=>p.race==='running',6000);assert.ok(Math.abs(p.raceTick-cd-ICE_RACE_COUNTDOWN_SEC*TICK_RATE)<=1,'3초 뒤 출발');
+  // 물가에 부딪히면 실패 → 3초 뒤 레이스 버튼을 누른 대여소(남쪽) 카운터 앞으로
+  Object.assign(p,{vx:0,vy:-200,heading:Math.PI});await pole(room,0,0,20);
+  assert.equal(p.race,'fail','물가(북쪽 둑)에 부딪혀 실패');
+  await waitFor(()=>p.race==='',6000);assert.equal(p.sled,'');assert.deepEqual({x:p.x,y:p.y},south.access,'남쪽 카운터 앞으로 돌아감');
+  console.log('PASS: 레이스 — 출발 전엔 못 밂, 시작 3초 뒤 출발, 물가에 부딪히면 실패하고 레이스 버튼 누른 대여소로');
+  // 코스 밖(남쪽 연못 섬 안)으로 나가면 실패
+  const race2=map.iceRace,course=race2.course();
+  Object.assign(p,north.access);room.send('sled',{act:'race'});await waitFor(()=>p.race==='ready');room.send('sled',{act:'start'});await waitFor(()=>p.race==='running',6000);
+  Object.assign(p,{x:100.5*T,y:123*T,vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'fail','섬 안은 코스 밖');
+  await waitFor(()=>p.race==='',6000);assert.deepEqual({x:p.x,y:p.y},north.access,'북쪽 카운터 앞으로 돌아감');
+  // 빨간 선에 걸쳐 있으면 괜찮고, 썰매가 통째로 넘어가야 실패. 바깥선: 물가 칸 모서리 (벽에 닿지 않음)
+  let corner:{x:number,y:number}|undefined;
+  for(let i=0;i<gn.blocked.length&&!corner;i++){if(gn.blocked[i])continue;const c=i%gn.cols,r=Math.floor(i/gn.cols);
+    for(const [fx,fy] of [[0.25,0.25],[0.75,0.25],[0.25,0.75],[0.75,0.75]]){const q={x:(c+fx!)*T,y:(r+fy!)*T};if(race2.shoreDistance(q)<ICE_RACE_OUTER_INSET-1){corner=q;break;}}}
+  assert.ok(corner,'바깥선 밖인데 썰매가 갈 수 있는 자리');
+  Object.assign(p,north.access);room.send('sled',{act:'race'});await waitFor(()=>p.race==='ready');room.send('sled',{act:'start'});await waitFor(()=>p.race==='running',6000);
+  Object.assign(p,{...corner,vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'running',`바깥선에 걸친 ${JSON.stringify(corner)} 은 괜찮음`);
+  // 안쪽선: 가운데만 살짝 넘으면 괜찮고, 썰매 길이 반보다 더 넘으면 실패
+  const st=course.points[0]!,pastInner=(over:number)=>{let best:{x:number,y:number}|undefined,bd=Infinity;
+    for(let i=0;i<gn.blocked.length;i++){if(gn.blocked[i])continue;const c=i%gn.cols,r=Math.floor(i/gn.cols);if(Math.hypot((c+.5)*T-st.x,(r+.5)*T-st.y)>12*T)continue;
+      for(let sy=0;sy<8;sy++)for(let sx=0;sx<8;sx++){const q={x:(c+(sx+.5)/8)*T,y:(r+(sy+.5)/8)*T},d=race2.signedDistance(q)-ICE_RACE_BAND,far=Math.hypot(q.x-st.x,q.y-st.y);if(Math.abs(d-over)<1.5&&far<bd){best=q;bd=far;}}}
+    assert.ok(best,`안쪽선 ${over}px 밖 자리`);return best!;};
+  Object.assign(p,{...pastInner(4),vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'running','안쪽선에 걸침');
+  Object.assign(p,{...pastInner(30),vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'fail','안쪽선을 통째로 넘음');
+  await waitFor(()=>p.race==='',6000);
+  // 중심선을 따라 한 바퀴 → 완주와 기록
+  Object.assign(p,north.access);room.send('sled',{act:'race'});await waitFor(()=>p.race==='ready');room.send('sled',{act:'start'});await waitFor(()=>p.race==='running',6000);
+  for(let i=3;i<=course.points.length+2&&p.race==='running';i+=3){Object.assign(p,{...course.points[i%course.points.length]!,vx:0,vy:0});await pole(room,0,0,1);await waitFor(()=>p.seq===seq);}
+  assert.equal(p.race,'finish',`한 바퀴 돌고 출발선을 지나면 완주 (${p.race})`);assert.ok(p.raceTime>1000,`기록 ${p.raceTime}ms`);
+  await waitFor(()=>p.race==='',6000);assert.equal(p.sled,'');
+  // 랭킹 등록 (8-19): 이름 규칙에 안 맞으면 다시 쓰게, 맞으면 한 번만 등록. 느린 기록은 시간은 그대로 두고 이름만 바꾼다
+  const lastNotice=async(code:string)=>{await waitFor(()=>notices.some(n=>n.code===code));return notices.splice(0).reverse().find(n=>n.code===code)!;};
+  notices.length=0;room.send('sled',{act:'record',name:'빙판!!'});assert.equal((await lastNotice('RACE_NAME_BAD')).error,'NICKNAME_CHARS');
+  room.send('sled',{act:'record',name:' 빙판  왕 '});const rec=(await lastNotice('RACE_RECORDED')).race!;
+  assert.deepEqual(rec,{time:p.raceTime,best:p.raceTime,rank:1,saved:true});
+  room.send('sled',{act:'record',name:'두번째'});await delay(300);assert.ok(!notices.some(n=>n.code==='RACE_RECORDED'),'한 번만 등록');
+  assert.deepEqual(await db.races.submit(1,'느림보',p.raceTime+500,Date.now()),{best:p.raceTime,rank:1,saved:false});
+  assert.deepEqual(await db.races.submit(2,'더빠름',p.raceTime-100,Date.now()),{best:p.raceTime-100,rank:1,saved:true});
+  assert.equal((await db.races.submit(1,'빙판 왕',p.raceTime+900,Date.now())).rank,2,'더 빠른 사람이 있으면 2위');
+  assert.deepEqual(await db.races.top(10),[{rank:1,name:'더빠름',time:p.raceTime-100},{rank:2,name:'빙판 왕',time:p.raceTime}],'게시판 순서');
+  assert.deepEqual(await db.races.mine(1),{rank:2,name:'빙판 왕',time:p.raceTime});assert.equal(await db.races.mine(9),null);assert.equal(await db.races.count(),2);
+  console.log('PASS: 랭킹 등록 — 이름 검사, 한 번만, 1인 1기록(빠를 때만 시간 바꿈), 순위, 게시판 목록·내 순위');
+  console.log(`PASS: 레이스 — 빨간 선에 걸치면 괜찮고 통째로 넘으면 실패, 한 바퀴 돌면 완주 (${(p.raceTime/1000).toFixed(2)}초)`);
   // 조이스틱: 오른쪽(+x)으로 끌면 한 손씩 밀어 돌다가 그쪽을 보면 두 손으로 민다. 바로 돌지 않고 시간이 걸림
   const field={cols:200,rows:200,blocked:new Array(40000).fill(false)};
   let b={x:3200,y:3200,vx:0,vy:0,heading:0,spin:0,strokeL:0,strokeR:0,strokeB:0},both=0,first=-1,maxOver=0;

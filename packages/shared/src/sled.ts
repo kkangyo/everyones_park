@@ -140,11 +140,15 @@ export function sledPushing(stroke: number): boolean {
   return stroke > 0 && age >= SLED_PUSH_TICKS[0] && age < SLED_PUSH_TICKS[1];
 }
 
+/** 물가(막힌 칸)에 이 빠르기(px/초) 넘게 부딪히면 wall.hit (얼음썰매 레이스에서 실패) */
+export const SLED_WALL_HIT = 5;
+
 /**
  * 썰매 한 틱. 서버(판정)와 화면(예측)이 같은 식을 쓴다.
- * others: 부딪히는 다른 썰매 위치 (발밑 가운데끼리 겹칠 수 없다)
+ * others: 부딪히는 다른 썰매 위치 (발밑 가운데끼리 겹칠 수 없다).
+ * wall 을 주면 이번 틱에 물가에 SLED_WALL_HIT 넘는 빠르기로 부딪혔을 때 wall.hit = true
  */
-export function sledStep(body: SledBody, input: SledInput, dt: number, grid: CollisionGrid, others: readonly SledOther[] = [], bumps?: SledBump[]): SledBody {
+export function sledStep(body: SledBody, input: SledInput, dt: number, grid: CollisionGrid, others: readonly SledOther[] = [], bumps?: SledBump[], wall?: { hit: boolean }): SledBody {
   const stroke = (s: number, pressed: boolean) => (s === 0 ? (pressed ? SLED_STROKE_TICKS : 0) : s - 1);
   const strokeB = stroke(body.strokeB, input.b && body.strokeL === 0 && body.strokeR === 0);
   const strokeL = stroke(body.strokeL, input.l && strokeB === 0), strokeR = stroke(body.strokeR, input.r && strokeB === 0);
@@ -164,6 +168,7 @@ export function sledStep(body: SledBody, input: SledInput, dt: number, grid: Col
   if (Math.hypot(vx, vy) < SLED_STOP && !pl && !pr && !pb) vx = vy = 0;
   if (Math.abs(spin) < 0.01 && !pl && !pr) spin = 0;
   const moved = slide(body, vx * dt, vy * dt, grid);
+  if (wall && ((moved.blockedX && Math.abs(vx) > SLED_WALL_HIT) || (moved.blockedY && Math.abs(vy) > SLED_WALL_HIT))) wall.hit = true;
   if (moved.blockedX) vx = 0;
   if (moved.blockedY) vy = 0;
   let pos = moved.pos;

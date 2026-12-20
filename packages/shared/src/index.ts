@@ -14,3 +14,4 @@ export * from "./animals";
 export * from "./snowplay";
 export * from "./snowflight";
 export * from "./sled";
+export * from "./iceRace";

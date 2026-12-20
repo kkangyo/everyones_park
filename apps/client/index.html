@@ -31,7 +31,6 @@
   #boot b { display: block; font-size: 22px; margin-top: 10px; font-weight: normal; }
   #boot small { display: block; margin-top: 6px; opacity: .7; font-size: 14px; }
   #boot .snowman { font-size: 46px; animation: bob 1.2s ease-in-out infinite; }
-  #boot a { display: inline-block; margin-top: 16px; color: #2b2840; background: #fff; padding: 8px 16px; border-radius: 12px; text-decoration: none; }
   @keyframes bob { 50% { transform: translateY(-8px); } }
   /* 조작 안내 */
   #help ul { margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.5; }
@@ -64,6 +63,10 @@
   #credits a { color: #5568b0; }
   #credits .note { font-size: 12px; opacity: .7; margin: 8px 0 10px; }
   #credits .go { width: 100%; height: 46px; }
+  #settings .me span:first-child { opacity: .8; }
+  #rename .nick { margin-top: 4px; }
+  #renameMsg { min-height: 20px; font-size: 13px; margin: 6px 4px 10px; color: #8a8199; line-height: 1.4; }
+  #renameMsg.bad { color: #b3261e; background: #fdecea; border: 1.5px solid #f1b0a8; border-radius: 10px; padding: 8px 10px; }
   #settings .credits { width: 100%; margin-top: 10px; background: var(--chip); border-radius: 10px; padding: 7px 12px; font-size: 14px; }
   /* 캐릭터 고르기 · 닉네임 */
   body.picking .hud, body.picking #tag, body.picking #status, body.picking #order, body.picking .panel { display: none !important; }
@@ -76,7 +79,6 @@
   .nick span { font-size: 14px; opacity: .7; flex: none; }
   .nick input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 18px; color: var(--ink); outline: none; padding: 6px 0; }
   .nick button { width: 40px; height: 40px; border-radius: 12px; background: #fff; font-size: 18px; }
-  #nickMsg { min-height: 20px; font-size: 13px; margin: 6px 4px 8px; color: #8a8199; } #nickMsg.bad { color: var(--on-ink); }
   .go { width: 100%; height: 50px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 19px; }
   #where { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 116px); font-size: 14px; color: #fff; background: rgba(43, 40, 64, .7); padding: 4px 12px; border-radius: 10px; pointer-events: none; white-space: nowrap; }
   #actions { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
@@ -116,6 +118,26 @@
   .hint { font-size: 13px; opacity: .7; margin-top: 6px; text-align: center; }
   .tag { position: absolute; transform: translate(-50%, -100%); font-size: 12px; color: #fff; background: rgba(43, 40, 64, .8); padding: 1px 7px; border-radius: 8px; pointer-events: none; white-space: nowrap; }
   #tag { background: rgba(194, 69, 60, .88); } /* 내 이름표는 다른 사람과 구분되게 */
+  /* 얼음썰매 레이스 (8-18): 머리 위 시작 버튼, 화면 위 시간, 가운데 3·2·1·완주·실패 */
+  .raceGo { position: absolute; transform: translate(-50%, -100%); z-index: 5; height: 44px; padding: 0 18px; border-radius: 22px; border: 3px solid #fff; background: #2fa84f; color: #fff; font-size: 18px; font-weight: 800; box-shadow: var(--shadow); }
+  .raceGo:active { transform: translate(-50%, calc(-100% + 3px)); }
+  .raceClock { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 4px 16px; border-radius: 14px; background: rgba(43, 40, 64, .82); color: #fff; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .raceBig { position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%); z-index: 6; color: #fff; font-size: 96px; font-weight: 900; line-height: 1.05; text-align: center; white-space: pre-line; text-shadow: 0 4px 0 rgba(43, 40, 64, .55), 0 0 18px rgba(43, 40, 64, .45); pointer-events: none; }
+  .raceBig.win { color: #ffd54a; font-size: 64px; }
+  .raceBig.lose { color: #ff6b5e; font-size: 80px; }
+  #raceRecord .raceTime { margin: 2px 0 10px; text-align: center; font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--ink); }
+  #raceRecordMsg { min-height: 20px; font-size: 13px; margin: 6px 4px 10px; color: #8a8199; line-height: 1.4; }
+  #raceRecordMsg.bad { color: #b3261e; background: #fdecea; border: 1.5px solid #f1b0a8; border-radius: 10px; padding: 8px 10px; }
+  #ranking ol { list-style: none; margin: 4px 0 10px; padding: 0; }
+  #ranking li, #rankingMe { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 12px; font-size: 16px; }
+  #ranking li:nth-child(odd) { background: var(--chip); }
+  #ranking .rk { width: 34px; text-align: center; font-weight: 900; flex: none; }
+  #ranking .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ranking .tm { font-weight: 800; font-variant-numeric: tabular-nums; }
+  #ranking li.me, #rankingMe { background: #fff1c9; box-shadow: inset 0 0 0 2px #f2c230; }
+  #ranking .empty { justify-content: center; opacity: .7; }
+  #ranking .note { font-size: 12px; opacity: .7; margin: 8px 0 2px; text-align: center; }
+  #raceRecordMsg.win { color: var(--ink); font-size: 16px; font-weight: 800; text-align: center; }
   body.picking .other { display: none !important; }
   .pop { position: absolute; transform: translate(-50%, -100%); font-size: 17px; color: #c2453c; pointer-events: none; white-space: nowrap; text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff; animation: pop 1.3s ease-out forwards; }
   @keyframes pop { 0% { opacity: 0; margin-top: 6px; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -30px; } }
@@ -168,15 +190,11 @@
   #handMenu .food:disabled { opacity: .6; }
   /* 입장: 로그인 · 처음이에요 */
   #lobby { margin-top: 2px; }
-  #lobbyTabs { display: flex; gap: 6px; margin-bottom: 8px; }
-  #lobbyTabs button { flex: 1; height: 38px; border-radius: 12px; background: var(--chip); font-size: 15px; }
-  #lobbyTabs button[aria-selected="true"] { background: var(--on); color: var(--on-ink); box-shadow: inset 0 0 0 2px var(--on-ink); }
   /* 입장: 남/녀 고르기 (Meshy 인형) */
   #genderTabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
   #genderTabs button { flex: 1 0 auto; padding: 0 12px; height: 52px; border-radius: 14px; background: var(--chip); font-size: 20px; }
   #genderTabs button[aria-checked="true"] { background: var(--on); color: var(--on-ink); box-shadow: inset 0 0 0 2px var(--on-ink); }
-  #lobby .nick { margin-top: 6px; } #lobby .nick span { width: 62px; }
-  .msg { min-height: 18px; font-size: 13px; margin: 4px 4px 0; color: #8a8199; } .msg.bad, #lobbyMsg { color: var(--on-ink); }
+  .msg { min-height: 18px; font-size: 13px; margin: 4px 4px 0; color: #8a8199; } #lobbyMsg { color: var(--on-ink); }
   #lobbyMsg:empty { min-height: 0; margin: 0; }
   .privacy { font-size: 12px; opacity: .6; text-align: center; margin: 8px 0 0; }
   [hidden] { display: none !important; }
@@ -232,6 +250,9 @@
 <pre id="debug" class="hidden"></pre>
 <div id="toast" class="off"></div>
 <div id="tag" class="tag">나</div>
+<button id="raceGo" class="raceGo hidden">🏁 시작</button>
+<div id="raceClock" class="raceClock hidden"></div>
+<div id="raceBig" class="raceBig hidden"></div>
 <div id="emotePal" class="hidden"></div>
 <div id="emoteBubble" class="ebub hidden"></div>
 <div id="actions" class="hud">
@@ -241,6 +262,8 @@
   <button class="act hidden" id="btnRoll"><span>⛄</span><span>굴리기</span></button>
   <button class="act hidden" id="btnSnow"><span>❄️</span><span>눈 뭉치기</span></button>
   <button class="act hidden" id="btnSled"><span>🛷</span><span>썰매 타기</span></button>
+  <button class="act hidden" id="btnRace"><span>🏁</span><span>레이스</span></button>
+  <button class="act hidden" id="btnRanking"><span>🏆</span><span>랭킹</span></button>
   <button class="act hidden" id="btnSit"><span>🪑</span><span>앉기</span></button>
   <button class="act hidden" id="btnEat"><span class="ic"></span><span></span></button>
   <button class="act main hidden" id="btnShop"><span>🍢</span><span>주문</span></button>
@@ -269,28 +292,35 @@
 </div>
 <!-- 같은 계정으로 다른 창에서 들어와 여기가 끊겼을 때: 여기서 계속하기 (main.js resumeHere) -->
 <div id="dupLogin" class="modal hidden"><div class="sheet"><header><span id="dupTitle"></span></header><p id="dupBody" class="note"></p><button class="go" id="dupGo"></button></div></div>
+<!-- 설정창 '이름 바꾸기' (main.js openRename) -->
+<div id="rename" class="modal hidden"><form class="sheet" id="renameForm" novalidate><header><span id="renameTitle"></span><button type="button" id="renameClose" aria-label="닫기">✕</button></header>
+<small id="renameCurrent"></small>
+<label class="nick"><span>닉네임</span><input id="renameNick" spellcheck="false" autocomplete="off" placeholder="2–10자"><button id="renameDice" type="button" aria-label="랜덤 닉네임 추천">🎲</button></label>
+<div id="renameMsg" role="alert"></div><button class="go" id="renameGo"></button></form></div>
+<!-- 얼음썰매 레이스 완주 뒤 랭킹 등록 (main.js openRaceRecord, 8-19) -->
+<div id="raceRecord" class="modal hidden"><form class="sheet" id="raceRecordForm" novalidate><header><span id="raceRecordTitle"></span><button type="button" id="raceRecordClose" aria-label="닫기">✕</button></header>
+<div class="raceTime" id="raceRecordTime"></div>
+<label class="nick" id="raceRecordName"><span id="raceRecordLabel"></span><input id="raceRecordNick" spellcheck="false" autocomplete="off" placeholder="2–10자"></label>
+<div id="raceRecordMsg" role="alert"></div><button class="go" id="raceRecordGo"></button></form></div>
+<!-- 대여소 옆 레이스 랭킹 게시판 (main.js openRanking, 8-20) -->
+<div id="ranking" class="modal hidden"><div class="sheet"><header><span id="rankingTitle"></span><button id="rankingClose" aria-label="닫기">✕</button></header>
+<ol id="rankingList"></ol><div id="rankingMe"></div><p class="note" id="rankingNote"></p></div></div>
 <div id="credits" class="modal hidden"><div class="sheet"><header><span id="creditsTitle"></span><button id="creditsClose" aria-label="닫기">✕</button></header>
 <h3 id="creditsMusic"></h3><ul id="creditsList"></ul><p class="note" id="creditsNote"></p><button class="go" id="creditsGo"></button></div></div>
 <div id="pick" class="hidden"><div class="ptitle">누구로 놀러 갈까요?</div>
 <form class="sheet" id="lobbyForm" novalidate>
 <div id="genderTabs" role="radiogroup" aria-label="캐릭터"><button type="button" role="radio" data-i="0">마루</button><button type="button" role="radio" data-i="1">하늘</button><button type="button" role="radio" data-i="2">펭귄</button><button type="button" role="radio" data-i="3">알파카</button><button type="button" role="radio" data-i="4">엄지</button></div>
 <div id="lobby">
-<div id="lobbyTabs" role="tablist"><button type="button" role="tab" data-mode="login">로그인</button><button type="button" role="tab" data-mode="signup">처음이에요</button></div>
-<label class="nick"><span>닉네임</span><input id="nick" name="nickname" autocomplete="username" spellcheck="false" placeholder="2–10자"><button id="nickDice" type="button" aria-label="랜덤 닉네임 추천">🎲</button></label>
-<div id="nickMsg" class="msg"></div>
-<label class="nick"><span>PIN</span><input id="pin" name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" placeholder="숫자 4자리"></label>
-<label class="nick" id="pin2Row"><span>PIN 확인</span><input id="pin2" name="pinConfirm" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="한 번 더"></label>
-<div id="pinHint" class="msg"></div>
 <div id="lobbyMsg" class="msg" role="alert"></div>
 </div>
 <button type="submit" class="go" id="enter">공원 들어가기</button>
-<p class="privacy" id="privacy">닉네임과 암호화한 PIN, 캐릭터 선택만 저장해요</p></form></div>
+<p class="privacy" id="privacy">이 기기에 손님 이름을 하나 만들어 기억해요. 이름은 설정에서 바꿀 수 있어요</p></form></div>
 <div id="mapModal" class="modal hidden"><div class="sheet"><header><span>공원 지도</span><button id="mapClose" aria-label="닫기">✕</button></header><canvas id="mapCanvas"></canvas><div class="hint">가게나 가고 싶은 곳을 누르면 걸어가요</div></div></div>
 
 <script>
 // 불러오는 동안 생긴 오류(파일을 못 받음·WebGL 을 못 씀)는 빈 화면 대신 안내로
 window.bootFail = (msg) => { const b = document.getElementById("boot"); if (!b || b.classList.contains("done")) return;
-  b.innerHTML = `<div><div class="snowman">🥶</div><b>${msg}</b><small>새로고침하거나 다른 브라우저로 열어 주세요</small><a href="/2d.html">2D 화면으로 열기</a></div>`; };
+  b.innerHTML = `<div><div class="snowman">🥶</div><b>${msg}</b><small>새로고침하거나 다른 브라우저로 열어 주세요</small></div>`; };
 window.addEventListener("error", (e) => window.bootFail(/WebGL/i.test(e.message || "") ? "이 기기에서는 3D 화면을 열 수 없어요" : "공원을 불러오지 못했어요"));
 </script>
 <!-- Three.js r128 · 스프라이트(이모티콘·간식 아이콘)는 /park3d/ 의 파일을 전역으로 쓴다 (빌드 때 scripts/copy-park3d.mjs 가 dist/park3d 로 복사) -->

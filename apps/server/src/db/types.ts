@@ -1,13 +1,13 @@
 // 저장소 인터페이스. 게임 코드는 이 타입만 보고, 실제 DB(SQLite → 나중에 PostgreSQL)는 모른다.
 // 메서드는 모두 Promise 를 돌려준다: SQLite 는 동기지만 PostgreSQL 로 바꿀 때 호출하는 쪽을 고치지 않게.
 
-import type { Appearance, DayStats, Gender } from "@park/shared";
+import type { DayStats, Gender, IceRaceRankEntry } from "@park/shared";
 
 export interface User {
   id: number;
   /** 화면에 보이는 닉네임 (처음 만들 때 입력한 그대로, 정리만 함) */
   nickname: string;
-  /** 중복 판정용 키 (shared nicknameKey) */
+  /** 중복 판정용 키 (shared nicknameKey). 계정마다 유일하지는 않다 */
   nicknameKey: string;
   pinHash: string;
   gender: Gender;
@@ -22,9 +22,12 @@ export type NewUser = Omit<User, "id" | "createdAt">;
 
 export interface UserRepo {
   findByNicknameKey(key: string): Promise<User | undefined>;
-  /** 같은 nicknameKey 가 이미 있으면 NicknameTakenError */
+  findById(id: number): Promise<User | undefined>;
   create(user: NewUser): Promise<User>;
-  updateAppearance(id: number, appearance: Appearance): Promise<void>;
+  /** 닉네임 바꾸기. 닉네임은 계정마다 유일하지 않다 (중복은 접속한 사람끼리만 막는다) */
+  updateNickname(id: number, nickname: string, nicknameKey: string): Promise<void>;
+  /** 손님 비밀값(예전엔 PIN) 해시 바꾸기 */
+  updatePinHash(id: number, pinHash: string): Promise<void>;
 }
 
 /** 통계 (7-3). day 는 'YYYY-MM-DD' (STATS_TZ 기준), 시각은 unix ms */
@@ -40,15 +43,24 @@ export interface StatsRepo {
   daySummary(day: string, now: number): Promise<DayStats>;
 }
 
+/** 얼음썰매 레이스 랭킹 (8-19). 계정마다 최고 기록 하나 (전체 기간) */
+export interface RaceRepo {
+  /**
+   * 완주 기록 등록. 이전 최고 기록보다 빠를 때만 시간을 바꾸고, 이름은 늘 이번에 쓴 이름으로.
+   * best = 등록 뒤 내 최고 기록(ms), rank = 그 기록의 순위 (같은 시간이면 먼저 세운 사람이 앞), saved = 이번 기록이 최고 기록이 됨
+   */
+  submit(userId: number, name: string, timeMs: number, at: number): Promise<{ best: number; rank: number; saved: boolean }>;
+  /** 빠른 순 limit 명 (순위는 submit 과 같은 기준) */
+  top(limit: number): Promise<IceRaceRankEntry[]>;
+  /** 내 최고 기록과 순위. 없으면 null */
+  mine(userId: number): Promise<IceRaceRankEntry | null>;
+  /** 기록을 남긴 사람 수 */
+  count(): Promise<number>;
+}
+
 export interface Database {
   users: UserRepo;
   stats: StatsRepo;
+  races: RaceRepo;
   close(): Promise<void>;
-}
-
-/** 동시에 같은 닉네임으로 처음 가입하는 경우 (중복 키) */
-export class NicknameTakenError extends Error {
-  constructor(key: string) {
-    super(`nickname key "${key}" already exists`);
-  }
 }

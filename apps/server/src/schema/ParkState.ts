@@ -56,6 +56,10 @@ export const PlayerState = schema(
     knockdown: t.boolean().default(false),
     /** 타고 있는 썰매의 대여소 id (8-13). 안 타면 "" */
     sled: t.string().default(""),
+    /** 얼음썰매 레이스 (8-17, shared ICE_RACE_STATES). 안 하면 "" */
+    race: t.string().default(""),
+    raceTick: t.uint32().default(0),
+    raceTime: t.uint32().default(0),
     /** 썰매 상태 (8-14, shared SledBody). 화면이 예측을 다시 맞출 때 그대로 이어서 계산하므로 float64 */
     vx: t.float64().default(0),
     vy: t.float64().default(0),

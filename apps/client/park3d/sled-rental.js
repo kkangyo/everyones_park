@@ -1,9 +1,12 @@
 // 얼어붙은 호수 양 끝의 썰매 대여소 (지도 landmarks type "sled-rental", scripts/add-sled-rentals.ts). world.js 가 만든다.
 // 오두막은 지도에서 가로 3칸·세로 2칸을 막는다. 모델 좌표: 1 = 1칸(1m), 바닥 가운데가 원점, 정면(카운터)이 +Z.
 // 왼쪽 2.1m 는 판자 오두막(눈 덮인 박공지붕·고드름·줄무늬 차양·카운터·"썰매 대여" 간판·랜턴),
-// 오른쪽은 벽에 기대 세운 썰매 셋과 꼬챙이 꽂은 나무통. 썰매·꼬챙이 모양은 buildSled·buildPick 으로 따로 꺼내 쓴다 (8-13 타기)
+// 오른쪽은 벽에 기대 세운 썰매 셋과 꼬챙이 꽂은 나무통, 왼쪽 앞에는 레이스 랭킹 게시판(8-20). 썰매·꼬챙이 모양은 buildSled·buildPick 으로 따로 꺼내 쓴다 (8-13 타기)
 (function () {
   const SLED_COLORS = [0xd8475a, 0xe7799a, 0x4f86c6];
+
+  /** 랭킹 게시판 자리 (오두막 가운데 기준 m, 정면 = +z): 왼쪽 앞, 카운터 쪽으로 살짝 돌려 세운다 */
+  const RANK_BOARD = { x: -2.25, z: 0.45, yaw: 0.35 };
 
   function materials(T) {
     const ramp = new T.DataTexture(new Uint8Array([110, 110, 110, 172, 172, 172, 228, 228, 228]), 3, 1, T.RGBFormat);
@@ -75,6 +78,34 @@
     const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
   }
 
+  /** 랭킹 게시판 머리 글씨 (아래는 줄만: 실제 순위는 가까이서 '랭킹' 버튼으로 본다) */
+  function rankTexture(T) {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 192; const g = c.getContext("2d");
+    g.fillStyle = "#f4e6c8"; g.fillRect(0, 0, 256, 192);
+    g.fillStyle = "#2f5d8a"; g.fillRect(0, 0, 256, 54);
+    g.fillStyle = "#fff6e6"; g.font = "bold 34px 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("레이스 랭킹", 128, 29);
+    const medals = ["#f2c230", "#c4ccd6", "#d08a4c"];
+    for (let i = 0; i < 5; i++) {
+      const y = 76 + i * 23;
+      g.fillStyle = medals[i] ?? "#b9a789"; g.beginPath(); g.arc(30, y, 8, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(90,60,40,.45)"; g.fillRect(48, y - 3, 120 - i * 8, 6); g.fillRect(190, y - 3, 44, 6);
+    }
+    const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
+  }
+
+  /** 대여소 옆 레이스 랭킹 게시판 (8-20): 기둥 둘에 판, 작은 지붕과 눈 */
+  function buildRankBoard(T, mats) {
+    const { toon } = mats, g = new T.Group(), post = toon(0x5e3a24), wood = toon(0x8a5a3a), snow = toon(0xf6f9ff);
+    for (const s of [-1, 1]) box(T, g, 0.09, 1.75, 0.09, post, s * 0.62, 0.875, 0);
+    box(T, g, 1.38, 1.02, 0.08, wood, 0, 1.12, 0);
+    const face = toon(0xffffff, { map: rankTexture(T) });
+    box(T, g, 1.2, 0.9, 0.02, [wood, wood, wood, wood, face, wood], 0, 1.12, 0.05);
+    const roof = box(T, g, 1.6, 0.06, 0.42, post, 0, 1.78, 0.02); roof.rotation.x = 0.18;
+    const cap = box(T, g, 1.62, 0.08, 0.4, snow, 0, 1.84, 0.01); cap.rotation.x = 0.18;
+    return g;
+  }
+
   function create(T) {
     const mats = materials(T), { toon } = mats, root = new T.Group(); root.name = "sled-rental";
     const wallTex = planks(T, "#9b6a45", "#6e4429"), roofTex = planks(T, "#7b4a32", "#55301e");
@@ -139,8 +170,10 @@
       const pick = buildPick(T, mats), a = i / 5 * Math.PI * 2;
       pick.position.set(rackX + 0.5 + Math.cos(a) * 0.08, 0.12, 0.72 + Math.sin(a) * 0.08); pick.rotation.set(Math.sin(a) * 0.18, 0, -Math.cos(a) * 0.18); pick.scale.y = 0.95; root.add(pick);
     }
+    // 왼쪽: 레이스 랭킹 게시판 (main.js 가 RANK_BOARD 로 가까이 왔는지 본다)
+    const board = buildRankBoard(T, mats); board.position.set(RANK_BOARD.x, 0, RANK_BOARD.z); board.rotation.y = RANK_BOARD.yaw; root.add(board);
     // 둘레에 쌓인 눈
-    for (const [x, z, s] of [[-1.5, -0.7, 0.5], [-1.45, 0.6, 0.35], [0.9, -0.95, 0.4], [1.35, 1.0, 0.3], [-0.6, -1.0, 0.45]]) {
+    for (const [x, z, s] of [[-1.5, -0.7, 0.5], [0.9, -0.95, 0.4], [1.35, 1.0, 0.3], [-0.6, -1.0, 0.45]]) {
       const drift = new T.Mesh(new T.SphereGeometry(1, 12, 8), snow); drift.scale.set(s, s * 0.32, s * 0.8); drift.position.set(x, 0, z); drift.receiveShadow = true; root.add(drift);
     }
     const OFF = new T.Color(0x3a2a24), ON = new T.Color(0xffc879), LOFF = new T.Color(0x8a7c66), LON = new T.Color(0xffe2a6);
@@ -159,5 +192,5 @@
     };
   }
 
-  window.ParkSledRental = { create, buildSled, buildPick, SLED_COLORS };
+  window.ParkSledRental = { create, buildSled, buildPick, SLED_COLORS, RANK_BOARD };
 })();

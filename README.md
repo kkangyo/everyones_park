@@ -104,19 +104,22 @@ Vite는 포트가 이미 쓰이고 있으면 다른 포트로 바꾸지 않고 �
 ## 계정 API
 
 입장 화면이 쓰는 API. 개발 중 curl 로 시험할 수 있다 (서버 직접: `localhost:2567`).
+닉네임·PIN 입력은 없다. 브라우저가 계정 번호 + 비밀값(`localStorage` 의 `parkGuest`)을 기억해 손님으로 들어오고, 이름은 설정창에서 바꾼다.
+닉네임은 계정마다 유일하지 않고, **지금 접속한 사람끼리만** 겹치지 않게 한다.
 
 ```bash
-# 가입 (새 닉네임만. 있으면 409 NICKNAME_TAKEN). gender·outfit 을 빼면 기본 캐릭터
-curl -s localhost:2567/api/signup -H 'content-type: application/json' \
-  -d '{"nickname":"따끈한 호떡","pin":"1234","gender":"female","outfit":"coat-red"}'
-# 로그인 (있는 계정만. 없으면 404 NICKNAME_NOT_FOUND). gender·outfit 을 같이 보내면 캐릭터를 바꿈
-curl -s localhost:2567/api/login -H 'content-type: application/json' -d '{"nickname":"따끈한 호떡","pin":"1234"}'
+# 손님 입장. 아무것도 안 보내면 랜덤 이름으로 새 계정 (응답의 user.userId + secret 을 기억)
+curl -s localhost:2567/api/guest -H 'content-type: application/json' -d '{}'
+# 기억한 계정으로 입장. 그 이름을 지금 다른 사람이 쓰고 있으면 랜덤 이름으로 바꿔서 들어온다 (renamedFrom)
+curl -s localhost:2567/api/guest -H 'content-type: application/json' -d '{"userId":1,"secret":"..."}'
+# 이름 바꾸기 (지금 접속한 다른 사람이 쓰면 409 NICKNAME_TAKEN)
+curl -s localhost:2567/api/nickname/change -H 'content-type: application/json' -H 'authorization: Bearer <token>' -d '{"nickname":"따끈한 호떡"}'
 curl -s localhost:2567/api/nickname/random                 # 랜덤 닉네임
-curl -s "localhost:2567/api/nickname/check?name=철수"      # 이미 있는 닉네임인지
+curl -s "localhost:2567/api/nickname/check?name=철수"      # 지금 접속한 사람이 쓰는 닉네임인지 (online)
 ```
 
 - 실패하면 `{"error":"코드"}` (코드 목록: `packages/shared/src/protocol.ts` `ApiErrorCode`, 화면 문구: `apps/client/src/i18n/ko.json` `error.*`)
-- 10분 안에 5번 틀리면 IP·닉네임 기준 10분 잠금. 잠금은 메모리에만 있어서 **서버를 재시작하면 풀린다** (개발 중 잠겼을 때)
+- 틀린 비밀값을 10분 안에 5번 보내면 그 IP 를 10분 잠금. 잠금은 메모리에만 있어서 **서버를 재시작하면 풀린다** (개발 중 잠겼을 때)
 - DB 확인: `sqlite3 apps/server/data.db ".schema"` / `"select id, nickname, gender, outfit from users"`
 
 ## 폰 서버 배포

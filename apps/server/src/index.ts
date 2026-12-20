@@ -44,7 +44,7 @@ const server = new Server({
   },
 });
 
-server.define(ROOM_NAME, ParkRoom, { map, stats });
+server.define(ROOM_NAME, ParkRoom, { map, stats, races: db.races });
 
 // Ctrl+C / SIGTERM 은 Colyseus 가 받아서 방을 정리한 뒤 종료한다
 server.onShutdown(async () => {

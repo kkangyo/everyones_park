@@ -49,6 +49,9 @@ import {
   collisionGridFromTiled,
   sledGridFromTiled,
   sledRentalsFromTiled,
+  iceRaceFieldFromTiled,
+  iceRaceFrozen,
+  ICE_RACE_COUNTDOWN_SEC,
   rentalInReach,
   returnRentalNear,
   sledStep,
@@ -72,6 +75,7 @@ import {
   isMoving,
   nearestSlot,
   normalizeNickname,
+  nicknameKey,
   seatStandPoint,
   seatsFromTiled,
   seatsInRange,
@@ -100,6 +104,7 @@ import { prioritizeFood } from "./held-depth.js";
 import { peanutMotion, peanutPickPoint, PEANUT_SCALE } from "./peanut-bread.js";
 import { createArmIK } from "./arm-ik.js";
 import { seatedPose } from "./seated-pose.js";
+import { buildRaceCourse } from "./race-course.js";
 import { startEditor } from "./editor.js";
 import { parkDaylight } from "./daylight.js";
 import { loadDogs } from "./dog.js";
@@ -107,7 +112,7 @@ import { loadLonghairCats } from "./longhair-cat.js";
 import { DEBUG, DEV_KEYS, LAG_MS } from "../debug";
 import { localized, t, translate } from "../i18n";
 import { PathFollower } from "../input/pathFollower";
-import { ApiFailure, checkNickname, fetchChannels, fetchRandomNickname, fetchStatsToday, login, signup } from "../net/api";
+import { ApiFailure, changeNickname, checkNickname, fetchChannels, fetchIceRaceRanking, fetchRandomNickname, fetchStatsToday, guestEnter } from "../net/api";
 import { ParkSound } from "../audio/ParkSound";
 import { AnimalFeedback } from "../audio/AnimalFeedback";
 import { CREDITS, CREDITS_CHANGES } from "../assets";
@@ -131,8 +136,6 @@ initSideControls();
 const THREE = window.THREE, SPR = window.SPRITES;
 if (!THREE || !SPR) throw new Error("three.min.js / sprites-data.js 를 불러오지 못함");
 // 시험 스위치
-// ACCOUNT_FORM: false 면 닉네임·PIN 입력을 숨기고, 이 기기에 저장한 손님 계정(무작위 닉네임 + PIN)으로 자동 로그인한다
-const ACCOUNT_FORM = false;
 // 지도 편집 모드 (/?edit): 개발 서버(pnpm dev)의 저장 통로가 디스크 지도를 줄 때만 켠다. 운영에는 통로가 없어서 그냥 게임이 열린다
 const EDIT_MODE = /[?&]edit\b/.test(location.search) && await fetch("/__mapedit/map").then((r) => (r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : null)).catch(() => null);
 const MAP = EDIT_MODE || await fetch("/maps/park.json").then((r) => { if (!r.ok) throw new Error(`park.json ${r.status}`); return r.json(); });
@@ -212,6 +215,7 @@ function rebuildWorld() {
   world.dispose();
   world = window.ParkWorld.create(THREE, MAP, TRUCK_DEF, renderer, worldOptions()); scene.add(world.root);
   inside = world.inside; SNOW_TERRAIN = snowTerrainFromTiled(MAP);
+  if (raceCourse) { scene.remove(raceCourse.group); raceCourse = null; raceField = null; } // 코스 선은 얼음 높이·지도를 따라가니 다음에 켤 때 새로 만든다
   SEATS.splice(0, SEATS.length, ...world.SEATS); trucks.splice(0, trucks.length, ...world.trucks);
   // 트럭 칸(주문 자리·작은 지도)은 지도에서 다시 읽는다 (편집기가 트럭을 옮겼을 수 있다)
   const places = new Map(truckPlacementsFromTiled(MAP, "trucks").map((p) => [p.def.id, p]));
@@ -1058,7 +1062,8 @@ const remotes = new Map(), animals = new Map();
 const myView = () => net.room?.state?.players?.get(net.room.sessionId);
 const serverTick = () => net.room?.state?.tick ?? 0;
 // 발밑 충돌 대상 (서버 othersOf 와 같게): 썰매를 탔으면 썰매 탄 사람끼리만, 걸으면 걷는 사람끼리만
-const othersLatest = () => { const riding = !!myView()?.sled; return [...remotes.values()].filter((r) => !!r.latest.sled === riding).map((r) => r.latest); };
+// 레이스 중인 사람(8-18)은 다른 사람과 부딪히지 않는다: 내가 레이스 중이면 아무도, 아니면 레이스 중인 사람은 빼고
+const othersLatest = () => { const riding = !!myView()?.sled; if (myView()?.race) return []; return [...remotes.values()].filter((r) => !!r.latest.sled === riding && !r.latest.race).map((r) => r.latest); };
 const online = () => net.status === "online";
 function send(type, payload) { const room = net.room; if (online()) net.lag.run(() => { if (net.room === room && online()) room.send(type, payload); }); }
 
@@ -1171,7 +1176,7 @@ function attachRoom(room) {
       const e = emote(p); if (e) net.lag.run(() => showEmote(r, e.id, e.remainingMs));
       const snap = { t: room.state.tick * TICK_MS, x: p.x, y: p.y, facing: toFacing(p.facing), moving: p.moving, seated: p.seatId !== "", seatId: p.seatId, sled: p.sled || "", heading: p.heading, strokeL: p.strokeL, strokeR: p.strokeR, strokeB: p.strokeB, vx: p.vx, vy: p.vy, bumpTick: p.bumpTick, bumpPower: p.bumpPower };
       const look = p.look, nickname = p.nickname;
-      net.lag.run(() => { r.latest = { x: snap.x, y: snap.y, sled: snap.sled, vx: snap.vx, vy: snap.vy }; r.buffer.push(snap); r.nickname = nickname; setRemoteLook(r, look); });
+      net.lag.run(() => { r.latest = { x: snap.x, y: snap.y, sled: snap.sled, race: p.race || "", vx: snap.vx, vy: snap.vy }; r.buffer.push(snap); if (r.nickname !== nickname) r.tag.textContent = r.nickname = nickname; setRemoteLook(r, look); });
     };
     push(); cb.onChange(p, push);
   });
@@ -1251,6 +1256,7 @@ function onOwnState(st, first) {
 
 /** 서버 알림: 손이 꽉 참·자리 다 참은 머리 위 말풍선, 나머지는 화면 안내 */
 function onNotice(n) {
+  if (n.code === "RACE_RECORDED" || n.code === "RACE_NAME_BAD") return onRaceRecordNotice(n);
   const item = n.item ? localized(MENU.get(n.item)?.name ?? { ko: n.item }) : "";
   const text = t(`notice.${n.code}`, { item });
   if (n.code === "HANDS_FULL" || n.code === "SEAT_FULL" || n.code === "SNOW_HANDS_BUSY" || n.code === "SNOW_ROLL_BLOCKED" || n.code === "SNOW_PUT_BLOCKED" || n.code === "SNOW_CARRY_EDGE" || n.code === "SNOW_TONGS_EDGE" || n.code === "SNOW_DUCK_BLOCKED" || n.code === "SLED_HANDS_BUSY") say(text); else toast(text, 3000);
@@ -1366,7 +1372,8 @@ function fixedTick() {
   // 썰매: 걷기 입력 대신 꼬챙이 버튼으로 민다 (서버와 같은 sledStep). 미끄러지는 동안은 매 틱 보낸다
   if (sim.body) {
     if (follower.active) { follower.cancel(); pending = null; }
-    const push = sledButtons(), next = sledStep(sim.body, push, TICK_SEC, myGrid(), othersLatest());
+    // 레이스 출발 전(3·2·1 까지)·끝난 뒤에는 밀 수 없다 (서버도 버린다)
+    const push = iceRaceFrozen(myView()?.race || "") ? { l: false, r: false, b: false } : sledButtons(), next = sledStep(sim.body, push, TICK_SEC, myGrid(), othersLatest());
     sim.prevH = sim.body.heading; sim.prev = sim.cur; sim.cur = { x: next.x, y: next.y }; sim.body = next;
     sim.facing = facingFromHeading(next.heading); sim.moving = false;
     if (online()) { const msg = net.prediction.nextInput(NO_INPUT, { ...push, active: sledActive(next) }); if (msg) send(MSG.input, msg); }
@@ -1699,6 +1706,20 @@ function sledAction() {
   if (canReturnHere()) { follower.cancel(); pending = null; send(MSG.sled, { act: "return" }); }
   else if (canRentSled()) { aim = null; follower.cancel(); pending = null; send(MSG.sled, { act: "rent" }); }
 }
+/** 레이스 버튼 (8-17): 어느 대여소든 카운터 앞에서 썰매를 빌려 레이스 출발선(북쪽 대여소 앞)에 선다. 코스 선은 내 race 상태를 따라 켜진다 */
+const canRace = canRentSled;
+function raceAction() {
+  if (canRace()) { aim = null; follower.cancel(); pending = null; send(MSG.sled, { act: "race" }); }
+}
+/** 랭킹 버튼 (8-20): 대여소 왼쪽 앞 게시판(park3d/sled-rental.js RANK_BOARD) 가까이나 카운터 앞에서, 걸어 다닐 때 */
+const RANK_BOARD_REACH = 2.5 * 32, RENTAL_YAW = { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 };
+let rankBoards = null;
+function rankBoardSpots() {
+  const b = window.ParkSledRental?.RANK_BOARD;
+  if (!rankBoards && b) rankBoards = SLED_RENTALS.map((r) => { const a = RENTAL_YAW[r.front] ?? 0; return { x: r.x + (b.x * Math.cos(a) + b.z * Math.sin(a)) * 32, y: r.y + (-b.x * Math.sin(a) + b.z * Math.cos(a)) * 32 }; });
+  return rankBoards ?? [];
+}
+const canSeeRanking = () => state.mode === "play" && !myView()?.sled && (!!rentalInReach(sim.cur, SLED_RENTALS) || rankBoardSpots().some((p) => Math.hypot(p.x - sim.cur.x, p.y - sim.cur.y) < RANK_BOARD_REACH));
 /** 집게 버튼·Y: 빈손이면 가까이 놓인 눈오리 집게 줍기, 들고 있으면 발 앞에 내려놓기 */
 const canPick = () => { const me = myView(); return state.mode === "play" && online() && !sim.seated && !myDizzy() && inSnowPlay() && !!me && me.snow === "" && me.hands.length === 0 && !me.orderTruck && tongsNear(); };
 function tongsAction() {
@@ -2288,6 +2309,9 @@ function occludedView(maxDist, yaw, pitch) {
   }
   return { dist: Math.max(occl.MIN, best), pitch };
 }
+/** 레이스 시점: 이 상태들에서 썰매 뒤 위 (기울기 rad·거리 m, 거리는 확대·축소로 바뀜), 썰매 방향을 따라 도는 빠르기 (평소 1.2) */
+const RACE_CAM = { states: ["ready", "countdown", "running"], pitch: 0.82, dist: 10, follow: 0.9 };
+const racingView = () => !!player.sled && player.heading != null && RACE_CAM.states.includes(myView()?.race);
 function updateCamera(dt) {
   if (dt > 0) { tmp.subVectors(state.pos, lastPos).divideScalar(dt).setY(0); if (tmp.lengthSq() > 36) tmp.set(0, 0, 0); vel.lerp(tmp, 1 - Math.exp(-dt * 3)); } lastPos.copy(state.pos);
   const pick = state.mode === "pick", k = 1 - Math.exp(-dt * 6);
@@ -2295,8 +2319,11 @@ function updateCamera(dt) {
   // view.lift: 바라보는 점을 캐릭터 위로 올린다 (큰 트리 전체를 화면에 담을 때. 평소 0)
   want.set(state.pos.x, state.pos.y + (pick ? 0.8 : 0.6) + (view.lift || 0), state.pos.z); if (!pick && state.mode !== "edit") want.addScaledVector(vel, 0.35);
   camTarget.lerp(want, 1 - Math.exp(-dt * (pick ? 6 : 4.5)));
-  camS.yaw = turn(camS.yaw, pick ? yawOf("down") : view.yawT, k * 1.2); camS.pitch = ease(camS.pitch, pick ? 0.14 : view.pitchT, k * 1.2);
-  camS.dist = ease(camS.dist, pick ? 5.6 : view.distT, k); camS.off = ease(camS.off, pick ? 0.14 : 0, k);
+  // 레이스 중(출발선~달리는 동안)에는 썰매 뒤 위에서 썰매가 보는 쪽을 보게 고정: 방향을 바꾸면 시점도 따라 돈다 (돌려 보기는 무시, 확대·축소는 RACE_CAM.dist)
+  const race = !pick && racingView();
+  camS.yaw = turn(camS.yaw, pick ? yawOf("down") : race ? player.heading + Math.PI : view.yawT, k * (race ? RACE_CAM.follow : 1.2));
+  camS.pitch = ease(camS.pitch, pick ? 0.14 : race ? RACE_CAM.pitch : view.pitchT, k * 1.2);
+  camS.dist = ease(camS.dist, pick ? 5.6 : race ? RACE_CAM.dist : view.distT, k); camS.off = ease(camS.off, pick ? 0.14 : 0, k);
   let camDist = camS.dist, camPitch = camS.pitch;
   if (state.mode === "play") {
     const nowMs = performance.now();
@@ -2361,7 +2388,11 @@ let steer = null, orbit = null;
 const touches = new Map();
 const clampPitch = (p) => Math.max(PITCH[0], Math.min(PITCH[1], p));
 function rotateView(dYaw, dPitch) { view.yawT += dYaw; view.pitchT = clampPitch(view.pitchT + dPitch); saveView(); }
-function zoomBy(f) { view.distT = Math.max(DIST[0], Math.min(DIST[1], view.distT * f)); saveView(); }
+function zoomBy(f) {
+  // 레이스 중에는 레이스 시점 거리만 바꾼다 (다음 레이스에도 그대로, 평소 시점은 그대로)
+  if (racingView()) { RACE_CAM.dist = Math.max(DIST[0], Math.min(DIST[1], RACE_CAM.dist * f)); return; }
+  view.distT = Math.max(DIST[0], Math.min(DIST[1], view.distT * f)); saveView();
+}
 const saveView = () => { if (state.mode === "edit") return; try { localStorage.setItem("parkSdView", JSON.stringify({ yaw: view.yawT, pitch: view.pitchT, dist: view.distT })); } catch {} };
 try { const v = JSON.parse(localStorage.getItem("parkSdView") || "null"); if (v && isFinite(v.yaw) && isFinite(v.pitch)) { view.yawT = v.yaw; view.pitchT = clampPitch(v.pitch); if (isFinite(v.dist)) view.distT = Math.max(DIST[0], Math.min(DIST[1], v.dist)); } } catch {}
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -2422,11 +2453,12 @@ addEventListener("keydown", (e) => {
   if (state.mode !== "play") return;
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault(); // 페이지가 스크롤되지 않게
   keys.add(k);
-  if (k === "escape") { closeMenu(); closeHandMenu(); closeMap(); closeHelp(); closePanels(); closeEmotes(); closeCredits(); $("dress").classList.add("hidden"); }
+  if (k === "escape") { closeMenu(); closeHandMenu(); closeMap(); closeHelp(); closePanels(); closeEmotes(); closeCredits(); closeRename(); $("dress").classList.add("hidden"); }
+  if (k === "f1" && DEV_KEYS) { e.preventDefault(); toggleCollisionView(); }
+  if (k === "f2" && DEV_KEYS) { e.preventDefault(); toggleRaceCourse(); }
   if (sim.body) { if (k === "m") openMap(); if (k === "b" && !e.repeat) sledAction(); if (k === "z") rotateView(-Math.PI / 4, 0); if (k === "x") rotateView(Math.PI / 4, 0); if (k === "=" || k === "+") zoomBy(0.8); if (k === "-") zoomBy(1.25); return; } // 썰매: 꼬챙이 키는 fixedTick 이 읽는다
   if (k === " ") orderHere(); if (k === "q") eat(); if (k === "m") openMap(); if (k === "e") toggleSeat(); if (k === "f") petNearby(); if (k === "t" && !e.repeat) rollAction(); if (k === "g" && !e.repeat) carryAction(); if (k === "y" && !e.repeat) tongsAction(); if (k === "b" && !e.repeat) sledAction(); if (k === "r" && !e.repeat) { if (canThrow()) aim = { kind: "key" }; else if (canStamp()) stampDuck(); else scoopSnow(); }
   if (k === "z") rotateView(-Math.PI / 4, 0); if (k === "x") rotateView(Math.PI / 4, 0); if (k === "=" || k === "+") zoomBy(0.8); if (k === "-") zoomBy(1.25);
-  if (k === "f1" && DEV_KEYS) { e.preventDefault(); toggleCollisionView(); }
   // 숫자키 하나에 처리를 하나만: 트럭 메뉴 → 간식 고르기 → 이모티콘
   if (/^[1-9]$/.test(k)) { const i = +k - 1; if (menuTruck) $("foods").children[i]?.click(); else if (handSig !== null) $("handList").children[i]?.click(); else sendEmote(i); } });
 addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === "r" && aim?.kind === "key") finishAim(); });
@@ -2528,6 +2560,8 @@ function updateUI() {
   let near = null, nd = 9; for (const l of LANDMARKS) { const d = Math.hypot(state.pos.x - l.x, state.pos.z - l.z); if (d < nd) { nd = d; near = l; } }
   const where = tr ? tr.name : near ? near.name : ""; setText("where", where).classList.toggle("hidden", !where);
   const sledBtn = canReturnHere() ? "sledReturn" : canRentSled() ? "sledRent" : ""; if (sledBtn !== ui.sled) { ui.sled = sledBtn; $("btnSled").classList.toggle("hidden", !sledBtn); if (sledBtn) $("btnSled").lastChild.textContent = t(`action.${sledBtn}`); }
+  const rankBtn = canSeeRanking(); if (rankBtn !== ui.ranking) { ui.ranking = rankBtn; $("btnRanking").classList.toggle("hidden", !rankBtn); $("btnRanking").lastChild.textContent = t("action.raceRanking"); }
+  const raceBtn = canRace(); if (raceBtn !== ui.race) { ui.race = raceBtn; $("btnRace").classList.toggle("hidden", !raceBtn); $("btnRace").lastChild.textContent = t("action.sledRace"); }
   const sitS = sim.seated ? "stand" : seatsInRange(sim.cur, SEAT_LIST).length ? "sit" : ""; if (sitS !== ui.sit) { ui.sit = sitS; $("btnSit").classList.toggle("hidden", !sitS); if (sitS) $("btnSit").lastChild.textContent = t(`action.${sitS}`); }
   // 간식(마실 것 말고)을 들고 있으면 쓰다듬기 대신 간식 주기
   const pet = !animalNear(PET_RANGE_PX) ? "" : treatIndex(hands) >= 0 ? "feed" : "pet"; if (pet !== ui.pet) { ui.pet = pet; $("btnPet").classList.toggle("hidden", !pet); if (pet) { $("btnPet").firstChild.textContent = pet === "feed" ? "🍪" : "🐾"; $("btnPet").lastChild.textContent = t(`action.${pet}`); } }
@@ -2546,14 +2580,101 @@ function updateUI() {
   const showNames = getSettings().showNicknames;
   placeTag(player, showNames);
   for (const r of remotes.values()) placeTag(r, showNames && !r.hidden, r.hidden);
+  updateRaceHud();
 }
+/** 레이스 시간 m:ss.cc */
+const raceClockText = (ms) => { const sec = Math.max(0, ms) / 1000; return `${Math.floor(sec / 60)}:${(sec % 60).toFixed(2).padStart(5, "0")}`; };
+/**
+ * 레이스 화면 (8-18): 출발선에 서면 머리 위 시작 버튼, 누르면 가운데 큰 3·2·1 → 출발!, 화면 위 시간 (서버 출발 틱부터),
+ * 완주면 완주! + 기록, 실패면 실패! (잠시 뒤 서버가 레이스 버튼을 누른 대여소로 돌려보낸다)
+ */
+function updateRaceHud() {
+  const v = myView(), race = v?.race || "", serverNow = net.clock.toServer(performance.now()) ?? 0, since = serverNow - (v?.raceTick ?? 0) * TICK_MS;
+  let go = race === "ready" && !!player.model;
+  // 이름표(placeTag)와 같은 높이에서 이름표 위로 띄운다
+  if (go) { const [x, y, ok] = project(player.pos, player.model.top + 0.14 + (player.seat ? 0.1 : 0)); go = ok; $("raceGo").style.left = x + "px"; $("raceGo").style.top = y - 24 + "px"; }
+  if (go !== ui.raceGo) { ui.raceGo = go; $("raceGo").classList.toggle("hidden", !go); }
+  const big = race === "countdown" ? String(Math.max(1, ICE_RACE_COUNTDOWN_SEC - Math.floor(since / 1000)))
+    : race === "running" && since < 800 ? t("race.go")
+    : race === "finish" ? `${t("race.finish")}\n${raceClockText(v.raceTime)}`
+    : race === "fail" ? t("race.fail") : "";
+  const kind = race === "finish" ? "win" : race === "fail" ? "lose" : "";
+  if (big !== ui.raceBig || kind !== ui.raceKind) { ui.raceBig = big; ui.raceKind = kind; $("raceBig").textContent = big; $("raceBig").className = `raceBig ${kind}${big ? "" : " hidden"}`; }
+  const clock = race === "running" ? raceClockText(since) : race === "finish" ? raceClockText(v.raceTime) : race === "ready" || race === "countdown" ? raceClockText(0) : "";
+  if (clock !== ui.raceClock) { ui.raceClock = clock; $("raceClock").textContent = clock; $("raceClock").classList.toggle("hidden", !clock); }
+  if (race === "finish" && ui.raceWas !== "finish") openRaceRecord(v.raceTime);
+  ui.raceWas = race;
+}
+/**
+ * 랭킹 등록 창 (8-19): 완주하면 뜬다. 이름은 처음엔 내 닉네임, 바꿀 수 있다 (닉네임 형식 규칙, 내 닉네임은 그대로).
+ * 등록하면 서버가 1인 1기록으로 저장하고 순위를 알려 준다 (RACE_RECORDED). 닫으면 이번 기록은 등록하지 않는다
+ */
+const raceRecord = { busy: false, done: false };
+function raceRecordHint(text, kind = "") { $("raceRecordMsg").textContent = text; $("raceRecordMsg").className = kind; }
+function setRaceRecordLabel() { $("raceRecordGo").disabled = raceRecord.busy; $("raceRecordGo").textContent = t(raceRecord.done ? "race.recordClose" : raceRecord.busy ? "race.recordSaving" : "race.recordGo"); }
+function openRaceRecord(time) {
+  Object.assign(raceRecord, { busy: false, done: false });
+  setText("raceRecordTitle", t("race.recordTitle")); setText("raceRecordLabel", t("race.recordName")); $("raceRecordTime").textContent = raceClockText(time);
+  $("raceRecordNick").value = state.nick; $("raceRecordNick").maxLength = NICKNAME_MAX_LENGTH + 4; $("raceRecordName").classList.remove("hidden");
+  raceRecordHint(t("race.recordHint")); setRaceRecordLabel(); keys.clear();
+  $("raceRecord").classList.remove("hidden");
+}
+function closeRaceRecord() { $("raceRecord").classList.add("hidden"); $("raceRecordNick").blur(); }
+function submitRaceRecord() {
+  if (raceRecord.done) return closeRaceRecord();
+  if (raceRecord.busy) return;
+  const name = normalizeNickname($("raceRecordNick").value), fe = checkNicknameFormat(name);
+  if (fe) { raceRecordHint(t(`error.${fe}`), "bad"); return $("raceRecordNick").focus(); }
+  raceRecord.busy = true; setRaceRecordLabel();
+  send(MSG.sled, { act: "record", name });
+}
+/** 서버 답: 등록됨(순위) 또는 쓸 수 없는 이름 */
+function onRaceRecordNotice(n) {
+  raceRecord.busy = false;
+  if (n.code === "RACE_NAME_BAD") { raceRecordHint(t(`error.${n.error}`), "bad"); $("raceRecordNick").focus(); }
+  else {
+    raceRecord.done = true; $("raceRecordName").classList.add("hidden");
+    raceRecordHint(n.race.saved ? t("race.recordRank", { rank: n.race.rank }) : t("race.recordSlower", { best: raceClockText(n.race.best), rank: n.race.rank }), "win");
+  }
+  setRaceRecordLabel();
+}
+/** 랭킹 게시판 창 (8-20): 상위 10명과 내 기록·순위. 열 때마다 서버에서 새로 받는다 */
+let rankingReq = 0;
+async function openRanking() {
+  const req = ++rankingReq, list = $("rankingList");
+  setText("rankingTitle", t("race.rankingTitle")); list.replaceChildren(rankRow(null, t("race.rankingLoading"), "", "empty")); $("rankingMe").replaceChildren(); $("rankingNote").textContent = "";
+  $("ranking").classList.remove("hidden"); keys.clear();
+  let res;
+  try { res = await fetchIceRaceRanking(net.token || undefined); } catch (err) { if (req === rankingReq) list.replaceChildren(rankRow(null, errorMessage(err), "", "empty")); return; }
+  if (req !== rankingReq) return;
+  const mine = (e) => !!res.me && e.rank === res.me.rank && e.name === res.me.name && e.time === res.me.time;
+  list.replaceChildren(...(res.top.length ? res.top.map((e) => rankRow(e.rank, e.name, raceClockText(e.time), mine(e) ? "me" : "")) : [rankRow(null, t("race.rankingEmpty"), "", "empty")]));
+  const me = $("rankingMe");
+  if (res.me) me.replaceChildren(...rankRow(res.me.rank, `${t("race.rankingMe")} · ${res.me.name}`, raceClockText(res.me.time), "").childNodes);
+  else if (net.token) me.replaceChildren(document.createTextNode(t("race.rankingNone")));
+  me.classList.toggle("hidden", !me.childNodes.length);
+  $("rankingNote").textContent = res.total ? t("race.rankingTotal", { total: res.total }) : "";
+}
+const RANK_MEDAL = ["🥇", "🥈", "🥉"];
+function rankRow(rank, name, time, cls) {
+  const li = document.createElement("li"); if (cls) li.className = cls;
+  if (rank != null) { const r = document.createElement("span"); r.className = "rk"; r.textContent = RANK_MEDAL[rank - 1] ?? String(rank); li.append(r); }
+  const n = document.createElement("span"); n.className = "nm"; n.textContent = name; li.append(n);
+  if (time) { const m = document.createElement("span"); m.className = "tm"; m.textContent = time; li.append(m); }
+  return li;
+}
+function closeRanking() { rankingReq++; $("ranking").classList.add("hidden"); }
+$("btnRanking").onclick = openRanking; $("rankingClose").onclick = closeRanking;
+$("ranking").addEventListener("click", (e) => { if (e.target.id === "ranking") closeRanking(); });
+$("raceRecordForm").addEventListener("submit", (e) => { e.preventDefault(); submitRaceRecord(); });
+$("raceRecordClose").onclick = closeRaceRecord;
 function placeTag(c, showName, hideAll = false) {
   if (!c.model) return;
   const [x, y, ok] = project(c.pos, c.model.top + 0.14 + (c.seat ? 0.1 : 0)), far = c !== player && c.pos.distanceTo(camTarget) > 32;
   c.tag.style.display = showName && ok && !far ? "" : "none"; c.bubble.style.display = !hideAll && ok && !far ? "" : "none";
   if (ok) { c.tag.style.left = c.bubble.style.left = x + "px"; c.tag.style.top = y + "px"; c.bubble.style.top = (showName ? y - 22 : y) + "px"; }
 }
-$("btnSled").onclick = sledAction; $("btnShop").onclick = orderHere; $("btnEat").onclick = eat; $("btnSit").onclick = toggleSeat; $("btnPet").onclick = petNearby; $("btnRoll").onclick = rollAction; $("btnTongs").onclick = tongsAction; $("btnCarry").onclick = carryAction; $("btnSnow").onclick = () => { if (canThrow()) return; if (canStamp()) stampDuck(); else scoopSnow(); }; $("btnEmote").onclick = openEmotes; $("menuClose").onclick = closeMenu;
+$("btnSled").onclick = sledAction; $("btnRace").onclick = raceAction; $("raceGo").onclick = () => { if (myView()?.race === "ready") send(MSG.sled, { act: "start" }); }; $("btnShop").onclick = orderHere; $("btnEat").onclick = eat; $("btnSit").onclick = toggleSeat; $("btnPet").onclick = petNearby; $("btnRoll").onclick = rollAction; $("btnTongs").onclick = tongsAction; $("btnCarry").onclick = carryAction; $("btnSnow").onclick = () => { if (canThrow()) return; if (canStamp()) stampDuck(); else scoopSnow(); }; $("btnEmote").onclick = openEmotes; $("menuClose").onclick = closeMenu;
 $("handClose").onclick = closeHandMenu; $("handMenu").addEventListener("click", (e) => { if (e.target.id === "handMenu") closeHandMenu(); });
 $("orderCancel").onclick = () => send(MSG.cancelOrder);
 $("menu").addEventListener("click", (e) => { if (e.target.id === "menu") closeMenu(); });
@@ -2614,9 +2735,10 @@ async function resumeHere() {
     let room;
     try { room = await joinPark(net.token, lookKey(state.look)); }
     catch (err) {
-      if (ACCOUNT_FORM) throw err;
       const res = await guestLogin(); Object.assign(net, { user: res.user, token: res.token });
       room = await joinPark(res.token, lookKey(state.look));
+      state.nick = res.user.nickname; $("tag").textContent = state.nick; profile.nickname = state.nick; saveProfile(profile);
+      if (res.renamedFrom) toast(t("rename.busyOnEnter", { from: res.renamedFrom, nickname: state.nick }), 5000);
     }
     follower.cancel(); pending = afterStand = null; tickAcc = 0;
     attachRoom(room); $("dupLogin").classList.add("hidden");
@@ -2624,21 +2746,68 @@ async function resumeHere() {
 }
 $("dupGo").onclick = () => void resumeHere();
 
-// 설정 (6-5): 닉네임 표시·소리 크기·숨긴 사람 다시 보기 (6-6). 바꾸면 바로 적용되고 브라우저에 저장된다
+// 설정 (6-5): 내 이름 바꾸기·닉네임 표시·소리 크기·숨긴 사람 다시 보기 (6-6). 바꾸면 바로 적용되고 브라우저에 저장된다
 function buildSettings() {
   const s = getSettings(), box = $("settings");
   box.innerHTML = `<header>${t("settings.title")}</header>
+    <div class="srow me"><span></span><button data-act="rename">${t("settings.rename")}</button></div>
     <div class="srow"><span>${t("settings.nicknames")}</span><button data-act="names" class="${s.showNicknames ? "on" : ""}">${t(s.showNicknames ? "settings.on" : "settings.off")}</button></div>
     <div class="srow"><span>${t("settings.volume")}</span><span class="vol"><button data-act="vol-">−</button><b>${Math.round(s.volume * 100)}%</b><button data-act="vol+">+</button></span></div>
     <small>${t("settings.hidden", { count: s.hidden.length })}</small>`;
   if (!s.hidden.length) box.insertAdjacentHTML("beforeend", `<small class="none">${t("settings.hiddenNone")}</small>`);
   for (const n of s.hidden) { const row = document.createElement("div"); row.className = "srow"; row.innerHTML = `<span></span><button>${t("settings.unhide")}</button>`; row.firstChild.textContent = n; row.lastChild.onclick = () => { unhidePlayer(n); buildSettings(); }; box.append(row); }
+  box.querySelector(".me span").textContent = state.nick;
+  box.querySelector('[data-act="rename"]').onclick = () => { closePanels(); openRename(); };
   box.querySelector('[data-act="names"]').onclick = () => { updateSettings({ showNicknames: !s.showNicknames }); buildSettings(); };
   const vol = (d) => { updateSettings({ volume: Math.round(Math.max(0, Math.min(1, s.volume + d)) * 10) / 10 }); applySound(); buildSettings(); };
   box.querySelector('[data-act="vol-"]').onclick = () => vol(-0.1); box.querySelector('[data-act="vol+"]').onclick = () => vol(0.1);
   box.insertAdjacentHTML("beforeend", `<button class="credits">${t("settings.credits")}</button>`); box.lastChild.onclick = () => { closePanels(); openCredits(); };
 }
 $("settingsBtn").onclick = () => { const open = $("settings").classList.contains("hidden"); closePanels(); if (open) { buildSettings(); $("settings").classList.remove("hidden"); } };
+// 이름 바꾸기: 처음엔 랜덤 닉네임으로 들어오고, 원하면 여기서 바꾼다. 다른 계정이 쓰는 이름이면 경고하고 다른 이름을 받는다.
+// 서버가 DB 를 바꾸고 접속 중인 내 캐릭터 이름도 바로 바꾼다 (다른 사람 화면은 상태 동기화로)
+const rename = { busy: false, timer: 0, abort: null };
+function renameHint(text, bad = false) { $("renameMsg").textContent = text; $("renameMsg").classList.toggle("bad", bad); }
+function setRenameLabel() { $("renameGo").disabled = rename.busy; $("renameGo").textContent = t(rename.busy ? "rename.saving" : "rename.save"); }
+function openRename() {
+  setText("renameTitle", t("rename.title")); $("renameCurrent").textContent = t("rename.current", { nickname: state.nick });
+  $("renameNick").value = state.nick; $("renameNick").maxLength = NICKNAME_MAX_LENGTH + 4; renameHint(""); setRenameLabel(); keys.clear();
+  $("rename").classList.remove("hidden"); $("renameNick").focus(); $("renameNick").select();
+}
+function closeRename() { clearTimeout(rename.timer); rename.abort?.abort(); $("rename").classList.add("hidden"); $("renameNick").blur(); }
+/** 입력이 멈추면 형식·중복을 미리 알려 준다 (최종 판단은 서버) */
+function scheduleRenameCheck(delay = 400) {
+  clearTimeout(rename.timer); rename.abort?.abort(); renameHint("");
+  const name = normalizeNickname($("renameNick").value); if (!name) return;
+  rename.timer = setTimeout(async () => {
+    const fe = checkNicknameFormat(name); if (fe) return renameHint(t(`error.${fe}`), true);
+    if (nicknameKey(name) === nicknameKey(state.nick)) return renameHint(name === state.nick ? t("rename.same") : "");
+    rename.abort = new AbortController();
+    try { const { online } = await checkNickname(name, rename.abort.signal); renameHint(online ? t("rename.taken") : t("rename.available"), online); }
+    catch (err) { if (err?.code === "NICKNAME_BANNED") renameHint(t("error.NICKNAME_BANNED"), true); }
+  }, delay);
+}
+async function submitRename() {
+  if (rename.busy) return;
+  const nickname = normalizeNickname($("renameNick").value), fe = checkNicknameFormat(nickname);
+  if (fe) { renameHint(t(`error.${fe}`), true); return $("renameNick").focus(); }
+  if (nickname === state.nick) return closeRename();
+  clearTimeout(rename.timer); rename.abort?.abort(); rename.busy = true; setRenameLabel();
+  try {
+    const res = await changeNickname(net.token, nickname);
+    Object.assign(net, { user: res.user, token: res.token }); state.nick = res.user.nickname; $("tag").textContent = state.nick;
+    profile.nickname = state.nick; saveProfile(profile);
+    closeRename(); toast(t("rename.done", { nickname: state.nick }), 3000);
+  } catch (err) {
+    renameHint(err instanceof ApiFailure && err.code === "NICKNAME_TAKEN" ? t("rename.taken") : errorMessage(err), true);
+    $("renameNick").focus(); $("renameNick").select();
+  } finally { rename.busy = false; setRenameLabel(); }
+}
+$("renameNick").addEventListener("input", () => scheduleRenameCheck());
+$("renameDice").onclick = async () => { try { $("renameNick").value = await fetchRandomNickname(); scheduleRenameCheck(0); } catch { renameHint(t("error.NETWORK"), true); } };
+$("renameForm").addEventListener("submit", (e) => { e.preventDefault(); void submitRename(); });
+$("renameClose").onclick = closeRename;
+$("rename").addEventListener("click", (e) => { if (e.target.id === "rename") closeRename(); });
 // 다른 사람을 누르면 닉네임 + 숨기기 (내 화면에서만 사라짐. 설정에서 다시 볼 수 있다)
 let menuNick = "";
 function openPlayerMenu(nickname, x, y) {
@@ -2681,49 +2850,25 @@ $("helpCredits").onclick = (e) => { e.preventDefault(); openCredits(); };
 // ───────── 입장 (3-6): 인형 고르기 + 로그인(닉네임·PIN) / 처음이에요(가입) → 받은 토큰으로 채널 접속 ─────────
 // 들어온 뒤 '친구' 단추로 다시 열면 모습만 바꾼다 (닉네임은 계정이라 그대로)
 const profile = loadProfile();
-const lobby = { mode: profile.nickname ? "login" : "signup", busy: false, checkTimer: 0, checkAbort: null, signedUp: false };
+const lobby = { busy: false, changing: false };
 state.preset = Math.max(0, DOLL_PICKS.findIndex((p) => dollKind(p.look) === dollKind(state.look)));
 function choosePreset(i) {
   state.preset = (i + DOLL_PICKS.length) % DOLL_PICKS.length; const p = DOLL_PICKS[state.preset];
   for (const b of $("genderTabs").children) b.setAttribute("aria-checked", String(Number(b.dataset.i) === state.preset));
   if (lookKey(p.look) !== lookKey(state.look)) { state.look = { ...p.look }; dressPlayer(); player.hop = 0.45; }
 }
-function setLobbyMode(mode) {
-  if (lobby.busy) return; lobby.mode = mode; lobbyError("");
-  for (const b of document.querySelectorAll("#lobbyTabs button")) b.setAttribute("aria-selected", String(b.dataset.mode === mode));
-  $("nickDice").hidden = mode !== "signup"; $("pin2Row").hidden = mode !== "signup"; $("pin2").value = "";
-  $("pinHint").textContent = mode === "signup" ? t("lobby.pinHintSignup") : ""; $("pin").autocomplete = mode === "signup" ? "new-password" : "current-password";
-  setEnterLabel(); scheduleNickCheck(0);
-}
-const setEnterLabel = () => { $("enter").disabled = lobby.busy; $("enter").textContent = state.mode === "pick" && lobby.changing ? "이 친구로 할게요" : lobby.busy ? t("lobby.entering") : t(lobby.mode === "signup" ? "lobby.signupEnter" : "lobby.enter"); };
-function nickHint(text, bad = false) { $("nickMsg").textContent = text; $("nickMsg").classList.toggle("bad", bad); }
+const setEnterLabel = () => { $("enter").disabled = lobby.busy; $("enter").textContent = state.mode === "pick" && lobby.changing ? "이 친구로 할게요" : lobby.busy ? t("lobby.entering") : t("lobby.enter"); };
 function lobbyError(text) { $("lobbyMsg").textContent = text; }
-/** 입력이 멈추면 형식을 확인하고 서버에 있는 닉네임인지 물어본다. 가입: 이미 있으면 안내. 로그인: 없으면 안내 */
-function scheduleNickCheck(delay = 400) {
-  clearTimeout(lobby.checkTimer); lobby.checkAbort?.abort(); nickHint("");
-  const name = normalizeNickname($("nick").value); $("tag").textContent = name || "나"; if (!name) return;
-  const mode = lobby.mode;
-  lobby.checkTimer = setTimeout(async () => {
-    const fe = checkNicknameFormat(name); if (fe) return nickHint(t(`error.${fe}`), true);
-    lobby.checkAbort = new AbortController();
-    try {
-      const { exists } = await checkNickname(name, lobby.checkAbort.signal);
-      if (mode === "signup") nickHint(exists ? t("error.NICKNAME_TAKEN") : t("lobby.nicknameAvailable"), exists);
-      else if (!exists) nickHint(t("error.NICKNAME_NOT_FOUND"), true);
-    } catch (err) { if (err?.code === "NICKNAME_BANNED") nickHint(t("error.NICKNAME_BANNED"), true); }
-  }, delay);
-}
 function errorMessage(err) {
   if (err?.message === JOIN_ERROR_BANNED) return t("error.BANNED");
   if (!(err instanceof ApiFailure)) { console.warn("[lobby] 채널 접속 실패", err); return t("error.JOIN_FAILED"); }
   if (err.code === "LOCKED") return t("error.LOCKED", { minutes: Math.max(1, Math.ceil((err.detail.retryAfterSec ?? 600) / 60)) });
-  return translate(`error.${err.code}`, { remaining: err.detail.remaining ?? 0 }) ?? t("error.SERVER_ERROR");
+  return translate(`error.${err.code}`) ?? t("error.SERVER_ERROR");
 }
 function openPick(kind) {
   lobby.changing = kind === "change";
   state.mode = "pick"; document.body.classList.add("picking"); $("pick").classList.remove("hidden"); $("lobby").hidden = lobby.changing;
   follower.cancel(); pending = null; keys.clear(); closeMenu(); closeHandMenu(); closePanels(); closeEmotes();
-  if (!lobby.changing && ACCOUNT_FORM) { $("nick").value = profile.nickname || ""; setLobbyMode(lobby.mode); }
   choosePreset(state.preset); setEnterLabel();
 }
 async function enterPark() {
@@ -2732,61 +2877,36 @@ async function enterPark() {
     save(); send(MSG.look, { look: lookKey(state.look) }); return startPlay();
   }
   if (lobby.busy) return;
-  if (!ACCOUNT_FORM) return enterAsGuest();
-  const nickname = normalizeNickname($("nick").value), pin = $("pin").value, fe = checkNicknameFormat(nickname);
-  if (fe) { lobbyError(t(`error.${fe}`)); return $("nick").focus(); }
-  if (!PIN_PATTERN.test(pin)) { lobbyError(t("error.PIN_FORMAT")); return $("pin").focus(); }
-  if (lobby.mode === "signup" && $("pin2").value !== pin) { lobbyError(t("error.PIN_MISMATCH")); return $("pin2").focus(); }
-  lobbyError(""); lobby.busy = true; setEnterLabel(); save();
-  try {
-    // 계정의 2D 외형(성별·얼굴·옷)은 그대로 둔다. 가입할 때는 저장된 값(없으면 기본값)으로 만든다
-    const appearance = { gender: profile.gender, face: profile.face, outfit: profile.outfit };
-    const res = lobby.mode === "signup" ? await signup({ nickname, pin, ...appearance }) : await login({ nickname, pin });
-    lobby.signedUp = res.created;
-    Object.assign(profile, { nickname: res.user.nickname, gender: res.user.gender, face: res.user.face, outfit: res.user.outfit }); saveProfile(profile);
-    const room = await joinPark(res.token, lookKey(state.look));
-    Object.assign(net, { user: res.user, token: res.token }); state.nick = res.user.nickname; $("tag").textContent = state.nick;
-    attachRoom(room);
-  } catch (err) {
-    // 계정은 만들어졌는데 채널 접속만 실패: 다시 시도는 로그인으로 (가입을 또 누르면 '이미 있는 닉네임')
-    lobby.busy = false; if (lobby.signedUp) setLobbyMode("login");
-    lobbyError(errorMessage(err)); setEnterLabel(); $("pin").select(); return;
-  }
-  lobby.busy = false; $("pin").value = $("pin2").value = ""; $("nick").blur(); startPlay();
-  let seen = false; try { seen = !!localStorage.getItem("parkSdHelp"); } catch {}
-  if (!seen) openHelp(); else toast(`${state.nick}, 어서 와요! 바닥을 누르면 걸어요`, 3000);
+  return enterAsGuest();
 }
-// 손님 입장 (ACCOUNT_FORM 이 꺼져 있을 때): 처음엔 무작위 닉네임 + PIN 으로 가입해 이 기기에 기억해 두고, 다음부터는 그걸로 로그인한다.
-// 기억한 계정이 서버에 없거나 PIN 이 맞지 않으면(서버 자료를 지운 경우) 새로 만든다
+// 손님 입장: 처음엔 서버가 랜덤 이름으로 계정을 만들고, 이 기기는 계정 번호 + 비밀값(화면에 안 보임)을 기억해 다음부터 그걸로 들어온다.
+// 기억한 계정이 없거나 맞지 않으면(서버 자료를 지운 경우) 새로 만든다. 기억한 이름을 지금 다른 사람이 쓰고 있으면 서버가 랜덤 이름으로 바꿔 준다 (renamedFrom)
 const GUEST_KEY = "parkGuest";
 async function guestLogin() {
   let g = null; try { g = JSON.parse(localStorage.getItem(GUEST_KEY) || "null"); } catch {}
-  if (g && typeof g.nickname === "string" && PIN_PATTERN.test(String(g.pin))) {
-    try { return await login({ nickname: g.nickname, pin: g.pin }); }
-    catch (err) { if (!(err instanceof ApiFailure) || (err.code !== "NICKNAME_NOT_FOUND" && err.code !== "WRONG_PIN")) throw err; }
-  }
-  const appearance = { gender: profile.gender, face: profile.face, outfit: profile.outfit };
-  for (let tries = 0; ; tries++) {
-    const nickname = await fetchRandomNickname(), pin = String(Math.floor(Math.random() * 10000)).padStart(4, "0");
-    try {
-      const res = await signup({ nickname, pin, ...appearance });
-      try { localStorage.setItem(GUEST_KEY, JSON.stringify({ nickname: res.user.nickname, pin })); } catch {}
-      return res;
-    } catch (err) { if (tries >= 4 || !(err instanceof ApiFailure) || err.code !== "NICKNAME_TAKEN") throw err; }
-  }
+  // 예전 저장값 { nickname, pin } 은 처음 한 번 그대로 보내면 서버가 비밀값을 새로 준다
+  const saved = g && typeof g.secret === "string" && typeof g.userId === "number" ? { userId: g.userId, secret: g.secret }
+    : g && typeof g.nickname === "string" && PIN_PATTERN.test(String(g.pin)) ? { nickname: g.nickname, secret: String(g.pin) } : {};
+  const res = await guestEnter({ ...saved, gender: profile.gender, face: profile.face, outfit: profile.outfit });
+  if (res.secret) try { localStorage.setItem(GUEST_KEY, JSON.stringify({ userId: res.user.userId, secret: res.secret })); } catch {}
+  return res;
 }
 async function enterAsGuest() {
   lobbyError(""); lobby.busy = true; setEnterLabel(); save();
+  let renamedFrom;
   try {
     const res = await guestLogin();
     Object.assign(profile, { nickname: res.user.nickname, gender: res.user.gender, face: res.user.face, outfit: res.user.outfit }); saveProfile(profile);
     const room = await joinPark(res.token, lookKey(state.look));
     Object.assign(net, { user: res.user, token: res.token }); state.nick = res.user.nickname; $("tag").textContent = state.nick;
     attachRoom(room);
+    renamedFrom = res.renamedFrom;
   } catch (err) { lobby.busy = false; lobbyError(errorMessage(err)); setEnterLabel(); return; }
   lobby.busy = false; startPlay();
   let seen = false; try { seen = !!localStorage.getItem("parkSdHelp"); } catch {}
-  if (!seen) openHelp(); else toast(`${state.nick}, 어서 와요! 바닥을 누르면 걸어요`, 3000);
+  if (!seen) openHelp();
+  if (renamedFrom) toast(t("rename.busyOnEnter", { from: renamedFrom, nickname: state.nick }), 5000);
+  else if (seen) toast(`${state.nick}, 어서 와요! 바닥을 누르면 걸어요`, 3000);
 }
 function startPlay() {
   state.mode = "play"; document.body.classList.remove("picking"); $("pick").classList.add("hidden");
@@ -2802,18 +2922,7 @@ function startPlay() {
 }
 $("muteBtn").onclick = () => { updateSettings({ muted: !getSettings().muted }); applySound(); };
 applySound(); void refreshToday(); setInterval(() => void refreshToday(), 60_000);
-for (const b of document.querySelectorAll("#lobbyTabs button")) b.onclick = () => setLobbyMode(b.dataset.mode);
 for (const b of $("genderTabs").children) b.onclick = () => choosePreset(Number(b.dataset.i));
-$("nick").maxLength = NICKNAME_MAX_LENGTH + 4;
-// 닉네임·PIN 입력을 끄면 안내 문구(오류)만 남긴다
-if (!ACCOUNT_FORM) {
-  lobby.mode = "login";
-  for (const el of $("lobby").children) if (el.id !== "lobbyMsg") el.style.display = "none";
-  $("privacy").textContent = "이 기기에 손님 이름을 하나 만들어 기억해요";
-}
-$("nickDice").onclick = async () => { try { $("nick").value = await fetchRandomNickname(); scheduleNickCheck(0); $("pin").focus(); } catch { lobbyError(t("error.NETWORK")); } };
-$("nick").addEventListener("input", () => scheduleNickCheck());
-for (const id of ["pin", "pin2"]) $(id).addEventListener("input", () => ($(id).value = $(id).value.replace(/\D/g, "").slice(0, 4)));
 $("lobbyForm").addEventListener("submit", (e) => { e.preventDefault(); void enterPark(); });
 
 // ───────── 개발용: ?debug=1 오버레이(FPS·좌표·네트워크) + 서버 위치 고스트, F1 막힌 칸·자리·경로 표시 ─────────
@@ -2831,6 +2940,22 @@ function toggleCollisionView() {
   const path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x3080ff })); group.add(path);
   collisionView = { group, path }; scene.add(group);
 }
+// 얼음썰매 레이스 코스 선 (8-16). 처음 보일 때 만든다. 레이스 중(내 race 상태)이면 보이고, 개발용 F2 로도 켜고 끈다.
+// 물길 입구 가로막는 선·물길 화살표는 내 진행 단계(내려갈 때 보라, 올라올 때 연두)만 보인다. 진행 정도는 출발선에 서면 처음부터
+let raceCourse = null, raceField = null, raceCourseDev = false, raceProgress = 0, raceWas = "";
+function updateRaceCourse() {
+  const race = myView()?.race || "", on = !!race || raceCourseDev;
+  if (race && !raceWas) raceProgress = 0;
+  raceWas = race;
+  if (!on && !raceCourse) return;
+  if (!raceCourse) { raceField ??= iceRaceFieldFromTiled(MAP); raceCourse = buildRaceCourse(THREE, world.iceHeightAt, raceField); scene.add(raceCourse.group); }
+  raceCourse.group.visible = on;
+  if (!on) return;
+  const n = raceField.course().points.length;
+  raceProgress = player.sled ? raceField.progress(sim.cur, raceProgress) % n : 0;
+  raceCourse.setPhase(raceField.phaseAt(raceProgress));
+}
+function toggleRaceCourse() { raceCourseDev = !raceCourseDev; }
 function updateDebug(dt) {
   if (collisionView) { const pts = [sim.cur, ...follower.remaining].map((p) => new THREE.Vector3(p.x / 32, heightAt(p.x / 32, p.y / 32) + 0.1, p.y / 32)); collisionView.path.geometry.setFromPoints(pts); }
   if (!DEBUG) return;
@@ -2839,7 +2964,7 @@ function updateDebug(dt) {
   $("debug").textContent = [
     `FPS    ${Math.round(fps)}`, `view   ${innerWidth}x${innerHeight}  dist ${view.distT.toFixed(1)}`,
     `pos    ${sim.cur.x.toFixed(1)}, ${sim.cur.y.toFixed(1)}`, `tile   ${tile.col}, ${tile.row}  ground=${GROUND[tile.row * MW + tile.col]} obstacle=${OBST[tile.row * MW + tile.col]}`,
-    `facing ${sim.facing}${sim.moving ? " (moving)" : ""}${sim.seated ? " (seated)" : ""}`, `path   남은 경유점 ${follower.remaining.length}`, `F1     충돌·경로 표시 ${collisionView ? "켜짐" : "꺼짐"}`,
+    `facing ${sim.facing}${sim.moving ? " (moving)" : ""}${sim.seated ? " (seated)" : ""}`, `path   남은 경유점 ${follower.remaining.length}`, `F1     충돌·경로 표시 ${collisionView ? "켜짐" : "꺼짐"}`, `F2     레이스 코스 선 ${raceCourse?.group.visible ? `켜짐 (${raceField.phaseAt(raceProgress)} ${raceProgress})` : "꺼짐"}`,
     `net    ${net.status} room=${r?.roomId ?? "-"} me=${r?.sessionId ?? "-"}${net.leaveCode !== undefined ? ` (code ${net.leaveCode})` : ""}`,
     `sync   lag=${LAG_MS}ms 대기입력=${net.prediction.pendingCount} 보정=${net.corrections}회 (마지막 ${net.lastCorrection.toFixed(2)}px)`,
     `interp 다른 사람 지연 ${Math.round(net.clock.interpolationDelay)}ms (자동)`,
@@ -2859,7 +2984,7 @@ function renderOthers(now, dt) {
       r.heading = r.heading == null ? s.heading : turn(r.heading, s.heading, dt * 14); }
     r.pos.set(r.px.x / 32, standY(r.px.x / 32, r.px.y / 32, r.sled), r.px.y / 32);
     r.walkT = r.moving ? r.walkT + dt * speedOf(id) / WALK_SPEED : 0; // 무거우면 걸음도 느리게 r.hop = Math.max(0, r.hop - dt);
-    r.hidden = isHidden(r.nickname);
+    r.hidden = isHidden(r.nickname); // 레이스 중에도 서로 보인다 (부딪히지만 않음: othersLatest)
     if (r.model) { r.model.root.visible = !r.hidden; r.shadow.visible = !r.hidden; }
     // 손에 든 간식은 위치처럼 보간할 필요가 없어서 최신 상태를 그대로
     const before = syncHands(r, net.room?.state?.players?.get(id)?.hands); if (!r.hidden) foodFx(r, dt, before);
@@ -2912,6 +3037,7 @@ function update(dt, now, nowMs) {
   if (state.mode === "pick" && !player.act && (pickWave += dt) > 3.2) { pickWave = 0; player.act = { kind: "wave", t: 0 }; }
   syncSeat(); arrivePending(); sendOrderWait(); updateSteer();
   player.sled = myView()?.sled || "";
+  updateRaceCourse();
   { const bt = myView()?.bumpTick ?? 0; if (player.seenBump === undefined) player.seenBump = bt; else if (bt !== player.seenBump) { player.seenBump = bt; if (player.sled) sledBumpFx(player, myView().bumpPower); } }
   placePlayer(tickAcc / TICK_MS);
   if (sim.body) { const a = tickAcc / TICK_MS, d = Math.atan2(Math.sin(sim.body.heading - sim.prevH), Math.cos(sim.body.heading - sim.prevH)); player.heading = sim.prevH + d * a; player.strokeVals = [sim.body.strokeL, sim.body.strokeR, sim.body.strokeB]; }

@@ -18,7 +18,7 @@ function configureReconnection(room: ParkRoom): ParkRoom {
   return room;
 }
 
-/** 로그인(POST /api/login)으로 받은 토큰으로 채널에 들어간다. 서버 onAuth 가 토큰을 검증한다 */
+/** 손님 입장(POST /api/guest)으로 받은 토큰으로 채널에 들어간다. 서버 onAuth 가 토큰을 검증한다 */
 export async function joinPark(token: string, look?: string): Promise<ParkRoom> {
   client.auth.token = token;
   return configureReconnection((await client.joinOrCreate(ROOM_NAME, look ? { look } : {})) as ParkRoom);

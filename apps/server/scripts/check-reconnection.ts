@@ -22,7 +22,7 @@ class TestRoom extends ParkRoom {
 }
 const stats={join(){},leave(){},snack(){}} as unknown as StatsService;
 const server=new Server({transport:new WebSocketTransport({pingInterval:0}),greet:false,gracefullyShutdown:false});
-server.define('reconnect-test',TestRoom,{map:loadParkMap(),stats});
+server.define('reconnect-test',TestRoom,{map:loadParkMap(),stats,races:{submit:async()=>({best:0,rank:1,saved:true})}});
 const transport=server.transport as unknown as {server:{address():{port:number}}};
 const waitFor=async(fn:()=>boolean)=>{for(let i=0;i<200;i++){if(fn())return;await delay(10);}throw Error('Timed out');};
 const ready=async(room:any)=>{await waitFor(()=>!!room.state?.players?.get(room.sessionId));return room;};

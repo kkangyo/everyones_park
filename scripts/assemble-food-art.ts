@@ -1,14 +1,12 @@
 /** Rebuild generated food art: pnpm exec tsx scripts/assemble-food-art.ts */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Canvas, decodePng, encodePng, type RGBA } from "./lib/png";
-import { MENU } from "../packages/shared/src/food";
 
 const root = "docs/food-remake";
 const sources = JSON.parse(readFileSync(`${root}/prompts.json`, "utf8")) as { id: string }[];
 mkdirSync("assets/sprites/food-hd", { recursive: true });
-const preview = new Canvas(768, Math.ceil(sources.length / 3) * 144);
 
-for (const [index, { id }] of sources.entries()) {
+for (const { id } of sources) {
   const src = decodePng(readFileSync(`${root}/sources/${id}.png`)).canvas;
   const cell = src.width / 3;
   // One shared transform for all stages: never independently trim/recenter a bite.
@@ -51,11 +49,6 @@ for (const [index, { id }] of sources.entries()) {
       }
     }
     writeFileSync(`assets/sprites/${size === 12 ? "food" : "food-hd"}/${id}.png`, encodePng(out));
-    if (size === 128) for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++)
-      preview.set((index % 3) * 256 + 64 + x, Math.floor(index / 3) * 144 + y, out.get(x, y));
   }
 }
-writeFileSync(`${root}/preview.png`, encodePng(preview));
-const cards = sources.map(({ id }) => `<article><h2>${MENU.get(id)!.name.ko}</h2><small>기존 · 처음 / 먹는 중 / 거의 다 먹음</small><img class="before" src="before/${id}.png"><small>개선 · 처음 / 먹는 중 / 거의 다 먹음</small><img src="../../assets/sprites/food-hd/${id}.png"><small>게임용 12px · 6배 확대</small><img class="pixel" src="../../assets/sprites/food/${id}.png"></article>`).join("\n");
-writeFileSync(`${root}/review.html`, `<!doctype html><html lang="ko"><meta charset="utf-8"><title>겨울 간식 17종 비교</title><style>body{font:15px system-ui;background:#f5eee4;color:#4b3228;margin:32px}button{padding:10px 18px;border-radius:12px;border:1px solid #ad947b;background:#fff5e3;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;margin-top:24px}article{background:#fffaf1;border:1px solid #dccbb7;border-radius:20px;padding:18px}h2{font-size:18px}small{display:block;color:#806c5c}img{display:block;width:100%;height:auto;background:repeating-conic-gradient(#ded4c4 0% 25%,#eee6d9 0% 50%) 0 / 16px 16px}.pixel,.before{image-rendering:pixelated}.dark img{background:#28313d}.plain img{background:#fff}</style><h1>겨울 간식 17종</h1><p>음식별 실제 특징과 섭취 3단계. 12px 게임용 시트와 128px 메뉴용 시트를 함께 확인합니다.</p><button onclick="document.body.className=''">체크 배경</button> <button onclick="document.body.className='dark'">어두운 배경</button> <button onclick="document.body.className='plain'">흰 배경</button><div class="grid">${cards}</div></html>`);
-console.log(`Assembled ${sources.length} menus × 3 stages, 12px + 128px; ${root}/review.html`);
+console.log(`Assembled ${sources.length} menus × 3 stages, 12px + 128px`);

@@ -5,11 +5,13 @@ import {
   type ChannelListResponse,
   type PublicStatsResponse,
   type ApiErrorCode,
-  type LoginRequest,
+  type ChangeNicknameResponse,
+  type IceRaceRankingResponse,
+  type GuestLoginRequest,
+  type GuestLoginResponse,
   type LoginResponse,
   type NicknameCheckResponse,
   type RandomNicknameResponse,
-  type SignupRequest,
 } from "@park/shared";
 
 /** API 실패. code 로 i18n 문구를 찾는다 (NETWORK: 서버에 닿지 못함) */
@@ -41,12 +43,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-export function login(req: LoginRequest): Promise<LoginResponse> {
-  return request(API.login, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) });
-}
-
-export function signup(req: SignupRequest): Promise<LoginResponse> {
-  return request(API.signup, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) });
+export function guestEnter(req: GuestLoginRequest): Promise<GuestLoginResponse> {
+  return request(API.guest, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) });
 }
 
 export async function fetchRandomNickname(): Promise<string> {
@@ -63,4 +61,18 @@ export function fetchStatsToday(): Promise<PublicStatsResponse> {
 
 export async function checkNickname(nickname: string, signal?: AbortSignal): Promise<NicknameCheckResponse> {
   return request(`${API.checkNickname}?name=${encodeURIComponent(nickname)}`, signal ? { signal } : undefined);
+}
+
+/** 설정창 이름 바꾸기. 새 닉네임이 든 토큰을 돌려준다 */
+export function changeNickname(token: string, nickname: string): Promise<ChangeNicknameResponse> {
+  return request(API.changeNickname, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ nickname }),
+  });
+}
+
+/** 얼음썰매 레이스 랭킹 게시판 (8-20). 토큰을 주면 내 기록도 */
+export function fetchIceRaceRanking(token?: string): Promise<IceRaceRankingResponse> {
+  return request(API.iceRaceRanking, token ? { headers: { authorization: `Bearer ${token}` } } : undefined);
 }

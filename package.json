@@ -32,7 +32,8 @@
     "gen:emote": "tsx scripts/gen-placeholder-emotes.ts",
     "gen:sound": "tsx scripts/gen-sounds.ts",
     "check:food-hands": "tsx scripts/check-food-hands.ts",
-    "check:seats": "tsx scripts/check-park-seats.ts"
+    "check:seats": "tsx scripts/check-park-seats.ts",
+    "check:ice-race": "tsx scripts/check-ice-race.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

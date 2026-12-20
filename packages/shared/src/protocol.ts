@@ -96,7 +96,10 @@ export interface SnowMessage {
 
 /** 썰매 (8-13). rent = 카운터 앞에서 빌려 그 연못 얼음 위에 앉기, return = 대여소 가까운 얼음에서 내려 카운터 앞에 서기 */
 export interface SledMessage {
-  act: "rent" | "return";
+  /** race = 어느 대여소에서든 썰매를 빌려 레이스 출발선에 선다 (8-17), start = 출발선에서 3·2·1 시작 (8-18), record = 방금 완주한 기록을 랭킹에 등록 (8-19) */
+  act: "rent" | "return" | "race" | "start" | "record";
+  /** record: 랭킹에 보일 이름 (닉네임 형식 규칙) */
+  name?: string;
 }
 
 export interface SitMessage {
@@ -119,6 +122,8 @@ export interface SitMessage {
  * - SNOW_TONGS_EDGE: 눈오리 집게를 놀이마당 밖으로 가져갈 수 없어서 내려놓음 (머리 위 말풍선)
  * - SNOW_DUCK_BLOCKED: 발 앞이 장애물·놀이마당 밖이거나 다른 눈오리와 너무 붙어서 눈오리를 찍지 못함 (머리 위 말풍선)
  * - SLED_HANDS_BUSY: 간식·눈덩이·집게를 들고 있어서 썰매(꼬챙이)를 빌리지 못함 (머리 위 말풍선)
+ * - RACE_RECORDED: 레이스 기록을 랭킹에 등록함 (race 에 순위·최고 기록. 랭킹 등록 창)
+ * - RACE_NAME_BAD: 랭킹 이름이 형식에 맞지 않거나 쓸 수 없는 말 (error 에 까닭. 랭킹 등록 창)
  */
 export type NoticeCode =
   | "HANDS_FULL"
@@ -135,12 +140,18 @@ export type NoticeCode =
   | "SNOW_CARRY_EDGE"
   | "SNOW_TONGS_EDGE"
   | "SNOW_DUCK_BLOCKED"
-  | "SLED_HANDS_BUSY";
+  | "SLED_HANDS_BUSY"
+  | "RACE_RECORDED"
+  | "RACE_NAME_BAD";
 
 export interface NoticeMessage {
   code: NoticeCode;
   /** 관련된 메뉴 id */
   item?: string;
+  /** RACE_RECORDED: 이번 기록·내 최고 기록(ms), 최고 기록의 순위(1부터), 이번 기록이 최고 기록이 됐는지 */
+  race?: { time: number; best: number; rank: number; saved: boolean };
+  /** RACE_NAME_BAD: NICKNAME_LENGTH | NICKNAME_CHARS | NICKNAME_BANNED */
+  error?: string;
 }
 
 /** 서버가 연결을 끊을 때 쓰는 코드 (웹소켓 4000–4999 는 앱 전용) */
@@ -211,6 +222,12 @@ export interface PlayerView {
   knockdown: boolean;
   /** 타고 있는 썰매의 대여소 id (shared SledRental.id). 안 타면 "" (8-13) */
   sled: string;
+  /** 얼음썰매 레이스 (8-17~, shared ICE_RACE_STATES). "" = 레이스 안 함 */
+  race: string;
+  /** race 가 바뀐 서버 틱 (countdown 이면 3·2·1 시작, running 이면 출발 시각) */
+  raceTick: number;
+  /** 완주 기록 (ms, race = finish 일 때) */
+  raceTime: number;
   /** 썰매 상태 (8-14, shared SledBody): 빠르기(px/초)·앞쪽 각도·도는 빠르기·손마다 밀기 남은 틱. 안 타면 0 */
   vx: number;
   vy: number;
@@ -372,18 +389,20 @@ export interface ParkStateView {
 // ---- HTTP API (계정) ----
 
 export const API = {
-  /** POST LoginRequest → LoginResponse. 이미 있는 계정만 */
-  login: "/api/login",
-  /** POST SignupRequest → LoginResponse. 새 계정만 (만들고 바로 로그인) */
-  signup: "/api/signup",
   /** GET → RandomNicknameResponse */
   randomNickname: "/api/nickname/random",
   /** GET ?name=닉네임 → NicknameCheckResponse */
   checkNickname: "/api/nickname/check",
+  /** POST GuestLoginRequest → GuestLoginResponse. 손님 입장: 브라우저가 기억한 계정으로, 없으면 랜덤 이름으로 새로 만든다 */
+  guest: "/api/guest",
+  /** POST ChangeNicknameRequest (헤더 authorization: Bearer <토큰>) → ChangeNicknameResponse. 설정창의 이름 바꾸기 */
+  changeNickname: "/api/nickname/change",
   /** GET → ChannelListResponse (6-4) */
   channels: "/api/channels",
   /** GET → PublicStatsResponse. 화면의 '오늘의 공원' (7-3) */
   statsToday: "/api/stats/today",
+  /** GET (헤더 authorization: Bearer <토큰> 이면 내 기록도) → IceRaceRankingResponse. 대여소 옆 랭킹 게시판 (8-20) */
+  iceRaceRanking: "/api/ice-race/ranking",
   // 관리자 (7-2, 7-3). 헤더 x-admin-key: <ADMIN_KEY>
   /** POST AdminNoticeRequest → { channels } */
   adminNotice: "/api/admin/notice",
@@ -451,23 +470,6 @@ export interface ChannelListResponse {
   channels: ChannelInfo[];
 }
 
-export interface LoginRequest {
-  nickname: string;
-  pin: string;
-  /** 캐릭터를 바꾸려면 셋 다 보낸다. 없으면 저장된 캐릭터 그대로 */
-  gender?: Gender;
-  face?: string;
-  outfit?: string;
-}
-
-export interface SignupRequest {
-  nickname: string;
-  pin: string;
-  gender: Gender;
-  face: string;
-  outfit: string;
-}
-
 /** 로그인한 사람 (토큰 안에도 같은 정보가 들어 있다) */
 export interface AuthUser extends Appearance {
   userId: number;
@@ -487,29 +489,71 @@ export interface RandomNicknameResponse {
 }
 
 export interface NicknameCheckResponse {
-  /** 이미 있는 닉네임 (= PIN 을 넣으면 로그인) */
-  exists: boolean;
+  /** 지금 접속한 사람 중에 이 닉네임이 있다 (이름 바꾸기 중복 안내) */
+  online: boolean;
+}
+
+export interface GuestLoginRequest {
+  /** 브라우저가 기억한 계정. 없으면 새로 만든다 */
+  userId?: number;
+  secret?: string;
+  /** 예전 브라우저 저장값 (이름 + PIN). 처음 한 번 userId·secret 으로 바꾼다 */
+  nickname?: string;
+  gender?: Gender;
+  face?: string;
+  outfit?: string;
+}
+
+export interface GuestLoginResponse extends LoginResponse {
+  /** 새로 만들었거나 바꾼 비밀값. 왔으면 userId 와 함께 브라우저에 기억한다 */
+  secret?: string;
+  /** 기억한 이름을 지금 다른 사람이 접속해서 쓰고 있어 랜덤 이름으로 바꿨을 때, 원래 이름 */
+  renamedFrom?: string;
+}
+
+export interface ChangeNicknameRequest {
+  nickname: string;
+}
+
+/** 얼음썰매 레이스 랭킹 한 줄 (8-20). time 은 ms */
+export interface IceRaceRankEntry {
+  rank: number;
+  name: string;
+  time: number;
+}
+
+export interface IceRaceRankingResponse {
+  /** 1위부터 ICE_RACE_RANKING_TOP 명 */
+  top: IceRaceRankEntry[];
+  /** 내 기록 (로그인 토큰이 없거나 기록이 없으면 null) */
+  me: IceRaceRankEntry | null;
+  /** 기록을 남긴 사람 수 */
+  total: number;
+}
+
+/** 랭킹 게시판에 보이는 사람 수 */
+export const ICE_RACE_RANKING_TOP = 10;
+
+export interface ChangeNicknameResponse {
+  /** 새 닉네임이 들어간 토큰 (다시 연결할 때 쓴다) */
+  token: string;
+  user: AuthUser;
 }
 
 /** API 오류 코드. 화면에 보이는 문구는 클라이언트 i18n 에서 코드로 찾는다 */
 export type ApiErrorCode =
   | NicknameFormatError
   | "NICKNAME_BANNED"
-  /** 가입: 이미 있는 닉네임 */
+  /** 이름 바꾸기: 지금 접속한 다른 사람이 쓰는 닉네임 */
   | "NICKNAME_TAKEN"
-  /** 로그인: 없는 닉네임 */
-  | "NICKNAME_NOT_FOUND"
-  | "PIN_FORMAT"
-  | "APPEARANCE_INVALID"
-  | "WRONG_PIN"
+  /** 토큰이 없거나 만료됨 */
+  | "UNAUTHORIZED"
   | "LOCKED"
   | "BAD_REQUEST"
   | "SERVER_ERROR";
 
 export interface ApiError {
   error: ApiErrorCode;
-  /** WRONG_PIN: 잠기기 전까지 남은 기회 */
-  remaining?: number;
   /** LOCKED: 다시 시도할 수 있을 때까지 남은 시간(초) */
   retryAfterSec?: number;
 }

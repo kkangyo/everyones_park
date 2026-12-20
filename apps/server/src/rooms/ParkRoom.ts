@@ -30,6 +30,7 @@ import {
 import { verifyToken } from "../auth/token";
 import { config } from "../config";
 import { createLogger } from "../logger";
+import type { RaceRepo } from "../db";
 import type { ParkMap } from "../map";
 import { ParkState, PlayerState } from "../schema/ParkState";
 import { DogSystem } from "../systems/dogs";
@@ -110,6 +111,30 @@ export function kick(nickname: string, banMinutes: number): boolean {
   return kicked;
 }
 
+/**
+ * userId → 바꾼 닉네임. 바꾸기 전에 받은 토큰으로 다시 들어와도 새 이름으로 보이게 (서버를 다시 켜면 비워진다.
+ * 그때는 토큰 만료까지 예전 이름이 보일 수 있지만, 이름을 바꾼 창은 새 토큰을 쓴다)
+ */
+const renamedByUser = new Map<number, string>();
+
+/** 설정창 이름 바꾸기 (POST /api/nickname/change): 접속 중이면 머리 위 이름을 바로 바꾼다 */
+export function renamePlayer(userId: number, nickname: string): void {
+  renamedByUser.set(userId, nickname);
+  const client = activeByUser.get(userId);
+  if (!client?.auth) return;
+  client.auth.nickname = nickname;
+  for (const room of openRooms) {
+    const player = room.state.players.get(client.sessionId);
+    if (player) player.nickname = nickname;
+  }
+}
+
+/** 지금 접속한 사람(다시 연결을 기다리는 사람 포함) 중 이 닉네임 키를 쓰는 계정. 없으면 undefined */
+export function onlineNicknameOwner(key: string): number | undefined {
+  for (const [userId, client] of activeByUser) if (client.auth && nicknameKey(client.auth.nickname) === key) return userId;
+  return undefined;
+}
+
 /** 지금 접속 중인 사람 수 (모든 채널) */
 export function onlineCount(): number {
   return activeByUser.size;
@@ -143,6 +168,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private snow!: SnowSystem;
   private sleds!: SledSystem;
   private stats!: StatsService;
+  private races!: RaceRepo;
   /** 요청 횟수 제한 (7-1). 넘치면 버리고 로그 */
   private readonly limiter = new RateLimiter((sessionId, type, count) => {
     const nickname = this.state.players.get(sessionId)?.nickname ?? "?";
@@ -156,9 +182,10 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private tickAccMs = 0;
   private lastAdvanceAt = performance.now();
 
-  onCreate(options: { map: ParkMap; stats: StatsService }): void {
+  onCreate(options: { map: ParkMap; stats: StatsService; races: RaceRepo }): void {
     this.map = options.map;
     this.stats = options.stats;
+    this.races = options.races;
     openRooms.add(this);
     this.maxClients = config.maxClients;
     this.state.channel = takeChannelNumber();
@@ -226,7 +253,8 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     });
 
     // 얼어붙은 호수 썰매 (8-13)
-    this.sleds = new SledSystem(this.state, this.map.sledRentals, this.map.sledGrids, (sessionId, msg) => this.notify(sessionId, msg));
+    this.sleds = new SledSystem(this.state, this.map.sledRentals, this.map.sledGrids, this.map.iceRace, (sessionId, msg) => this.notify(sessionId, msg),
+      (sessionId, time, name) => this.recordRace(sessionId, time, name));
     this.on(MSG.sled, (client, message) =>
       this.sleds.handle(client.sessionId, message, (player) => this.seats.isSeated(player) || this.snow.isDizzy(player)));
 
@@ -246,12 +274,14 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   }
 
   /**
-   * 입장 전 인증 (3-5). POST /api/login 이 발급한 토큰만 받는다. 실패하면 클라이언트 joinOrCreate 가 오류로 끝난다.
+   * 입장 전 인증 (3-5). POST /api/guest 가 발급한 토큰만 받는다. 실패하면 클라이언트 joinOrCreate 가 오류로 끝난다.
    * 돌려준 값은 onJoin 에서 client.auth 로 읽는다
    */
   static async onAuth(token: string | undefined, _options: unknown, context: AuthContext): Promise<AuthUser | null> {
     const user = verifyToken(token);
     if (!user) log.info(`auth rejected from ${context.ip ?? "?"}`);
+    const renamed = user ? renamedByUser.get(user.userId) : undefined;
+    if (renamed !== undefined) user!.nickname = renamed;
     const until = user ? bannedUntil.get(user.userId) : undefined;
     if (until !== undefined) {
       if (until > Date.now()) throw new ServerError(403, JOIN_ERROR_BANNED);
@@ -299,6 +329,9 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     player.dizzyTick = 0;
     player.knockdown = false;
     player.sled = "";
+    player.race = "";
+    player.raceTick = 0;
+    player.raceTime = 0;
     this.state.players.set(client.sessionId, player);
     this.inputQueues.set(client.sessionId, []);
     this.inputCredits.set(client.sessionId, 0);
@@ -342,6 +375,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.cats.onLeave(client.sessionId);
     this.dogs.onLeave(client.sessionId);
     this.snow.onLeave(client.sessionId);
+    this.sleds.leave(client.sessionId);
     const player = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
     this.inputQueues.delete(client.sessionId);
@@ -406,6 +440,17 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.cats.tick(this.state.tick);
     this.dogs.tick(this.state.tick);
     this.snow.tick(this.state.tick);
+    this.sleds.tick(this.state.tick);
+  }
+
+  /** 얼음썰매 레이스 완주 기록을 계정의 랭킹 기록으로 (8-19). 손님 계정이 없으면(테스트) 버린다 */
+  private recordRace(sessionId: string, time: number, name: string): void {
+    const userId = this.clients.get(sessionId)?.auth?.userId;
+    if (userId === undefined) return;
+    this.races.submit(userId, name, time, Date.now()).then(
+      (r) => { this.notify(sessionId, { code: "RACE_RECORDED", race: { time, ...r } }); log.info(`ice race #${userId} "${name}" ${time}ms → best ${r.best}ms rank ${r.rank}`); },
+      (err) => log.error(`ice race record #${userId}: ${String(err)}`),
+    );
   }
 
   /** 한 사람에게만 보내는 알림 (주문 결과 등) */
@@ -428,7 +473,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       return;
     }
     if (this.sleds.isRiding(player)) {
-      this.sleds.ride(player, input, this.map.grid, this.state.tick);
+      this.sleds.ride(sessionId, player, input, this.map.grid, this.state.tick);
       player.seq = input.seq;
       return;
     }

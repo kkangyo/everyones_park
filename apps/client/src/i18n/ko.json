@@ -1,26 +1,19 @@
 {
   "lobby": {
-    "nicknameAvailable": "쓸 수 있는 닉네임이에요",
-    "pinHintSignup": "로그인할 때 필요해요. 잊지 않게 기억해 주세요",
     "enter": "공원 들어가기",
-    "signupEnter": "만들고 들어가기",
     "entering": "들어가는 중…"
   },
   "error": {
     "NICKNAME_LENGTH": "닉네임은 2–10자로 정해 주세요",
     "NICKNAME_CHARS": "닉네임은 한글·영문·숫자·띄어쓰기만 쓸 수 있어요",
     "NICKNAME_BANNED": "쓸 수 없는 닉네임이에요. 다른 닉네임을 골라 주세요",
-    "PIN_FORMAT": "PIN은 숫자 4자리예요",
-    "APPEARANCE_INVALID": "캐릭터를 다시 골라 주세요",
-    "WRONG_PIN": "PIN이 맞지 않아요 (남은 기회 {remaining}번)",
-    "LOCKED": "여러 번 틀려서 잠시 잠겼어요. {minutes}분 뒤에 다시 시도해 주세요",
+    "LOCKED": "잘못된 입장 요청이 많아 잠시 막았어요. {minutes}분 뒤에 다시 시도해 주세요",
     "BAD_REQUEST": "요청이 올바르지 않아요",
+    "UNAUTHORIZED": "접속이 만료됐어요. 새로고침해 주세요",
     "SERVER_ERROR": "서버에 문제가 생겼어요. 잠시 뒤에 다시 시도해 주세요",
     "NETWORK": "서버에 연결할 수 없어요. 잠시 뒤에 다시 시도해 주세요",
     "JOIN_FAILED": "공원에 들어가지 못했어요. 다시 시도해 주세요",
-    "NICKNAME_TAKEN": "이미 있는 닉네임이에요. 내 닉네임이면 '로그인'에서 들어가 주세요",
-    "NICKNAME_NOT_FOUND": "없는 닉네임이에요. 처음이면 '처음이에요'에서 만들어 주세요",
-    "PIN_MISMATCH": "두 PIN이 서로 달라요",
+    "NICKNAME_TAKEN": "지금 공원에서 누가 쓰고 있는 닉네임이에요. 다른 닉네임을 골라 주세요",
     "BANNED": "관리자가 잠시 입장을 막았어요. 나중에 다시 와 주세요"
   },
   "dup": {
@@ -55,7 +48,19 @@
     "hidden": "숨긴 사람 ({count}명)",
     "hiddenNone": "숨긴 사람이 없어요",
     "unhide": "다시 보기",
-    "credits": "음악 · 저작자 표기"
+    "credits": "음악 · 저작자 표기",
+    "rename": "이름 바꾸기"
+  },
+  "rename": {
+    "title": "이름 바꾸기",
+    "current": "지금 이름: {nickname}",
+    "save": "이 이름으로 할게요",
+    "saving": "바꾸는 중…",
+    "available": "쓸 수 있는 이름이에요",
+    "same": "지금 쓰고 있는 이름이에요",
+    "taken": "⚠️ 이미 누군가 쓰고 있는 이름이에요. 다른 이름으로 해 주세요",
+    "done": "이제 '{nickname}'(으)로 불러요",
+    "busyOnEnter": "'{from}' 이름을 지금 다른 사람이 쓰고 있어서 '{nickname}'(으)로 들어왔어요. 설정에서 바꿀 수 있어요"
   },
   "credits": {
     "title": "크레딧",
@@ -138,6 +143,25 @@
   "move": {
     "blocked": "거기는 갈 수 없어요"
   },
+  "race": {
+    "go": "출발!",
+    "finish": "완주!",
+    "fail": "실패!",
+    "recordTitle": "🏆 랭킹 등록",
+    "recordName": "이름",
+    "recordHint": "랭킹에 보일 이름이에요. 바꿔도 내 닉네임은 그대로예요",
+    "recordGo": "랭킹에 등록",
+    "recordSaving": "등록하는 중…",
+    "recordRank": "🎉 {rank}위에 올랐어요!",
+    "recordSlower": "내 최고 기록 {best}({rank}위)이 더 빨라서 기록은 그대로, 이름만 바꿨어요",
+    "recordClose": "닫기",
+    "rankingTitle": "🏆 얼음썰매 레이스 랭킹",
+    "rankingEmpty": "아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!",
+    "rankingMe": "내 기록",
+    "rankingNone": "아직 내 기록이 없어요. 레이스를 완주하면 올라가요",
+    "rankingTotal": "기록을 남긴 사람 {total}명 · 한 사람에 가장 빠른 기록 하나",
+    "rankingLoading": "불러오는 중…"
+  },
   "action": {
     "order": "주문",
     "sit": "앉기",
@@ -158,6 +182,8 @@
     "dropTongs": "집게 내려놓기",
     "duck": "눈오리 찍기",
     "sledRent": "썰매 타기",
+    "sledRace": "레이스",
+    "raceRanking": "랭킹",
     "sledReturn": "내리기"
   }
 }

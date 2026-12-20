@@ -24,7 +24,7 @@ class TestRoom extends ParkRoom {
 const stats={join(){},leave(){},snack(){}} as unknown as StatsService;
 const map=loadParkMap();
 const server=new Server({transport:new WebSocketTransport({pingInterval:0}),greet:false,gracefullyShutdown:false});
-server.define('snow-test',TestRoom,{map,stats});
+server.define('snow-test',TestRoom,{map,stats,races:{submit:async()=>({best:0,rank:1,saved:true})}});
 const transport=server.transport as unknown as {server:{address():{port:number}}};
 const waitFor=async(fn:()=>boolean,ms=20000)=>{for(let i=0;i<ms/10;i++){if(fn())return;await delay(10);}throw Error('Timed out');};
 const PATH_STEP=4,flightTicks=(b:{range:number,flight:number},d:number)=>d/b.range*b.flight*TICK_RATE;
