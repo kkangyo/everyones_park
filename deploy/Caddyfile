@@ -25,6 +25,14 @@
 	handle /health {
 		reverse_proxy {$GAME_SERVER}
 	}
+	# 8-16 에서 없앤 옛 입장 API. 캐시된 옛 페이지만 부른다 → 브라우저 캐시를 비우게 해서, 다음 새로고침에 새 페이지를 받게 한다
+	@oldEntryApi path /api/login /api/signup
+	handle @oldEntryApi {
+		header Clear-Site-Data "\"cache\""
+		header Cache-Control "no-store"
+		header Content-Type "application/json"
+		respond `{"error":"BAD_REQUEST"}` 410
+	}
 	handle /api/* {
 		reverse_proxy {$GAME_SERVER}
 	}
@@ -33,6 +41,8 @@
 		root * {$CLIENT_DIST}
 		# 빌드할 때 파일 이름에 해시가 붙는 JS 는 오래 캐시, 페이지는 매번 확인
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		# 주소창의 "/" 도 index.html 이다. 빠뜨리면 브라우저가 옛 페이지를 멋대로 캐시해서, 배포 뒤에도 옛 JS 로 옛 API 를 부른다
+		header / Cache-Control "no-cache"
 		header /index.html Cache-Control "no-cache"
 		# 3D 미리보기(dist/park3d/)는 파일 이름에 해시가 없어서, 고친 뒤 옛 파일이 남지 않게 매번 확인
 		header /park3d/* Cache-Control "no-cache"
