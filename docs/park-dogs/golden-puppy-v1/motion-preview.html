@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아기 골든 리트리버 · 동작 검토</title>
+<style>body{margin:0;background:#e9e3dd;color:#514337;font:15px system-ui}canvas{display:block;touch-action:none}aside{position:absolute;top:20px;left:24px;pointer-events:none}h1{font-size:21px;margin:0 0 8px}p{margin:5px 0}#status{position:absolute;bottom:20px;left:24px}</style>
+<aside><h1>아기 골든 리트리버 · 동작 검토</h1><p>드래그해서 회전 · 휠로 확대</p><p>걷기 · 뛰기 · 먹기 · 앉기 · 쓰다듬기</p></aside><nav id="controls" style="position:absolute;bottom:60px;left:24px;display:flex;gap:10px;align-items:center"><select id="action" aria-label="동작"></select><button id="pause">일시정지</button><button id="blink">눈 깜박임 확인</button></nav><div id="status">모델을 불러오는 중…</div>
+<script src="../../../apps/client/park3d/three.min.js"></script>
+<script src="../../../apps/client/park3d/GLTFLoader.js"></script>
+<script src="../../../apps/client/park3d/meshopt_decoder.js"></script>
+<script>
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xe9e3dd);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=THREE.sRGBEncoding;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8e8073,0.85));
+const sun=new THREE.DirectionalLight(0xfff4e7,0.9);sun.position.set(-3,5,4);scene.add(sun);
+const fill=new THREE.DirectionalLight(0xe5efff,0.4);fill.position.set(4,2,-3);scene.add(fill);
+const camera=new THREE.PerspectiveCamera(35,1,0.01,100);let yaw=0.2,pitch=0.12,distance=2.7;let mixer,active,clips,blinkAction,clock=new THREE.Clock();
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+let drag=null;renderer.domElement.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*0.008;pitch=Math.max(-0.2,Math.min(1.2,pitch+(e.clientY-drag[1])*0.006));drag=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('pointerup',()=>drag=null);renderer.domElement.addEventListener('pointercancel',()=>drag=null);
+renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();distance=Math.max(1.3,Math.min(6,distance*Math.exp(e.deltaY*0.001)))},{passive:false});
+new THREE.GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('../../../assets/models/dog-golden-puppy-animated-v1.glb',gltf=>{
+ const model=gltf.scene;const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());const scale=1/Math.max(size.x,size.y,size.z);model.scale.setScalar(scale);model.position.copy(center).multiplyScalar(-scale);scene.add(model);
+ let triangles=0;model.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3});
+ window.modelReport={triangles,animations:gltf.animations.map(a=>a.name),skins:0,morphTargets:[]};model.traverse(o=>{if(o.isSkinnedMesh)window.modelReport.skins++;if(o.morphTargetDictionary)window.modelReport.morphTargets.push(o.morphTargetDictionary)});
+
+ mixer=new THREE.AnimationMixer(model);clips=gltf.animations;const select=document.querySelector('#action');
+ const labels={stand:'서 있기',walk:'걷기',run:'뛰기',eat:'먹기',sit:'앉기',petted:'쓰다듬 받기',wag:'꼬리 흔들기',curl:'누워 쉬기',sleep:'잠자기',bark:'짖기',paw:'앞발 인사',sniff:'냄새 맡기',playBow:'놀자 자세',stretch:'기지개'};
+ for(const clip of clips.filter(c=>c.name!=='blink')){const o=document.createElement('option');o.value=clip.name;o.textContent=labels[clip.name]||clip.name;select.appendChild(o)}
+ window.setAction=(name,time=0)=>{if(active)active.stop();model.traverse(o=>{if(o.morphTargetDictionary?.Chew!==undefined)o.morphTargetInfluences[o.morphTargetDictionary.Chew]=0});const clip=clips.find(c=>c.name===name);if(!clip)throw Error(name);active=mixer.clipAction(clip);active.reset().play();if(blinkAction)blinkAction.enabled=name!=='sleep';mixer.setTime(time);select.value=name;return clip.duration};
+ window.samplePose=(name,time)=>{window.setAction(name,time);renderer.render(scene,camera);model.updateMatrixWorld(true);let low=Infinity,high=-Infinity;const v=new THREE.Vector3();model.traverse(o=>{if(!o.isSkinnedMesh)return;const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);o.boneTransform(i,v);o.localToWorld(v);low=Math.min(low,v.y);high=Math.max(high,v.y)}});const landmarks={};for(const name of ['head','hips','chest','frontFoot.L','frontFoot.R']){const o=model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));landmarks[name]=model.worldToLocal(o.getWorldPosition(new THREE.Vector3())).toArray()}return {low,high,rawLow:(low-model.position.y)/model.scale.y,rawHeight:(high-low)/model.scale.y,landmarks}};
+ window.setView=(angle)=>{yaw=angle};blinkAction=mixer.clipAction(clips.find(c=>c.name==='blink'));blinkAction.play();
+ window.setBlink=(closed)=>{blinkAction.enabled=closed===null&&active?.getClip().name!=='sleep';const value=closed===null&&active?.getClip().name==='sleep'?1:(closed||0);model.traverse(o=>{if(!o.morphTargetDictionary?.Blink100&&o.morphTargetDictionary?.Blink100!==0)return;for(const name of ['Blink25','Blink50','Blink75','Blink100'])o.morphTargetInfluences[o.morphTargetDictionary[name]]=name==='Blink100'?value:0})};
+ let blinkTimer;document.querySelector('#blink').onclick=()=>{window.setBlink(1);clearTimeout(blinkTimer);blinkTimer=setTimeout(()=>window.setBlink(null),400)};
+ window.setAction('stand');select.onchange=()=>window.setAction(select.value);document.querySelector('#pause').onclick=()=>{window.reviewPaused=!window.reviewPaused;document.querySelector('#pause').textContent=window.reviewPaused?'재생':'일시정지'};
+ window.review={model,mixer,clips,scene,renderer,camera,blinkAction};
+ window.bakeGrounding=()=>{window.reviewPaused=true;return clips.filter(c=>c.name!=='blink').map(c=>{const t=c.tracks.find(t=>t.name==='root.position');if(!t)throw Error('Missing root.position');return {name:c.name,times:Array.from(t.times),corrections:Array.from(t.times,time=>{const p=window.samplePose(c.name,time===c.duration?time-1e-6:time);return c.name==='run'?Math.max(0,-p.rawLow):-p.rawLow})}})};
+ document.querySelector('#status').textContent=`${triangles.toLocaleString()} triangles · 동작 검토 단계`;window.modelReady=true;
+},undefined,e=>{document.querySelector('#status').textContent='모델을 불러오지 못했습니다';console.error(e)});
+function frame(){requestAnimationFrame(frame);const dt=clock.getDelta();if(mixer&&!window.reviewPaused)mixer.update(Math.min(dt,.1));camera.position.set(Math.sin(yaw)*Math.cos(pitch)*distance,Math.sin(pitch)*distance,Math.cos(yaw)*Math.cos(pitch)*distance);camera.lookAt(0,0,0);renderer.render(scene,camera)}frame();
+</script>
+</html>

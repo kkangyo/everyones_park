@@ -9,16 +9,20 @@ const CAT_ASSETS = {
   // 텍스처를 쓰는 표준 glTF 재질이라 강아지(dog.js)처럼 sRGB 로 내보낸다
   // 실사 비율이라 SD 고양이보다 날씬하고 머리가 작아, 키는 조금 크더라도 몸통 폭(약 0.31)이 비슷해 보이게 키운다
   // 실사 텍스처라 공원 바닥에 묻혀 보여, SD 인형처럼 검은 외곽선을 두른다
-  ginger: { url: "/models/cat-orange-tabby.glb", scale: 1.55, srgb: true, outline: true },
+  ginger: { url: "/models/cat-orange-tabby.glb?v=loaf-tuck-1", scale: 1.55, srgb: true, outline: true },
+  // 노르웨이 숲(scripts/build-norwegian-forest-cat-assets.mjs): Meshy 사족 리그에 16개 동작·눈 깜박임·입 벌림을 구운 GLB.
+  // 털이 풍성해 몸통 폭이 다른 고양이보다 넓으니, 서 있는 키(약 0.8)를 치즈 태비와 비슷하게 맞춘다. 눈꺼풀은 외곽선에서 뺀다
+  "norwegian-forest": { url: "/models/cat-norwegian-forest.glb?v=loaf-ground-1", scale: 1.15, srgb: true, outline: "Norwegian forest fur", blink: true },
+  "british-shorthair": { url: "/models/cat-british-shorthair.glb?v=loaf-ground-1", scale: 1.1, srgb: true, outline: "British shorthair fur", blink: true },
 };
 
 export async function loadLonghairCats(THREE) {
   const sources = new Map();
-  await Promise.all(Object.entries(CAT_ASSETS).map(async ([coat, { url, srgb }]) => {
+  await Promise.all(Object.entries(CAT_ASSETS).map(async ([coat, { url, srgb, blink }]) => {
     const loader = new THREE.GLTFLoader();
     if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
     const gltf = await loader.loadAsync(url);
-    for (const name of ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop", "hiss", "hissWalk", "hissBackstep", "backstep"]) {
+    for (const name of ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop", "hiss", "hissWalk", "hissBackstep", "backstep", ...(blink ? ["eat", "petted", "blink"] : [])]) {
       if (!gltf.animations.some((clip) => clip.name === name)) throw new Error(`${url}: missing cat animation ${name}`);
     }
     if (srgb) gltf.scene.traverse((mesh) => {
@@ -44,7 +48,10 @@ export async function loadLonghairCats(THREE) {
       const want = CAT_ASSETS[coat].outline;
       if (want) addOutline(THREE, asset, (mesh) => want === true || (mesh.material.name === want && !mesh.name.startsWith("Ear")));
       const mixer = new THREE.AnimationMixer(asset), actions = new Map();
+      let blink = null;
       for (const clip of source.animations) {
+        // 눈 깜박임은 몸 동작과 따로 계속 돈다. 고양이마다 박자가 겹치지 않게 시작점을 흩는다
+        if (clip.name === "blink") { blink = mixer.clipAction(clip); blink.play(); blink.time = Math.random() * clip.duration; continue; }
         const action = mixer.clipAction(clip); action.play(); action.setEffectiveWeight(clip.name === "stand" ? 1 : 0);
         actions.set(clip.name, action);
       }
@@ -58,6 +65,11 @@ export async function loadLonghairCats(THREE) {
           for (const [key, action] of actions) {
             const weight = action.getEffectiveWeight() + ((key === current ? 1 : 0) - action.getEffectiveWeight()) * blend;
             action.enabled = key === current || weight > .0001; action.setEffectiveWeight(weight);
+          }
+          if (blink) {
+            // 잠자기 클립이 눈 감은 자세를 맡는다. 잠드는·깨는 전환 동안 깜박임을 잠자기 비중만큼 줄인다
+            const weight = 1 - (actions.get("sleep")?.getEffectiveWeight() ?? 0);
+            blink.enabled = weight > .0001; blink.setEffectiveWeight(weight);
           }
           mixer.update(dt);
         },

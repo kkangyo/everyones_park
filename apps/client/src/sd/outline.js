@@ -4,14 +4,16 @@
 // 털결로 울퉁불퉁한 표면 골짜기에 껍질이 비치지 않게, 깊이만 카메라 반대쪽(uP)으로 밀어 실루엣 바깥에만 선이 남게 한다
 function outlineMaterial(THREE, skinning) {
   return new THREE.ShaderMaterial({
-    side: THREE.BackSide, skinning, uniforms: { uW: { value: 0.002 }, uP: { value: 0.017 }, uC: { value: new THREE.Color(0x111111) } },
+    side: THREE.BackSide, skinning, morphTargets: true, uniforms: { uW: { value: 0.002 }, uP: { value: 0.017 }, uC: { value: new THREE.Color(0x111111) } },
     vertexShader: `uniform float uW, uP;
+#include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 void main(){
 #include <skinbase_vertex>
 #include <beginnormal_vertex>
 #include <skinnormal_vertex>
 #include <begin_vertex>
+#include <morphtarget_vertex>
 #include <skinning_vertex>
 vec4 vp = modelViewMatrix * vec4(transformed, 1.0); vec4 c = projectionMatrix * vp;
 vec2 d = (normalMatrix * objectNormal).xy; d = length(d) > 1e-5 ? normalize(d) : vec2(0.0); d.x *= projectionMatrix[0][0] / projectionMatrix[1][1];
@@ -35,6 +37,10 @@ function hullGeometry(THREE, geometry) {
   for (let i = 0; i < pos.count; i++) n.copy(sums.get(keys[i])).normalize().toArray(smooth, i * 3);
   const hull = new THREE.BufferGeometry();
   for (const name of ["position", "skinIndex", "skinWeight"]) if (geometry.attributes[name]) hull.setAttribute(name, geometry.attributes[name]);
+  if (geometry.morphAttributes.position) {
+    hull.morphAttributes.position = geometry.morphAttributes.position;
+    hull.morphTargetsRelative = geometry.morphTargetsRelative;
+  }
   hull.setAttribute("normal", new THREE.BufferAttribute(smooth, 3)); hull.setIndex(geometry.index);
   hullGeometries.set(geometry, hull); return hull;
 }
@@ -47,6 +53,7 @@ export function addOutline(THREE, asset, keep) {
   asset.traverse((mesh) => { if (mesh.isMesh && keep(mesh)) list.push(mesh); });
   for (const mesh of list) {
     const geometry = hullGeometry(THREE, mesh.geometry), hull = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(geometry, skinned) : new THREE.Mesh(geometry, plain);
+    if (mesh.morphTargetInfluences) hull.morphTargetInfluences = mesh.morphTargetInfluences;
     if (mesh.isSkinnedMesh) { hull.bind(mesh.skeleton, mesh.bindMatrix); hull.frustumCulled = false; }
     hull.raycast = () => {}; mesh.add(hull);
   }

@@ -3,10 +3,12 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path'), os = require('node:os');
+const outputDir=process.env.PARK_DOG_REVIEW_DIR||path.join(os.tmpdir(),'onepark-dog-game-review');
 const url = process.env.PARK_DOG_TEST_URL;
 if (!url) throw new Error('Set PARK_DOG_TEST_URL to an isolated development server.');
 (async () => {
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}), args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
   const errors = [], failures = [];
   try {
     async function connect(render) {
@@ -32,13 +34,36 @@ if (!url) throw new Error('Set PARK_DOG_TEST_URL to an isolated development serv
       await page.evaluate(async () => { await __park.enterPark(); setInterval(__dogStep, 50); });
       await page.waitForFunction(() => __park.net.status === 'online', null, { timeout: 30000 });
       const clips = await page.evaluate(() => [...__park.animals.values()].filter(a => a.kind === 'dog').map(a => a.model.clips.length));
-      assert.deepEqual(clips, [11, 11, 11, 11]);
+      assert.deepEqual(clips.sort((a,b)=>a-b), [13,13,13,13,15]);
+      const puppy = await page.evaluate(() => {
+        const a=__park.animals.get('dog-golden-puppy');
+        if(!a)throw Error('Missing entrance puppy');
+        const m=a.model, lids=()=>{const values=[];m.asset.traverse(o=>{if(o.morphTargetDictionary?.Blink100!==undefined)values.push(o.morphTargetInfluences[o.morphTargetDictionary.Blink100])});return values};
+        for(let i=0;i<100;i++)m.update('sleep',.05);
+        const sleeping=lids();for(let i=0;i<100;i++)m.update('stand',.05);
+        const awake=lids();
+        const headSamples=[];
+        for(const name of ['stand','sit','walk','run','petted','paw']){
+          for(let i=0;i<120;i++)m.update(name,1/60);
+          m.root.updateMatrixWorld(true);
+          const q=m.head.getWorldQuaternion(new THREE.Quaternion())
+            .premultiply(m.root.getWorldQuaternion(new THREE.Quaternion()).invert());
+          headSamples.push({name,forward:new THREE.Vector3(0,0,1).applyQuaternion(q).toArray()});
+        }
+        return {name:a.name,head:m.head?.name,sleeping,awake,headSamples,distance:Math.hypot(a.px.x-__park.myView().x,a.px.y-__park.myView().y)};
+      });
+      assert.equal(puppy.name,'두부');assert.equal(puppy.head,'head');
+      assert.ok(puppy.distance<250,'puppy must be near the entrance visitor');
+      assert.ok(puppy.sleeping.every(v=>v>.99));assert.ok(puppy.awake.every(v=>v<.01));
+      for(const {name,forward} of puppy.headSamples){
+        assert.ok(Math.abs(forward[0])<.15 && forward[2]>.95,`${name}: puppy must face forward instead of sideways`);
+      }
       if (render) await page.evaluate(() => { __park.view.distT=6; });
       return page;
     }
     const actor = await connect(true), observer = await connect(false);
     assert.equal(await actor.evaluate(() => __park.net.room.roomId), await observer.evaluate(() => __park.net.room.roomId));
-    console.log('✓ Two actual clients joined the same room with all four GLBs');
+    console.log('✓ Two actual clients joined with five dogs, entrance puppy, sleep/wake eyelids and head contact');
     // Walk towards a dog even if it initially greets the other visitor.
     assert.ok(await actor.evaluate(()=>{
       const p=__park.myView(),dogs=[...__park.animals.values()].filter(a=>a.kind==='dog').sort((a,b)=>Math.hypot(a.px.x-p.x,a.px.y-p.y)-Math.hypot(b.px.x-p.x,b.px.y-p.y));
@@ -50,7 +75,7 @@ if (!url) throw new Error('Set PARK_DOG_TEST_URL to an isolated development serv
       console.log('Approach diagnostic',await actor.evaluate(()=>({tick:__park.net.room.state.tick,player:{x:__park.myView().x,y:__park.myView().y},dogs:[...__park.net.room.state.animals].filter(([,a])=>a.kind==='dog').map(([id,a])=>({id,x:a.x,y:a.y,action:a.action,render:__park.animals.get(id).action,px:__park.animals.get(id).px}))})));
       throw error;
     }
-    fs.mkdirSync('docs/park-dogs', { recursive: true });
+    fs.mkdirSync(outputDir, { recursive: true });
 
     const target = await actor.evaluate(() => {
       const p=__park, nearby=[...p.animals].map(([id,a])=>({id,kind:a.kind,d:Math.hypot(a.px.x-p.sim.cur.x,a.px.y-p.sim.cur.y)})).filter(a=>a.d<=44).sort((a,b)=>a.d-b.d);
@@ -78,9 +103,9 @@ if (!url) throw new Error('Set PARK_DOG_TEST_URL to an isolated development serv
     }));
     await actor.waitForFunction(()=>[...__park.animals.values()].some(a=>a.kind==='dog' && Math.hypot(a.px.x-__park.sim.cur.x,a.px.y-__park.sim.cur.y)<44),null,{timeout:30000});
     await actor.evaluate(()=>{__dogStep();__dogDraw();});
-    await actor.screenshot({path:'docs/park-dogs/park-integration-v2.png',timeout:120000});
+    if(process.env.CAPTURE_FRAMES==='1')await actor.screenshot({path:path.join(outputDir,'park-integration.png'),timeout:120000});
     assert.deepEqual(errors,[]);
-    fs.writeFileSync('docs/park-dogs/park-browser-check.json',JSON.stringify({checks:['four GLBs and 44 clips loaded','same room, two clients','approach and raised paw','F-key petting replicated','real walking and player position replication','no page/shader/model/texture errors'],softwarePreview:{pixelRatio:.8,shadows:false}},null,2)+'\n');
+    fs.writeFileSync(path.join(outputDir,'park-browser-check.json'),JSON.stringify({checks:['five GLBs loaded, all 13 game actions','entrance puppy 두부, head contact, sleeping and waking eyelids','same room, two clients','approach and raised paw','F-key petting replicated','real walking and player position replication','no page/shader/model/texture errors'],softwarePreview:{pixelRatio:.8,shadows:false}},null,2)+'\n');
 
   } finally { for(const page of browser.contexts().flatMap(c=>c.pages())) await page.evaluate(()=>__park.net.room?.leave()).catch(()=>{}); await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

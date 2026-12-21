@@ -4,4 +4,5 @@ export const PARK_DOGS = [
   { name: "dog-retriever", kind: "dog", label: "해리", coat: "retriever", col: 35, row: 140, roam: 13, boldness: .9 },
   { name: "dog-corgi", kind: "dog", label: "콩이", coat: "corgi", col: 123, row: 96, roam: 11, boldness: .7 },
   { name: "dog-dalmatian", kind: "dog", label: "점박이", coat: "dalmatian", col: 41, row: 49, roam: 12, boldness: .75 },
+  { name: "dog-golden-puppy", kind: "dog", label: "두부", coat: "golden-puppy", col: 69, row: 161, roam: 5, boldness: .95 },
 ] as const;

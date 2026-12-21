@@ -12,7 +12,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
    return route.fulfill(url.pathname.endsWith('.glb')?{contentType:'model/gltf-binary',body:fs.readFileSync(path.resolve('assets'+url.pathname))}:{contentType:'text/html',body:'<style>body{margin:0;background:#e2dbd5}canvas{display:block}#labels{position:absolute;top:12px;width:100%;display:flex;justify-content:space-around;font:bold 27px Georgia;color:#68492f;letter-spacing:2px}#footer{position:absolute;bottom:8px;width:100%;text-align:center;font:14px sans-serif;color:#62574d}</style><div id="labels"><span>SHIBA</span><span>RETRIEVER</span><span>CORGI</span><span>DALMATIAN</span></div><div id="footer">ACTUAL GLB RENDER &middot; front / side / raised paw &middot; One Park</div>'});
   });
   await page.goto('http://dog-reference.local/');
-  for(const file of ['three.min.js','GLTFLoader.js','SkeletonUtils.js'])await page.addScriptTag({path:path.resolve('apps/client/park3d/'+file)});
+  for(const file of ['three.min.js','GLTFLoader.js','SkeletonUtils.js','meshopt_decoder.js'])await page.addScriptTag({path:path.resolve('apps/client/park3d/'+file)});
   const shared=fs.readFileSync('packages/shared/src/animals.ts','utf8'),coats=shared.match(/export const DOG_COATS = ([\s\S]*?) as const;/)[1],actions=shared.match(/export const DOG_ACTIONS = ([\s\S]*?) as const;/)[1],loader=['outline.js','dog.js'].map(f=>fs.readFileSync('apps/client/src/sd/'+f,'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'')).join('\n');
   await page.addScriptTag({content:`const DOG_COATS=${coats}, DOG_ACTIONS=${actions};${loader};window.ready=loadDogs(THREE);`});
   const result=await page.evaluate(async()=>{

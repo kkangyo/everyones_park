@@ -12,7 +12,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
    return route.fulfill(url.pathname.endsWith('.glb')?{contentType:'model/gltf-binary',body:fs.readFileSync(path.resolve('assets'+url.pathname))}:{contentType:'text/html',body:'<style>body{margin:0;background:#e5e9ef}canvas{display:block}#labels{position:absolute;top:8px;width:100%;display:flex;justify-content:space-around;font:22px sans-serif;color:#334}</style><div id="labels"><span>Shiba</span><span>Retriever</span><span>Corgi</span><span>Dalmatian</span></div>'});
   });
   await page.goto('http://dog-review.local/');
-  for(const f of ['three.min.js','GLTFLoader.js','SkeletonUtils.js']) await page.addScriptTag({path:path.resolve('apps/client/park3d/'+f)});
+  for(const f of ['three.min.js','GLTFLoader.js','SkeletonUtils.js','meshopt_decoder.js']) await page.addScriptTag({path:path.resolve('apps/client/park3d/'+f)});
   const shared=fs.readFileSync('packages/shared/src/animals.ts','utf8'),coats=shared.match(/export const DOG_COATS = ([\s\S]*?) as const;/)[1],actions=shared.match(/export const DOG_ACTIONS = ([\s\S]*?) as const;/)[1];
   const loader=['outline.js','dog.js'].map(f=>fs.readFileSync('apps/client/src/sd/'+f,'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'')).join('\n');
   await page.addScriptTag({content:`const DOG_COATS=${coats}, DOG_ACTIONS=${actions}; ${loader}; window.ready=loadDogs(THREE);`});

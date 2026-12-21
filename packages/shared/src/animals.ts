@@ -16,6 +16,8 @@ export const CAT_COATS = {
   black: { label: "검은 고양이", body: 0x41424e, marking: 0x292a36, bib: 0x535563, pattern: "solid", longhair: false },
   "silver-longhair": { label: "은빛 장모", body: 0xb8c2cf, marking: 0x747f96, bib: 0xf4f2ed, pattern: "tabby", longhair: true },
   "cream-longhair": { label: "크림 장모", body: 0xe4c9a2, marking: 0xbc9870, bib: 0xfff2df, pattern: "solid", longhair: true },
+  "norwegian-forest": { label: "노르웨이 숲", body: 0x9da2b0, marking: 0x60667a, bib: 0xe9eaf0, pattern: "tabby", longhair: true },
+  "british-shorthair": { label: "크림 브리티시 쇼트헤어", body: 0xe9c99a, marking: 0xcda976, bib: 0xf6e8cf, pattern: "solid", longhair: false },
 } as const;
 export type CatCoat = keyof typeof CAT_COATS;
 export function isCatCoat(value: unknown): value is CatCoat {
@@ -27,6 +29,7 @@ export const DOG_COATS = {
   retriever: { label: "골든 리트리버", asset: "/models/dog-retriever.glb" },
   corgi: { label: "웰시 코기", asset: "/models/dog-corgi.glb" },
   dalmatian: { label: "달마시안", asset: "/models/dog-dalmatian.glb" },
+  "golden-puppy": { label: "아기 골든 리트리버", asset: "/models/dog-golden-puppy-animated-v1.glb", scale: 1.5, yaw: .82, headYaw: -.82, blink: true },
 } as const;
 export type DogCoat = keyof typeof DOG_COATS;
 export const DOG_ACTIONS = ["stand", "walk", "run", "sit", "curl", "sleep", "bark", "paw", "sniff", "playBow", "stretch", "eat", "petted"] as const;

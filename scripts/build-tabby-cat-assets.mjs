@@ -150,11 +150,12 @@ const SIT = pose({
   tail: { lift: -1.25, curl: -0.12, sway: 0.9, swayCurl: 0.32 },
   legs: { FR: [0, 0.25, 0], FL: [0, 0.27, 0], BR: [0, -0.42, 1.45], BL: [0, -0.42, 1.45] }, snap: false,
 });
-// 식빵: 배를 땅에 붙이고 앞발은 가슴 밑으로 접어 넣는다
+// 식빵: 배를 땅에 붙이고 앞발은 손목을 뒤로 꺾어(-2.4) 가슴 밑으로 접어 넣는다 (앞발이 가슴 앞으로 나와 보이지 않게).
+// 고개는 하늘을 보지 않고 앞을 보게 살짝 숙인다. 앞발을 더 뒤(z 0.45 이하)로 당기면 팔꿈치가 등 위로 솟는다
 const LOAF = pose({
-  body: { pitch: 0.02, y: -0.37 }, neck: -0.12, head: [0.05, 0, 0],
+  body: { pitch: 0.02, y: -0.37 }, neck: 0.05, head: [0.2, 0, 0],
   tail: { lift: -1.35, curl: -0.08, sway: 1.1, swayCurl: 0.35 },
-  legs: { FR: [0, 0.6, -1.5], FL: [0, 0.62, -1.5], BR: [0, -0.5, 1.45], BL: [0, -0.5, 1.45] }, snap: false,
+  legs: { FR: [0, 0.6, -2.4], FL: [0, 0.62, -2.4], BR: [0, -0.5, 1.45], BL: [0, -0.5, 1.45] }, snap: false,
 });
 const HISS = pose({
   body: { pitch: 0.02, y: 0.04 }, back: [-0.5, 0.3, 0.4], neck: 0.15, head: [-0.25, 0, 0], jaw: 0.45, ears: [0.9, 0.5],
@@ -171,7 +172,7 @@ const CLIPS = {
     legs: gait(t, { len: 0.6, lift: 0.14, duty: 0.42, phases: { BL: 0, BR: 0.08, FL: 0.5, FR: 0.58 } }),
     tail: { lift: -0.9, curl: 0.05, sway: s * 0.08 }, ears: [0.25, 0], snap: true }); }],
   sit: [3.2, (t) => ({ ...SIT, head: [0.15, Math.sin(t * TAU) * 0.12, Math.sin(t * TAU) * 0.08], tail: { ...SIT.tail, swayCurl: 0.32 + Math.sin(t * TAU) * 0.05 } })],
-  loaf: [3.6, (t) => ({ ...LOAF, body: { ...LOAF.body, y: LOAF.body.y + Math.sin(t * TAU) * 0.006 }, head: [0.05 + Math.sin(t * TAU) * 0.03, 0, 0] })],
+  loaf: [3.6, (t) => ({ ...LOAF, body: { ...LOAF.body, y: LOAF.body.y + Math.sin(t * TAU) * 0.006 }, head: [0.2 + Math.sin(t * TAU) * 0.03, 0, 0] })],
   // 자기: 식빵에서 고개를 옆으로 돌려 땅에 묻고 꼬리를 몸에 감는다
   sleep: [4, (t) => ({ ...LOAF, body: { ...LOAF.body, y: -0.39 + Math.sin(t * TAU) * 0.008, roll: 0.06 }, neck: 0.6, neckYaw: 0.7, head: [0.4, 0.3, 0.25], ears: [0.15, 0.1],
     tail: { lift: -1.4, curl: -0.05, sway: 1.25, swayCurl: 0.45 } })],

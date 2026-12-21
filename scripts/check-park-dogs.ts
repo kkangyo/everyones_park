@@ -118,7 +118,12 @@ try {
   }
   assert.ok(welcomed,"실제 지도에서도 처음 온 사람에게 강아지가 쓰다듬기 거리까지 와서 반겨야(폴짝) 함");
   const cats=new CatSystem(world,placements,grid,()=>undefined), pack=new DogSystem(world,placements,grid);
-  assert.equal(placements.filter(p=>p.kind==="dog").length,4);
+  const dogCount=Object.keys(DOG_COATS).length;
+  assert.equal(placements.filter(p=>p.kind==="dog").length,dogCount);
+  const puppy=placements.find(p=>p.coat==="golden-puppy")!;
+  assert.ok(puppy,"입구의 아기 골든 리트리버가 등록되어야 함");
+  const entrance=map.layers.find((l:{name:string})=>l.name==="spawns").objects[0];
+  assert.ok(Math.hypot(puppy.home.x-entrance.x,puppy.home.y-entrance.y)<160,"입장 직후 보이는 거리에 배치");
   const moved=new Set<string>();
   for(let t=1;t<=300*TICK_RATE;t++) {
     cats.tick(t);pack.tick(t);
@@ -128,12 +133,14 @@ try {
       if(Math.hypot(a.x-p.home.x,a.y-p.home.y)>32)moved.add(p.id);
     }
   }
-  assert.equal(moved.size,4);
+  assert.equal(moved.size,dogCount);
   for(const {asset} of Object.values(DOG_COATS)) {
     const data=readFileSync("assets"+asset); assert.equal(data.readUInt32LE(0),0x46546c67);
     const doc=JSON.parse(data.subarray(20,20+data.readUInt32LE(12)).toString());
     for(const image of doc.images ?? []) if(image.uri) assert.ok(readFileSync(resolve(dirname("assets"+asset),image.uri)).byteLength > 0, "GLB가 참조하는 털 텍스처가 함께 있어야 함");
-    assert.deepEqual(doc.animations.map((a:{name:string})=>a.name),[...DOG_ACTIONS]);
+    const clips=doc.animations.map((a:{name:string})=>a.name);
+    for(const action of DOG_ACTIONS)assert.ok(clips.includes(action),`${asset}: missing ${action}`);
+    if(asset.includes('golden-puppy'))assert.ok(clips.includes('blink'),"새 강아지는 독립 눈 깜박임을 포함");
   }
-  console.log("✓ 4종 GLB · 접근/앞발/쓰다듬기/추적 제한/퇴장 · 탐색/짖기/놀이 종료 · 벽 · 하악질 회피 · 합동 수면/기상 · 간식 한 조각씩·놓이면 바닥에서 먹기·따라오기/집 복귀(강아지·고양이) · 자리 분산/정지 동작/벽 너머 접근/수면 방향 · 실제 지도 인사 · 실제 지도 5분 통과");
+  console.log("✓ 5종 GLB · 접근/앞발/쓰다듬기/추적 제한/퇴장 · 탐색/짖기/놀이 종료 · 벽 · 하악질 회피 · 합동 수면/기상 · 간식 한 조각씩·놓이면 바닥에서 먹기·따라오기/집 복귀(강아지·고양이) · 자리 분산/정지 동작/벽 너머 접근/수면 방향 · 실제 지도 인사 · 실제 지도 5분 통과");
 } finally {Math.random=original;}

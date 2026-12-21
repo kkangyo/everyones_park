@@ -1,0 +1,110 @@
+// Locally authored clips for the approved Meshy puppy. No network/API calls.
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+export function addGoldenPuppyPoses(doc, {floatAccessor, weightChannel, bodyNode, lidNode}) {
+  // Use the exact math implementation shipped by the game's renderer.
+  const sandbox={exports:{}};sandbox.module={exports:sandbox.exports};
+  vm.runInNewContext(fs.readFileSync('apps/client/park3d/three.min.js','utf8'),sandbox);
+  const T=sandbox.module.exports, root=doc.getRoot(), skin=bodyNode.getSkin();
+  const joints=skin.listJoints(), objects=new Map(), byName=new Map(), rest=new Map();
+  for(const n of root.listNodes()){
+    const o=new T.Object3D();o.position.fromArray(n.getTranslation());o.quaternion.fromArray(n.getRotation());o.scale.fromArray(n.getScale());
+    objects.set(n,o);byName.set(n.getName(),o);rest.set(n,{p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()});
+  }
+  for(const n of root.listNodes())for(const c of n.listChildren())objects.get(n).add(objects.get(c));
+  const scene=new T.Group();for(const n of root.getDefaultScene().listChildren())scene.add(objects.get(n));
+  const Y=new T.Vector3(0,1,0),X=new T.Vector3(1,0,0),Z=new T.Vector3(0,0,1),TAU=Math.PI*2;
+  const pos=name=>byName.get(name).getWorldPosition(new T.Vector3());
+  scene.updateMatrixWorld(true);
+  const forward=pos('chest').sub(pos('hips'));forward.y=0;forward.normalize();
+  const side=new T.Vector3().crossVectors(Y,forward).normalize();
+  const legs={};
+  for(const [key,front,suffix] of [['FR',true,'R'],['FL',true,'L'],['BR',false,'R'],['BL',false,'L']]){
+    const names=front?[`clavicle.${suffix}`,`frontLwr.${suffix}`,`frontHorselink.${suffix}`]:[`rearUpr.${suffix}`,`rearLwr.${suffix}`,`rearHorselink.${suffix}`];
+    const [a,b,c]=names.map(pos);
+    legs[key]={names,front,target:c.clone(),upper:a.distanceTo(b),lower:b.distanceTo(c),ankleQ:byName.get(names[2]).getWorldQuaternion(new T.Quaternion())};
+  }
+  function setWorldQ(o,q){const parent=o.parent?.getWorldQuaternion(new T.Quaternion())??new T.Quaternion();o.quaternion.copy(parent.invert().multiply(q));scene.updateMatrixWorld(true)}
+  function turn(name,axis,angle){if(!angle)return;const o=byName.get(name),q=o.getWorldQuaternion(new T.Quaternion());setWorldQ(o,new T.Quaternion().setFromAxisAngle(axis,angle).multiply(q))}
+  function translateRoot(v){const o=byName.get('root'),q=o.parent.getWorldQuaternion(new T.Quaternion()).invert();o.position.add(v.clone().applyQuaternion(q));scene.updateMatrixWorld(true)}
+  function rotateToward(name,child,target){const a=pos(name),from=pos(child).sub(a).normalize(),to=target.clone().sub(a).normalize();const q=new T.Quaternion().setFromUnitVectors(from,to);setWorldQ(byName.get(name),q.multiply(byName.get(name).getWorldQuaternion(new T.Quaternion())))}
+  function solveLeg(leg,target){
+    const [u,m,l]=leg.names,a=pos(u),dvec=target.clone().sub(a);
+    const d=Math.max(Math.abs(leg.upper-leg.lower)+.0001,Math.min(leg.upper+leg.lower-.0001,dvec.length()));
+    const dir=dvec.normalize(),pole=forward.clone().multiplyScalar(leg.front?-1:1);
+    pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<1e-8)pole.copy(side);pole.normalize();
+    const cos=Math.max(-1,Math.min(1,(leg.upper**2+d*d-leg.lower**2)/(2*leg.upper*d)));
+    const knee=a.clone().addScaledVector(dir,leg.upper*cos).addScaledVector(pole,leg.upper*Math.sqrt(1-cos*cos));
+    rotateToward(u,m,knee);rotateToward(m,l,a.clone().addScaledVector(dir,d));
+    // Keep paws oriented along their original sole plane after bending legs.
+    setWorldQ(byName.get(l),leg.ankleQ.clone());
+  }
+  const pulse=t=>Math.exp(-(((t-.28)/.075)**2))+Math.exp(-(((t-.65)/.075)**2));
+  const specs={curl:3.6,sleep:4.8,bark:1.2,paw:2.4,sniff:3.2,playBow:2.4,stretch:3};
+  const durations={};
+  for(const [name,duration] of Object.entries(specs)){
+    const frames=Math.round(duration*30),times=[],poses=new Map(joints.map(n=>[n,{rotation:[],translation:[],scale:[]}])) ,mouth=[];
+    for(let f=0;f<=frames;f++){
+      const t=f/frames,phase=TAU*t;
+      for(const [n,o] of objects){const r=rest.get(n);o.position.copy(r.p);o.quaternion.copy(r.q);o.scale.copy(r.s)}
+      scene.updateMatrixWorld(true);
+      const targets=Object.fromEntries(Object.entries(legs).map(([k,l])=>[k,l.target.clone()]));
+      let jaw=0;
+      if(name==='curl'||name==='sleep'){
+        const asleep=name==='sleep';
+        translateRoot(new T.Vector3(0,-.100+(asleep?.0015:.002)*Math.sin(phase),0));
+        turn('spine2',Y,.10);turn('neck1',Y,.12);
+        turn('neck1',X,asleep?.64:.22);turn('neck2',X,asleep?.45:.10);
+        turn('head',X,asleep?.18:-.10);turn('head',Z,asleep?-.10:.02*Math.sin(phase));
+        // 엎드리기: 서 있을 때 발 자리 근처에 두면 네 발이 몸 밑에 모여 웅크려 선 것처럼 보인다.
+        // 앞다리는 어깨에서 앞으로 뻗어 앞발을 바닥에 평평하게 내려놓고(발목 각도는 서기 그대로),
+        // 뒷다리는 엉덩이 바로 밑 조금 바깥에 접어 넣는다. 발 높이는 발바닥이 바닥에 닿는 값(실측)
+        const mid=pos('hips').add(pos('chest')).multiplyScalar(.5);
+        for(const [k,leg] of Object.entries(legs)){
+          const top=pos(leg.names[0]),out=Math.sign(top.clone().sub(mid).dot(side)),t=targets[k].copy(top);
+          if(leg.front){t.y=.058;t.addScaledVector(forward,.12);}
+          else{t.y=.03;t.addScaledVector(forward,-.03).addScaledVector(side,out*.02);}
+        }
+        turn('tail1',Y,-.65);turn('tail2',Y,-.55);turn('tail4',Y,-.35);
+        byName.get('chest').scale.y*=1+.008*Math.sin(phase);
+      }else if(name==='paw'){
+        const lift=(1-Math.cos(phase))*.5;
+        translateRoot(side.clone().multiplyScalar(-.012*lift).add(new T.Vector3(0,-.005*lift,0)));
+        targets.FL.y+=.095*lift;targets.FL.addScaledVector(forward,.026*lift);
+        turn('head',Z,-.10*lift);turn('tail1',Y,.20*Math.sin(phase*2));
+      }else if(name==='sniff'){
+        translateRoot(new T.Vector3(0,-.035,0));turn('spine2',side,.12);
+        turn('neck1',X,.72);turn('neck2',X,.52);turn('head',X,.12+.035*Math.sin(phase*4));
+        turn('head',Y,.10*Math.sin(phase));turn('tail1',Y,.08*Math.sin(phase));
+      }else if(name==='playBow'||name==='stretch'){
+        const amount=name==='stretch'?(1-Math.cos(phase))*.5:1;
+        translateRoot(new T.Vector3(0,.005*amount,0));
+        turn('root',side,.35*amount);turn('spine2',side,.15*amount);
+        turn('neck1',X,.15*amount);turn('head',X,-.18*amount);
+        for(const k of ['FR','FL'])targets[k].addScaledVector(forward,.055*amount);
+        turn('tail1',Y,(name==='stretch'?.10:.25)*Math.sin(phase*2));
+      }else if(name==='bark'){
+        const p=pulse(t);translateRoot(new T.Vector3(0,.006*p,0));
+        turn('spine2',side,-.025*p);turn('neck1',X,-.10);
+        turn('head',X,-.12+.17*p);turn('tail1',Y,.10*Math.sin(phase*2));jaw=.95*p;
+      }
+      scene.updateMatrixWorld(true);
+      for(const [k,leg] of Object.entries(legs))solveLeg(leg,targets[k]);
+      if(name==='paw')turn('frontHorselink.L',side,-.45*(1-Math.cos(phase))*.5);
+      // 접힌 뒷다리의 발등(horselink 아래)을 바닥에 눕힌다. 서기 각도 그대로면 발끝이 바닥을 5cm 뚫는다
+      if(name==='curl'||name==='sleep')for(const leg of Object.values(legs))if(!leg.front)turn(leg.names[2],side,-1.3);
+      for(const n of joints){const o=objects.get(n),p=poses.get(n);p.rotation.push(...o.quaternion.toArray());p.translation.push(...o.position.toArray());p.scale.push(...o.scale.toArray())}
+      times.push(duration*t);mouth.push(jaw);
+    }
+    const animation=doc.createAnimation(name),input=floatAccessor('','SCALAR',times);
+    for(const [node,values] of poses)for(const path of ['rotation','translation','scale']){
+      const sampler=doc.createAnimationSampler().setInput(input).setOutput(floatAccessor('',path==='rotation'?'VEC4':'VEC3',values[path])).setInterpolation('LINEAR');
+      animation.addSampler(sampler).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath(path).setSampler(sampler));
+    }
+    weightChannel(animation,bodyNode,times,mouth);
+    if(name==='sleep')weightChannel(animation,lidNode,[0,duration],[0,0,0,1,0,0,0,1]);
+    durations[name]=duration;
+  }
+  return {method:'local keyframes and two-bone leg IK',meshyCredits:0,durations};
+}
