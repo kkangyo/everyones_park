@@ -3189,7 +3189,12 @@ $("helpKeys").classList.toggle("hidden", !FINE);
 document.body.style.setProperty("--emotes", `url(${SPR.emotes})`); document.body.style.setProperty("--emote-btn", `url(${SPR["emote-button"]})`);
 $("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button><button id="dexBtn" aria-label="동물 도감">📖 <span class="lbl">${t("dex.button")}</span><b></b></button>`;
 $("dexBtn").onclick = openDex; updateDexButton();
-const openHelp = () => $("help").classList.remove("hidden"), closeHelp = () => { $("help").classList.add("hidden"); try { localStorage.setItem("parkSdHelp", "1"); } catch {} };
+const openHelp = () => $("help").classList.remove("hidden"), closeHelp = () => {
+  const was = !$("help").classList.contains("hidden");
+  $("help").classList.add("hidden"); try { localStorage.setItem("parkSdHelp", "1"); } catch {}
+  // 안내를 닫으면 도감 버튼이 몇 번 반짝인다 (안내에서 말한 버튼이 여기라는 걸 보여 줌)
+  const b = $("dexBtn"); if (was && b) { b.classList.remove("hint"); void b.offsetWidth; b.classList.add("hint"); b.addEventListener("animationend", (e) => { if (e.animationName === "dexHint") b.classList.remove("hint"); }); }
+};
 // 안내 다음에는 화면 조작 안내: 조이스틱·시점 구역을 실제 CONTROL_ZONE 그대로 화면에 칠해 보여 준다
 const ctrlGuide = $("ctrlGuide");
 ctrlGuide.style.setProperty("--zx", `${CONTROL_ZONE.x * 100}%`); ctrlGuide.style.setProperty("--zy", `${CONTROL_ZONE.y * 100}%`);

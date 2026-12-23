@@ -39,6 +39,12 @@
   #help li:first-child { border-top: 0; }
   #help li span:first-child { width: 26px; flex: none; text-align: center; }
   #help .note { font-size: 13px; opacity: .7; margin: 8px 0 10px; }
+  /* 새 기능 줄: 실제 버튼처럼 생긴 칩으로 어디를 누르면 되는지 보여 준다 */
+  #help li.new { background: #fff6e4; border-radius: 10px; padding: 7px 6px; margin: 3px 0; border-top: 0; }
+  #help .chip { display: inline-block; font-weight: 400; font-size: 13px; line-height: 1.2; padding: 3px 8px; margin: 0 1px; border-radius: 9px; background: #fff; border: 1.5px solid #d9cfe9; box-shadow: 0 2px 0 #d9cfe9; white-space: nowrap; }
+  #help .chip.dex { background: var(--accent); color: #fff; border-color: transparent; box-shadow: 0 2px 0 rgba(0,0,0,.18); animation: chipGlow 1.6s ease-in-out infinite; }
+  #help .chip.ice { background: #e6f4ff; border-color: #a9d4f5; box-shadow: 0 2px 0 #a9d4f5; }
+  @keyframes chipGlow { 50% { box-shadow: 0 2px 0 rgba(0,0,0,.18), 0 0 0 4px rgba(255,140,170,.35); } }
   #help .go { width: 100%; height: 46px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 17px; }
   #help .note a { color: inherit; }
   #help .sheet { max-height: calc(100dvh - env(safe-area-inset-bottom) - 24px); overflow-y: auto; }
@@ -272,6 +278,9 @@
   #dexBtn b { font-weight: normal; font-size: 12px; opacity: .7; margin-left: 4px; }
   #dexBtn.new::after { content: ""; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #ff5a5a; border: 2px solid #fff; }
   #dexBtn.bump { animation: dexBump .6s ease-out; }
+  /* 안내를 닫으면 진짜 도감 버튼이 잠깐 반짝이며 "여기예요" */
+  #dexBtn.hint { animation: dexHint 1.1s ease-in-out 5; }
+  @keyframes dexHint { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,120,160,0); } 50% { box-shadow: 0 0 0 7px rgba(255,120,160,.6); background: #ffe1eb; transform: scale(1.12); } }
   @keyframes dexBump { 30% { transform: scale(1.25); } 60% { transform: scale(.92); } }
   #dex { align-items: center; }
   #dex .sheet { margin: 0; max-width: 560px; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px); display: flex; flex-direction: column; }
@@ -354,7 +363,9 @@
 <div id="menu" class="modal hidden"><div class="sheet"><header><span id="menuTitle"></span><button id="menuClose" aria-label="닫기">✕</button></header><div class="foods" id="foods"></div></div></div>
 <div id="help" class="modal hidden"><div class="sheet"><header><span>모두의 쉼터 둘러보기</span><button id="helpClose" aria-label="닫기">✕</button></header>
 <ul><li><span>👆</span><span>바닥을 누르면 그곳으로 걸어가요</span></li>
-<li><span>🍢</span><span>트럭·벤치·고양이를 누르면 주문하고, 앉고, 쓰다듬어요</span></li>
+<li><span>🍢</span><span>트럭·벤치·동물을 누르면 주문하고, 앉고, 쓰다듬어요</span></li>
+<li class="new"><span>🐾</span><span>쓰다듬은 친구는 위의 <b class="chip dex">📖 도감</b> 에 모여요. 자주 만나 ♥ 를 채우면 단짝이 돼요</span></li>
+<li class="new"><span>🛷</span><span><b class="chip">지도·도구 ▾</b> 의 지도에서 <b class="chip ice">썰매 대여소</b> 를 찾아가면 얼음 호수에서 썰매를 탈 수 있어요</span></li>
 <li><span>❄️</span><span>맨 위 Play ground 에서는 눈을 뭉쳐 던지고 눈사람을 만들어요</span></li>
 <li><span>👋</span><span>같은 채널 친구들이 보여요. 왼쪽 위에서 채널을 바꿔요</span></li>
 <li><span>❓</span><span>오른쪽 위 ? 를 누르면 이 안내를 다시 볼 수 있어요</span></li></ul>
