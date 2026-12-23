@@ -52,7 +52,12 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(1, 3, 2)
 const grid = new THREE.GridHelper(6, 60, 0x55575e, 0x3a3c42); scene.add(grid);
 
 // 카메라: 드래그 회전 · 휠 확대 (작은 궤도 조작)
-const orbit = { yaw: 0, pitch: 0.12, dist: 4.2, target: new THREE.Vector3(0, 0.8, 0) };
+const cameraParam = (name, fallback, min, max) => {
+  const value = q.has(name) ? Number(q.get(name)) : NaN;
+  return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+};
+const orbit = { yaw: cameraParam("yaw", 0, -Math.PI, Math.PI), pitch: 0.12,
+  dist: cameraParam("distance", 4.2, 1, 12), target: new THREE.Vector3(0, cameraParam("height", 0.8, 0, 3), 0) };
 function placeCamera() {
   const { yaw, pitch, dist, target } = orbit;
   camera.position.set(target.x + dist * Math.sin(yaw) * Math.cos(pitch), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(yaw) * Math.cos(pitch));

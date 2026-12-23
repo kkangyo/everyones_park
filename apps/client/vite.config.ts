@@ -10,6 +10,8 @@ const NOT_SHIPPED = [
   /^sprites\/snowmen\//, // 눈사람 시안 그림·생성 프롬프트
   /^christmas-tree\//, // 크리스마스 트리 부품 원본·레퍼런스 그림 (게임은 models/xmas-*.glb)
   /^maps\/\.backup\//,
+  // 게임이 부르지 않는 예전 시안 모델 (2026-12-23 확인: 코드 어디서도 안 씀)
+  /^models\/(dog-golden-puppy-meshy-v1|cat-mackerel-tabby-rigged-v1|cat-calico-model-v1)\.glb$/,
 ];
 function dropUnshipped(): Plugin {
   let outDir = "";

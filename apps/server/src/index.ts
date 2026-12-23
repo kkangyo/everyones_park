@@ -13,6 +13,7 @@ import { statsRouter } from "./http/stats";
 import { loadParkMap } from "./map";
 import { ParkRoom } from "./rooms/ParkRoom";
 import { StatsService } from "./systems/stats";
+import { AnimalNames } from "./systems/animalNames";
 
 const log = createLogger("server");
 
@@ -44,7 +45,9 @@ const server = new Server({
   },
 });
 
-server.define(ROOM_NAME, ParkRoom, { map, stats, races: db.races });
+// 동물 이름은 모든 채널이 같이 쓴다 (서버 하나에 하나)
+const names = new AnimalNames(db.names);
+server.define(ROOM_NAME, ParkRoom, { map, stats, races: db.races, dex: db.dex, affection: db.affection, names });
 
 // Ctrl+C / SIGTERM 은 Colyseus 가 받아서 방을 정리한 뒤 종료한다
 server.onShutdown(async () => {

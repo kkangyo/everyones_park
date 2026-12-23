@@ -33,13 +33,40 @@ export const DOG_COATS = {
 } as const;
 export type DogCoat = keyof typeof DOG_COATS;
 export const DOG_ACTIONS = ["stand", "walk", "run", "sit", "curl", "sleep", "bark", "paw", "sniff", "playBow", "stretch", "eat", "petted"] as const;
-export type DogAction = (typeof DOG_ACTIONS)[number];
+/**
+ * 강아지 애정 동작 (A-3b). 이 동작이 아직 없는 모델은 DOG_LOVE_FALLBACK 의 기본 동작으로 보여 준다.
+ *   wiggle   : 꼬리를 세게 흔들며 엉덩이까지 흔든다 (♥1 이상 옆에 왔을 때 인사)
+ *   jumpGreet: 뒷발로 서서 앞발을 들고 콩콩 뛰며 반긴다 (♥5, 이번 접속에 처음 만났을 때)
+ *   belly    : 등으로 누워 배를 보이고 다리를 꼼지락 (♥4 이상 쓰다듬을 때 가끔)
+ *   chinRest : 엎드려 앞발 위에 턱을 괴고 쉰다 (♥4 이상, 벤치에 앉은 사람 발치)
+ *   spin     : 제자리에서 꼬리를 쫓듯 빙글빙글 (♥5 반긴 뒤, A-4b 주인이 들어왔을 때)
+ * 놀자 조르기는 기존 playBow 를 쓴다 (♥3 이상, 가만히 서 있는 사람에게)
+ */
+export const DOG_LOVE_ACTIONS = ["wiggle", "jumpGreet", "belly", "chinRest", "spin"] as const;
+export type DogAction = (typeof DOG_ACTIONS)[number] | (typeof DOG_LOVE_ACTIONS)[number];
+export const DOG_LOVE_FALLBACK: Readonly<Record<(typeof DOG_LOVE_ACTIONS)[number], (typeof DOG_ACTIONS)[number]>> = {
+  wiggle: "paw", jumpGreet: "paw", belly: "curl", chinRest: "curl", spin: "paw",
+};
+/** 그 모델(가진 클립 목록)이 보여 줄 수 있는 강아지 동작. 없는 애정 동작은 기본 동작으로 */
+export function dogActionFor(action: string, has: (name: string) => boolean): string {
+  return has(action) ? action : (DOG_LOVE_FALLBACK as Record<string, string>)[action] ?? action;
+}
 export const DOG_FX = ["bark", "howl", "heart", "play", "startle", "curious"] as const;
 /**
  * 간식 주기. 사람이 쭈그려 앉아 한 조각을 떼어 바닥에 놓는 데 giveSec, 동물이 바닥에서 먹는 데 eatSec.
  * 받아먹은 동물은 준 사람을 sec 초 더 따라다닌다 (여러 번 주면 maxSec 까지 쌓임). giveUpPx 보다 멀어지면 포기
  */
 export const FEED_FOLLOW = { giveSec: 0.9, eatSec: 2.8, sec: 60, maxSec: 180, giveUpPx: 640 } as const;
+/**
+ * 걸어가는 사람을 따라오는 정도 (애정도 ♥0–5, 2026-12-23).
+ * 고양이: 한 번에 따라 걷는 거리(walkPx, ♥1 몇 발짝 → ♥5 끝까지), 이보다 멀어지면 놓침(lostPx),
+ * 다 걸은 뒤 앉아서 바라보며 쉬는 시간(restSec, 그 뒤 또 따라옴. 사람 곁에 다시 가면 바로 새로).
+ * 강아지: 이보다 멀어지면 따라오기를 그만두는 거리(giveUpPx)
+ */
+export const FOLLOW_BY_LEVEL = {
+  cat: { walkPx: [0, 70, 160, 340, 900, Infinity], lostPx: [0, 170, 220, 320, 420, 600], restSec: [0, 25, 18, 12, 6, 0] },
+  dog: { giveUpPx: [300, 340, 400, 460, 560, 720] },
+} as const;
 export const DOG_BEHAVIOR = { notice: 250, near: 34, giveUp: 380, walk: 48, run: 105, meet: 120, catGap: 42, cuddleGap: 18 } as const;
 
 /**
@@ -58,7 +85,27 @@ export const DOG_BEHAVIOR = { notice: 250, near: 34, giveUp: 380, walk: 48, run:
  *   hissBackstep / backstep: 상대를 바라보며 물러남 / 하악질을 멈추고 물러남
  */
 export const CAT_ACTIONS = ["stand", "walk", "run", "sit", "loaf", "sleep", "groom", "stretch", "meow", "hop", "hiss", "hissWalk", "hissBackstep", "backstep", "eat", "petted"] as const;
-export type CatAction = (typeof CAT_ACTIONS)[number];
+/**
+ * 애정 동작 (A-3b). 친한 사람(애정도 단계)에게만 보인다. 이 동작이 아직 없는 모델은 CAT_LOVE_FALLBACK 의 기본 동작으로 보여 준다.
+ *   tailUpWalk: 꼬리를 곧게 세우고 걸어옴 (♥3 먼저 다가올 때)
+ *   trotMeow  : 냐옹하며 종종걸음으로 다가옴 (♥5 반길 때)
+ *   rub       : 다리에 몸을 비비며 지나감 (옆에 도착했을 때, 8자로)
+ *   rearMeow  : 상체를 들어 사람 쪽으로 냐옹 (♥4 서 있는 사람 옆)
+ *   purrSit   : 앉아 있는 사람 옆에 앉아 눈을 반쯤 감고 골골송
+ *   slowBlink : 앉아서 천천히 눈 깜빡이기 (♥3, 고양이식 "좋아해")
+ *   knead     : 꾹꾹이 (♥5, 벤치 옆에서 잠들기 전)
+ *   headBump  : 손에 머리 박치기 (쓰다듬기가 끝날 때)
+ *   roll      : 배 보이며 뒹굴기 (♥4 쓰다듬을 때)
+ */
+export const CAT_LOVE_ACTIONS = ["tailUpWalk", "trotMeow", "rub", "rearMeow", "purrSit", "slowBlink", "knead", "headBump", "roll"] as const;
+export type CatAction = (typeof CAT_ACTIONS)[number] | (typeof CAT_LOVE_ACTIONS)[number];
+export const CAT_LOVE_FALLBACK: Readonly<Record<(typeof CAT_LOVE_ACTIONS)[number], (typeof CAT_ACTIONS)[number]>> = {
+  tailUpWalk: "walk", trotMeow: "walk", rub: "stand", rearMeow: "meow", purrSit: "petted", slowBlink: "sit", knead: "loaf", headBump: "petted", roll: "loaf",
+};
+/** 그 모델(가진 클립 목록)이 보여 줄 수 있는 동작. 없는 애정 동작은 기본 동작으로 */
+export function catActionFor(action: string, has: (name: string) => boolean): string {
+  return has(action) ? action : (CAT_LOVE_FALLBACK as Record<string, string>)[action] ?? action;
+}
 
 /** 그림 방향. side 는 오른쪽을 보는 옆모습 (왼쪽은 뒤집어서 그린다), down = 앞모습, up = 뒷모습 */
 export type CatView = "side" | "down" | "up";
@@ -90,6 +137,7 @@ export function catViewOf(facing: Facing): CatView {
 /** 그 행동·방향의 시트 행. 그 방향 그림이 없으면 있는 방향으로 (예: 잠은 옆모습뿐) */
 export function catRowOf(action: CatAction, facing: Facing): { row: number; view: CatView } {
   const want = catViewOf(facing);
+  action = catActionFor(action, (a) => (CAT_ACTIONS as readonly string[]).includes(a)) as CatAction;
   // 기존 2D 시트에는 새 3D 경계 동작이 없어 가장 가까운 자세로 보여 준다.
   const sheetAction = action === "hiss" ? "meow" : action === "eat" ? "groom" : action === "petted" ? "sit" : ["hissWalk", "hissBackstep", "backstep"].includes(action) ? "walk" : action;
   const rows = CAT_SHEET_ROWS.map(([a, v], row) => ({ a, v, row })).filter((r) => r.a === sheetAction);
@@ -116,6 +164,69 @@ export const PET_RANGE_PX = 44;
  */
 export const CAT_FX = ["meow", "hungry", "startle", "purr", "curious", "hiss"] as const;
 export type CatFx = (typeof CAT_FX)[number];
+
+/**
+ * 애정도: 계정마다 동물마다 0–max, DB 에 남는다. 한 동물에게서 하루(STATS_TZ 날짜)에 dailyCap 까지만 오른다 (max 까지 최소 4일).
+ *   feed    : 간식 한 조각을 받아먹음 (좋아하는 간식이면 favorite 만큼 더)
+ *   pet     : 쓰다듬기를 받아 줌 (같은 동물은 petCooldownSec 에 한 번만 오름)
+ *   nearMin : 곁(nearPx 안)에 함께 있은 1분마다
+ */
+export const AFFECTION = { max: 100, dailyCap: 25, feed: 6, favorite: 2, pet: 3, petCooldownSec: 20, nearMin: 1, nearPx: 96 } as const;
+
+/**
+ * 만나기·줄어들기·다시 만나기 (A-5c).
+ *   seenPx/seenSec : 이만큼 가까이 이 초 동안 있거나, 쓰다듬기·간식이면 "만났다" (마지막으로 만난 시각을 남김)
+ *   graceHours     : 마지막으로 만난 뒤 이만큼은 그대로, 그 뒤로는 하루 perDay 씩 (시간마다 조금씩) 줄어든다
+ *   reunionLevel/reunionDays : 이 단계 이상인 친구를 이 날수 넘게 못 보다가 만나면 평소보다 크게 반긴다
+ */
+export const AFFECTION_DECAY = { seenPx: 200, seenSec: 2, graceHours: 24, perDay: 5, reunionLevel: 3, reunionDays: 2 } as const;
+/** 마지막으로 만난 시각(seenAt, 0 이면 모름)에서 at 까지 줄어든 뒤의 애정도 */
+export function decayedPoints(points: number, seenAt: number, at: number): number {
+  if (!seenAt) return points;
+  const hours = (at - seenAt) / 3_600_000 - AFFECTION_DECAY.graceHours;
+  return hours <= 0 ? points : Math.max(0, points - Math.floor((hours * AFFECTION_DECAY.perDay) / 24));
+}
+
+/**
+ * 좋아하는 간식 (A-5b): 동물 id 마다 메뉴(menu.json)의 먹는 간식 하나. 주면 애정도 +AFFECTION.favorite 더, 더 오래 따라다닌다.
+ * 다 먹고 나면 크게 좋아한다 (강아지 빙글 돌고 꼬리 흔들기, 고양이 뒹굴기). 도감에서는 ♥ revealLevel 부터, 또는 한 번 먹여 봐서 알아내면 보인다. 표에 없는 동물(새로 들어온 친구)은 id 로 하나를 고른다 (늘 같은 것)
+ */
+export const FAVORITE_TREAT = {
+  revealLevel: 3,
+  /** 따라다니는 시간 배수 (FEED_FOLLOW.sec) */
+  followMul: 1.5,
+  /** 다 먹고 나서 좋아하는 동작 (강아지 spin → wiggle, 고양이 roll) 초 */
+  delightSec: 3.6,
+  spinSec: 1.6,
+  byAnimal: {
+    "cat-godeungeo": "eomuk", "cat-cheese": "gyeranppang", "cat-tuxedo": "twigim", "cat-calico": "goguma", "cat-snow": "bungeoppang-cream",
+    "cat-night": "gunbam", "cat-silver": "hotteok-honey", "cat-cream": "hotteok-seed", "cat-norwegian-forest": "dakkochi", "cat-british-shorthair": "bungeoppang-red",
+    "dog-shiba": "sundae", "dog-retriever": "dakkochi", "dog-corgi": "ttangkongppang", "dog-dalmatian": "tteokbokki", "dog-golden-puppy": "gyeranppang",
+  } as Record<string, string>,
+  /** 표에 없을 때 고르는 후보 */
+  fallback: ["eomuk", "gyeranppang", "goguma", "gunbam", "dakkochi", "ttangkongppang", "bungeoppang-red", "hotteok-honey"],
+} as const;
+export function favoriteTreat(animalId: string): string {
+  const own = FAVORITE_TREAT.byAnimal[animalId];
+  if (own) return own;
+  let h = 0;
+  for (const c of animalId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return FAVORITE_TREAT.fallback[h % FAVORITE_TREAT.fallback.length]!;
+}
+/** 하트 단계 경계: 이 점수 이상이면 그 단계 (0–5). 5 = 최대 */
+/**
+ * 이름 짓기 (A-4): 단짝(♥5)만 지을 수 있고, 지은 사람이 그 동물의 주인이다. 이름·주인은 다른 단짝이 새로 지을 때까지 그대로 (2026-12-23).
+ * 지은 뒤 holdDays 일은 보호 기간 (다른 단짝도 못 바꿈). 그 뒤 다른 단짝이 새로 지으면 그 사람이 새 주인.
+ * 주인은 언제든 이름을 고칠 수 있다 (보호 기간 안이면 기간은 늘지 않음)
+ */
+export const ANIMAL_NAME = { holdDays: 3 } as const;
+
+export const AFFECTION_LEVELS = [0, 10, 25, 45, 70, 100] as const;
+export function affectionLevel(points: number): number {
+  let level = 0;
+  for (let i = 1; i < AFFECTION_LEVELS.length; i++) if (points >= AFFECTION_LEVELS[i]!) level = i;
+  return level;
+}
 
 /** 맵에 놓인 동물 하나 (animals 오브젝트 레이어의 점) */
 export interface AnimalPlacement {

@@ -3,12 +3,13 @@
 Requires numpy, scipy, scikit-image. No runtime geometry builder is used by the game.
 Run: python3 scripts/build-longhair-cat-assets.py
 """
-import json, math, struct
+import json, math, os, struct
 from pathlib import Path
 import numpy as np
 from skimage.measure import marching_cubes
 
-OUT = Path(__file__).resolve().parents[1] / 'assets/models'
+# LONGHAIR_OUT: 미리 보기용으로 다른 폴더에 굽기
+OUT = Path(os.environ.get('LONGHAIR_OUT') or Path(__file__).resolve().parents[1] / 'assets/models')
 TAU = math.tau
 
 def smooth(a, b, x):
@@ -207,6 +208,9 @@ class Asset:
 
 HEAD=sculpt('head');BODY=sculpt('body');LEG=sculpt('leg')
 
+# 뒹굴 때 몸 가운데 높이 (옆으로 누운 몸 반폭)
+ROLL_Y=.165
+
 def build(silver):
     a=Asset(silver);body=a.node('CatBody',pos=[0,.22,0]);a.mesh('Sculpted torso',BODY,a.coat,body,paint='body')
     head=a.node('CatHead',pos=[0,.37,.145]);a.mesh('Sculpted face',HEAD,a.coat,head,paint='head')
@@ -255,9 +259,13 @@ def build(silver):
     a.doc['nodes'][0]['children'].remove(tail_mesh);a.doc['scenes'][0]['nodes'].append(tail_mesh)
 
     names=['stand','walk','run','sit','loaf','sleep','groom','stretch','meow','hop','hiss','hissWalk','hissBackstep','backstep','eat','petted']
-    for action in names:
-        duration=1.0 if action=='eat' else 4.0 if action=='petted' else 1.2 if action in ['walk','hissWalk','hissBackstep','backstep'] else .65 if action=='run' else .45 if action=='hop' else 3.2
+    # 애정 동작 (A-3b, shared CAT_LOVE_ACTIONS): 기본 동작 자세(LOVE_BASE)를 깐 뒤 위에 덮어쓴다. 다른 고양이는 scripts/lib/cat-love-clips.mjs
+    LOVE_BASE={'tailUpWalk':'walk','trotMeow':'walk','rub':'stand','rearMeow':'sit','purrSit':'sit','slowBlink':'sit','knead':'sit','headBump':'sit','roll':'loaf'}
+    LOVE_DUR={'tailUpWalk':1.2,'trotMeow':.8,'rub':2.4,'rearMeow':2.2,'purrSit':3,'slowBlink':3,'knead':2,'headBump':1.6,'roll':3.2}
+    for action in names+list(LOVE_BASE):
+        duration=LOVE_DUR.get(action) or (1.0 if action=='eat' else 4.0 if action=='petted' else 1.2 if action in ['walk','hissWalk','hissBackstep','backstep'] else .65 if action=='run' else .45 if action=='hop' else 3.2)
         def pose(t,action=action,duration=duration):
+            love=action;action=LOVE_BASE.get(action,action)
             hiss=action in ['hiss','hissWalk','hissBackstep'];back=action in ['hissBackstep','backstep']
             moving=action in ['walk','run','hissWalk','hissBackstep','backstep'];cautious=action in ['hissWalk','hissBackstep','backstep']
             sit=action in ['sit','groom','meow','petted'];low=action in ['sleep','loaf'];phase=t/duration*TAU
@@ -286,9 +294,54 @@ def build(silver):
                 node=next(i for i,n in enumerate(a.doc['nodes']) if n['name']=='Eye'+label);data[(node,'scale')]=[1,blink,1]
             data[(jaw,'scale')]=[1,.85 if hiss else .7 if action=='meow' else .025+.35*chew if eat else .025,1]
             data[(fangs,'scale')]=[1,1,1] if hiss else [.001,.001,.001]
+            if love!=action:love_pose(love,t/duration,data,by,hy)
             return data
+        def eyes(data,k):
+            for label in ['L','R']:
+                node=next(i for i,n in enumerate(a.doc['nodes']) if n['name']=='Eye'+label);data[(node,'scale')]=[1,k,1]
+        def tail_up(data,k,amount=1):
+            # 꼬리를 곧게 세우고 끝을 앞으로 살짝 만다 (반가울 때)
+            for i,bone in enumerate(bones):data[(bone,'rotation')]=quat(x=-.12*amount if i==0 else .14*amount*i,z=.05*math.sin(k*TAU+i*.5))
+        def love_pose(love,k,data,by,hy):
+            phase=k*TAU;pulse=lambda c,w:math.exp(-((k-c)/w)**2)
+            if love in ['tailUpWalk','trotMeow']:
+                tail_up(data,k);data[(head,'rotation')]=quat(x=-.15 if love=='trotMeow' else -.08)
+                if love=='trotMeow':data[(jaw,'scale')]=[1,.025+.68*min(1,pulse(.2,.08)+pulse(.7,.08)),1]
+            elif love=='rub':
+                # 몸 비비기: 몸을 옆으로 기울여 밀고 볼을 옆으로 문지른다
+                w=.5-.5*math.cos(phase);data[(body,'rotation')]=quat(z=.15*w);data[(head,'rotation')]=quat(y=.4*w,z=.35*w);tail_up(data,k,.9)
+            elif love=='rearMeow':
+                # 상체 들어 냐옹: 상체를 세우고 앞발을 가슴 앞으로 들어 올리고 고개를 들어 운다
+                lift=smooth(0,.25,k)*(1-smooth(.8,1,k))
+                # 몸통은 가운데를 축으로 도니, 세운 만큼 내려가는 엉덩이가 바닥에 닿도록 몸을 올린다
+                data[(body,'rotation')]=quat(x=-.3-.4*lift);data[(body,'translation')]=[0,by+.1*lift,-.035]
+                data[(head,'translation')]=[0,hy+.14*lift,.13-.02*lift];data[(head,'rotation')]=quat(x=-.25*lift)
+                for leg,front,s in legs:
+                    if front>0:data[(leg,'translation')]=[s*.07,.177+.16*lift,.118+.01*lift];data[(leg,'rotation')]=quat(x=-1.2*lift)
+                data[(jaw,'scale')]=[1,.025+.68*min(1,pulse(.42,.07)+pulse(.6,.08)),1]
+            elif love=='purrSit':
+                # 골골송: 눈을 거의 감고 숨쉬듯 잘게 들썩이며 고개를 천천히 기울인다
+                eyes(data,.25);data[(body,'translation')]=[0,by+.003*math.sin(phase*9),-.035];data[(head,'rotation')]=quat(x=.06,z=.12*math.sin(phase))
+                for ear_node,s in ears:data[(ear_node,'rotation')]=quat(x=-.12,z=-s*.30)
+            elif love=='slowBlink':
+                d=smooth(.18,.35,k)*(1-smooth(.55,.72,k));eyes(data,1-.92*d);data[(head,'rotation')]=quat(x=.1*d)
+            elif love=='knead':
+                # 꾹꾹이: 앞발을 번갈아 들었다 눌러 바닥을 주무른다. 눈은 반쯤 감는다
+                eyes(data,.5)
+                for leg,front,s in legs:
+                    if front>0:up=max(0,math.sin(phase*2+(0 if s<0 else math.pi)));data[(leg,'translation')]=[s*.075,.177+.035*up,.118+.012*up];data[(leg,'rotation')]=quat(x=-.5*up)
+            elif love=='headBump':
+                b=pulse(.28,.1)+pulse(.68,.1);data[(head,'rotation')]=quat(x=-.3*b,z=.2*b);data[(head,'translation')]=[0,hy+.01*b,.13+.02*b]
+            elif love=='roll':
+                # 배 보이며 뒹굴기: 식빵 자세를 몸 가운데(앞뒤 축) 둘레로 옆으로 굴리고 좌우로 흔든다. 머리·다리는 따로 떨어진 부품이라 같은 축으로 옮긴다
+                r=1.2+.15*math.sin(phase*2);c,sn=math.cos(r),math.sin(r);cy=ROLL_Y
+                around=lambda x,y,z:[x*c-(y-cy)*sn,cy+x*sn+(y-cy)*c,z]
+                data[(body,'translation')]=around(0,cy,0);data[(body,'rotation')]=quat(z=r)
+                data[(head,'translation')]=around(0,hy,.145);data[(head,'rotation')]=quat(z=r*.55,y=-.15)
+                for leg,front,s in legs:data[(leg,'translation')]=around(s*.075,.07,front*.118);data[(leg,'rotation')]=quat(z=r,x=-.4 if front>0 else .3)
+                for i,bone in enumerate(bones):data[(bone,'rotation')]=quat(x=-1.45 if i==0 else -.22,z=.12*math.sin(phase*2+i*.5))
         a.animation(action,duration,pose)
-    a.doc['extras']={'license':'Original One Park asset','sculpt':'Unified isosurface with baked directional fur and vertex paint','animations':names}
+    a.doc['extras']={'license':'Original One Park asset','sculpt':'Unified isosurface with baked directional fur and vertex paint','animations':names+list(LOVE_BASE)}
     a.save(OUT/('longhair-cat-silver.glb' if silver else 'longhair-cat-cream.glb'))
 
 OUT.mkdir(parents=True,exist_ok=True)

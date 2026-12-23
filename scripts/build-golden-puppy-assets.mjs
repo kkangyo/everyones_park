@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const dir = 'docs/park-dogs/golden-puppy-v1';
-const output = 'assets/models/dog-golden-puppy-animated-v1.glb';
+// PUPPY_OUT: 미리 보기용으로 다른 곳에 굽기
+const output = process.env.PUPPY_OUT || 'assets/models/dog-golden-puppy-animated-v1.glb';
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions([EXTMeshoptCompression])
   .registerDependencies({'meshopt.encoder':MeshoptEncoder});

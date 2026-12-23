@@ -1,4 +1,7 @@
-// Meshy 로 리깅한 치즈 태비(assets/models/Meshy_orange_tabby_cat.glb, 약 50MB · 애니메이션 없음)를 게임용 고양이 GLB 로 굽는다.
+// Meshy 로 리깅한 치즈 태비(애니메이션 없음)를 게임용 고양이 GLB 로 굽는다.
+// 입력은 굽기용 가벼운 원본 docs/park-cats/orange-tabby-v1/meshy-light.glb (4.5MB): Meshy 원본(assets/models/Meshy_orange_tabby_cat.glb, 약 50MB)의
+// 메시·뼈대·재질은 그대로 두고 4K 텍스처만 이 스크립트가 쓰는 크기(색 1024 · 노멀 512 · 거칠기 256) PNG 로 미리 줄인 것. 원본으로 구운 결과와 바이트까지 같다 (2026-12-22 확인).
+// 휴대폰에서 50MB 원본을 매번 읽지 않으려고 둔다 (메모리 한도)
 // - 원본 뼈대(joint_01~60, 걷는 도중 자세로 리깅됨)는 그대로 두고, 게임 고양이 동작(CAT_ACTIONS) 16개를 키프레임으로 만들어 넣는다.
 //   다리는 관절 축(x) 경첩 IK 로 발목을 목표 자리에 두고, 몸통·목·머리·턱·귀·꼬리는 회전값으로 자세를 잡는다.
 // - 발밑 = 원점, +z 를 보는 크기 약 0.55 짜리로 감싸고, 머리 관절은 쓰다듬기가 찾는 이름 CatHead 로 바꾼다.
@@ -14,7 +17,7 @@ import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
 import sharp from "sharp";
 import fs from "node:fs";
 
-const [IN = "assets/models/Meshy_orange_tabby_cat.glb", OUT = "assets/models/cat-orange-tabby.glb"] = process.argv.slice(2);
+const [IN = "docs/park-cats/orange-tabby-v1/meshy-light.glb", OUT = "assets/models/cat-orange-tabby.glb"] = process.argv.slice(2);
 const GROUND = -0.676, FLOOR = -0.645, SCALE = 0.42, FPS = 24;
 const TEXTURE = { color: 1024, normal: 512, data: 256, quality: 86 };
 
@@ -162,6 +165,11 @@ const HISS = pose({
   tail: { lift: 0.25, curl: -0.03, sway: 0 }, legs: { FR: [0, 0.4, 0], FL: [0, 0.44, 0], BR: [0, -0.6, -0.1], BL: [0, -0.56, -0.1] },
 });
 
+// 꼬리를 곧게 세우고 끝을 앞으로 살짝 만다 (반가울 때). 걸음에 맞춰 끝이 조금 흔들린다
+const TAIL_UP = (t, a = 1) => ({ lift: 1.35 * a, curl: -0.12 * a, sway: Math.sin(t * TAU) * 0.06, swayCurl: Math.sin(t * TAU - 1) * 0.04 });
+// 이 모델의 다리 IK 는 옆에서 본 평면(y, z)에서 풀어, 몸을 90° 가까이 굴리면 발 자리가 틀어진다. 그래서 반쯤(0.75) 기울여 배를 보이고,
+// 기울인 만큼 가라앉는 몸을 ROLL_Y 만큼 올린다
+const ROLL = 0.75, ROLL_Y = 0.26;
 const CLIPS = {
   stand: [2.4, (t) => pose({ tail: { lift: 0, sway: Math.sin(t * TAU) * 0.15, swayCurl: Math.sin(t * TAU - 1) * 0.06 }, head: [HEAD, Math.sin(t * TAU) * 0.08, 0] })],
   walk: [0.7, (t) => pose({ body: { y: -Math.abs(Math.sin(t * TAU * 2)) * 0.01, roll: Math.sin(t * TAU) * 0.03 }, legs: gait(t, { len: 0.36, lift: 0.07 }), neck: 0.06 + Math.sin(t * TAU * 2) * 0.03,
@@ -198,6 +206,32 @@ const CLIPS = {
     legs: { FR: [0, 0.4, 0], FL: [0, 0.46, 0], BR: [0, -0.6, -0.15], BL: [0, -0.56, -0.15] }, tail: { lift: -0.3, sway: Math.sin(t * TAU) * 0.1 } }); }],
   // 쓰다듬 받기: 앉아서 고개를 들고 손에 기대어 천천히 좌우로
   petted: [2.2, (t) => ({ ...SIT, neck: 0.25, head: [-0.3, Math.sin(t * TAU) * 0.2, Math.sin(t * TAU) * 0.18], ears: [0.15, 0.1], tail: { ...SIT.tail, swayCurl: 0.32 + Math.sin(t * TAU) * 0.12 } })],
+
+  // ───────── 애정 동작 (A-3b, shared CAT_LOVE_ACTIONS). 다른 고양이는 scripts/lib/cat-love-clips.mjs, 이 고양이는 자세 명세로 같은 동작을 만든다 ─────────
+  // 이 모델은 눈꺼풀 모프가 없어, 골골송·천천히 깜빡이기·꾹꾹이의 눈 감기는 고개 숙임·귀 눕힘으로 대신한다
+  // 꼬리 세우고 걷기: 걷기 그대로 꼬리를 곧게 세우고(끝은 앞으로 살짝) 고개를 든다
+  tailUpWalk: [0.7, (t) => ({ ...CLIPS.walk[1](t), neck: 0.02 + Math.sin(t * TAU * 2) * 0.03, head: [HEAD - 0.1, 0, 0], tail: TAIL_UP(t) })],
+  // 냐옹하며 종종걸음: 걷기를 빠르게 돌리고 꼬리를 세운 채 고개를 들어 두 번 운다
+  trotMeow: [0.46, (t) => ({ ...CLIPS.walk[1](t), neck: 0, head: [HEAD - 0.2, 0, 0], tail: TAIL_UP(t), jaw: 0.5 * (Math.exp(-(((t - 0.2) / 0.08) ** 2)) + Math.exp(-(((t - 0.7) / 0.08) ** 2))) })],
+  // 몸 비비기: 선 채로 몸을 옆으로 기울여 밀고 볼을 옆으로 문지른다. 꼬리는 세운다
+  rub: [2.4, (t) => { const w = 0.5 - 0.5 * Math.cos(t * TAU); return pose({ body: { roll: 0.14 * w, yaw: 0.06 * w }, head: [HEAD, 0.4 * w, 0.4 * w], neckYaw: 0.15 * w, ears: [0.15 * w, 0.1 * w], tail: TAIL_UP(t, 0.9) }); }],
+  // 상체 들어 냐옹: 앉아서 상체를 세우고 앞발을 가슴 앞으로 들어 올리고, 고개를 들어 운다
+  rearMeow: [2.2, (t) => { const k = smooth(Math.min(1, t / 0.25)) * (1 - smooth(Math.max(0, (t - 0.8) / 0.2))); return { ...SIT,
+    body: { ...SIT.body, pitch: SIT.body.pitch - 0.45 * k, y: SIT.body.y + 0.06 * k }, neck: 0.42 - 0.1 * k, head: [0.15 - 0.1 * k, 0, 0],
+    jaw: 0.5 * (Math.exp(-(((t - 0.42) / 0.07) ** 2)) + Math.exp(-(((t - 0.6) / 0.08) ** 2))),
+    legs: { ...SIT.legs, FR: [0.2 * k, 0.25 + 0.12 * k, -1.6 * k], FL: [0.2 * k, 0.27 + 0.12 * k, -1.6 * k] } }; }],
+  // 골골송: 앉아서 고개를 살짝 숙이고 귀를 편히 눕힌 채, 숨쉬듯 몸을 잘게 들썩이며 고개를 천천히 기울인다
+  purrSit: [3, (t) => ({ ...SIT, body: { ...SIT.body, y: SIT.body.y + Math.sin(t * TAU * 9) * 0.003 }, neck: 0.5, head: [0.3, Math.sin(t * TAU) * 0.05, Math.sin(t * TAU) * 0.12], ears: [0.2, 0.15] })],
+  // 천천히 눈 깜빡이기: 앉아서 사람을 보다가 천천히 고개를 숙였다 든다
+  slowBlink: [3, (t) => { const d = smooth(Math.min(1, Math.max(0, (t - 0.18) / 0.17))) * (1 - smooth(Math.min(1, Math.max(0, (t - 0.55) / 0.17)))); return { ...SIT, neck: 0.42 + 0.1 * d, head: [0.15 + 0.15 * d, 0, 0], ears: [0.1 * d, 0.05 * d] }; }],
+  // 꾹꾹이: 앉아서 앞발을 번갈아 들었다 눌러 바닥을 주무른다
+  knead: [2, (t) => { const up = (ph) => Math.max(0, Math.sin(t * TAU * 2 + ph)); return { ...SIT, neck: 0.5, head: [0.3, 0, 0], ears: [0.15, 0.1],
+    legs: { ...SIT.legs, FR: [0.22 * up(0), 0.25 + 0.1 * up(0), 1.1 * up(0)], FL: [0.22 * up(Math.PI), 0.27 + 0.1 * up(Math.PI), 1.1 * up(Math.PI)] } }; }],
+  // 머리 박치기: 앉아서 고개를 앞·위로 두 번 밀어 손에 머리를 비빈다
+  headBump: [1.6, (t) => { const b = Math.exp(-(((t - 0.28) / 0.1) ** 2)) + Math.exp(-(((t - 0.68) / 0.1) ** 2)); return { ...SIT, neck: 0.42 - 0.3 * b, head: [0.15 - 0.25 * b, 0, 0.2 * b], ears: [0.2 * b, 0.1 * b] }; }],
+  // 배 보이며 뒹굴기: 식빵에서 몸을 옆으로 크게 굴려 배를 보이고 좌우로 흔든다. 고개는 사람 쪽을 본다
+  roll: [3.2, (t) => ({ ...LOAF, body: { ...LOAF.body, roll: ROLL + 0.15 * Math.sin(t * TAU * 2), y: LOAF.body.y + ROLL_Y }, neck: 0.2, head: [0.1, -0.2, -0.6], snap: false,
+    legs: { FR: [0.15, 0.6, -1.6], FL: [0.05, 0.62, -2.4], BR: [0.1, -0.5, 1.2], BL: [0, -0.5, 1.45] }, tail: { lift: -1.35, curl: -0.08, sway: 1.1 + 0.15 * Math.sin(t * TAU * 2), swayCurl: 0.35 } })],
 };
 
 if (process.env.DEBUG_POSE) {

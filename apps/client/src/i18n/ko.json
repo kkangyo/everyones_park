@@ -143,10 +143,15 @@
   "move": {
     "blocked": "거기는 갈 수 없어요"
   },
+  "map": {
+    "toFriend": "{name}에게 가는 중"
+  },
   "race": {
     "go": "출발!",
     "finish": "완주!",
     "fail": "실패!",
+    "retry": "재시도",
+    "exit": "나가기",
     "recordTitle": "🏆 랭킹 등록",
     "recordName": "이름",
     "recordHint": "랭킹에 보일 이름이에요. 바꿔도 내 닉네임은 그대로예요",
@@ -157,10 +162,64 @@
     "recordClose": "닫기",
     "rankingTitle": "🏆 얼음썰매 레이스 랭킹",
     "rankingEmpty": "아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!",
+    "rankingVacant": "기록 대기 중",
     "rankingMe": "내 기록",
     "rankingNone": "아직 내 기록이 없어요. 레이스를 완주하면 올라가요",
     "rankingTotal": "기록을 남긴 사람 {total}명 · 한 사람에 가장 빠른 기록 하나",
     "rankingLoading": "불러오는 중…"
+  },
+  "favorite": {
+    "pop": "😋 최애 간식!",
+    "learned": "📖 {name} 좋아하는 간식을 알아냈어요! 도감에 적었어요",
+    "toast": "{name} 제일 좋아하는 간식, {item}! 더 오래 곁에 있을 거예요"
+  },
+  "affection": {
+    "levelUp": "{name} 더 친해졌어요! {hearts}",
+    "max": "{name} 단짝이 되었어요! {hearts}",
+    "capped": "오늘은 {name} 충분히 친해졌어요. 내일 또 만나요",
+    "decayed": "😢 오래 못 만나서 {name}의 애정도가 {n} 줄었어요",
+    "decayedMany": "😢 오래 못 만나서 {name} 친구 {more}마리의 애정도가 줄었어요 (가장 많이 −{n})",
+    "reunion": "🥹 {name} {days}일 만에 만나서 엄청 반가워해요!",
+    "reunionPop": "🥹 보고 싶었어!"
+  },
+  "dex": {
+    "button": "도감",
+    "title": "📖 공원 친구 도감",
+    "count": "{met} / {total} 마리",
+    "unknown": "???",
+    "hint": "아직 못 만난 친구는 그림자로 보여요. 쓰다듬어 주면 도감에 들어와요",
+    "done": "🎉 공원 친구를 모두 만났어요!",
+    "newTitle": "새 친구를 만났어요!",
+    "newCard": "{name} · {breed}",
+    "cat": "고양이",
+    "dog": "강아지",
+    "nameable": "이름",
+    "favorite": "좋아하는 간식",
+    "favoriteIs": "{item} (주면 💗+{bonus} 더)",
+    "favoriteHidden": "??? (♥{lv} 이 되거나 직접 먹여 보면 알 수 있어요)",
+    "favoriteFound": "{item} · 직접 알아냈어요! (주면 💗+{bonus} 더)",
+    "infoTitle": "친구 자세히",
+    "love": "애정도",
+    "toNext": "다음 ♥ 까지 {n}",
+    "best": "단짝이에요!",
+    "today": "오늘",
+    "todayLeft": "{n} 더 친해질 수 있어요",
+    "todayFull": "오늘은 충분해요. 내일 또 만나요",
+    "todayBest": "단짝이라 더 오르지 않아요",
+    "met": "처음 만난 날",
+    "metDay": "{month}월 {day}일 · {n}일째 친구",
+    "metToday": "{month}월 {day}일 · 오늘 처음 만났어요",
+    "name": "이름",
+    "noName": "아직 없어요",
+    "tip": "쓰다듬기 +{pet} · 간식 +{feed} · 곁에서 1분 +{near} (하루 {cap}까지)",
+    "decayTip": "{h}시간 넘게 못 만나면 애정도가 조금씩 줄어요. ♥{lv} 이상 친구는 {days}일 넘게 못 보다 만나면 크게 반겨요",
+    "seen": "마지막으로 만남",
+    "seenNow": "방금",
+    "seenHours": "{n}시간 전",
+    "seenDays": "{n}일 전",
+    "decaying": "😢 오래 못 만나서 애정도가 하루 {n}씩 줄고 있어요. 만나러 가 주세요!",
+    "nameHint": "단짝(♥♥♥♥♥)이 되면 이름을 지어 줄 수 있어요",
+    "nameHeld": "{by}님이 지은 이름이 {days}일 동안 보호돼서 지금은 못 바꿔요"
   },
   "action": {
     "order": "주문",
@@ -185,5 +244,34 @@
     "sledRace": "레이스",
     "raceRanking": "랭킹",
     "sledReturn": "내리기"
+  },
+  "petName": {
+    "button": "이름 짓기",
+    "rename": "이름 바꾸기",
+    "title": "{name}에게 이름 지어 주기",
+    "label": "새 이름",
+    "go": "이 이름으로 할게요",
+    "info": "단짝만 이름을 지을 수 있어요. 지은 사람이 이 친구의 주인이 되고, {days}일 동안은 다른 단짝이 바꿀 수 없어요",
+    "infoOwner": "내가 주인이에요. 이름은 바꿀 수 있지만 보호 기간은 늘지 않아요 ({days}일 남음)",
+    "heldBy": "{by}님이 주인 · {days}일 동안 보호",
+    "free": "{by}님이 주인 · 다른 단짝이 새로 지을 수 있어요",
+    "was": "원래 이름 {name}",
+    "done": "이제 {name}! 내가 주인이에요 ({days}일 동안은 아무도 못 바꿔요)",
+    "keep": "🛡️ 이름 지키기 ({days}일)",
+    "keepInfo": "보호 기간이 끝났어요. 지키면 {days}일 동안 다시 아무도 못 바꿔요. 그 전에 다른 단짝이 새로 지으면 그 사람이 주인이 돼요",
+    "keepHint": "보호 기간이 끝났어요. 다시 단짝(♥♥♥♥♥)이 되면 이름을 지킬 수 있어요",
+    "kept": "{name} 이름을 지켰어요! {days}일 동안 보호돼요",
+    "expired": "🐾 {name}의 이름 보호 기간이 끝났어요. 도감에서 이름을 지켜 주세요",
+    "error": {
+      "NAME_NOT_BEST": "단짝(♥♥♥♥♥)만 이름을 지을 수 있어요",
+      "NAME_HELD": "다른 단짝이 지은 이름이 {days}일 동안 보호돼요",
+      "NAME_SAME": "지금 이름과 같아요",
+      "NAME_UNKNOWN": "이 친구를 찾을 수 없어요",
+      "NAME_NOT_OWNER": "주인만 이름을 지킬 수 있어요",
+      "NAME_KEEP_EARLY": "아직 {days}일 동안 보호 중이에요",
+      "NICKNAME_LENGTH": "이름은 2–10자로 정해 주세요",
+      "NICKNAME_CHARS": "한글·영문·숫자와 띄어쓰기만 쓸 수 있어요",
+      "NICKNAME_BANNED": "쓸 수 없는 이름이에요"
+    }
   }
 }

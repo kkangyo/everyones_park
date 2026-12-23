@@ -4,17 +4,24 @@ import { addOutline } from "./outline.js";
 // 치즈(ginger)는 Meshy 로 만든 치즈 태비에 동작을 구워 넣은 GLB (scripts/build-tabby-cat-assets.mjs).
 const CAT_ASSETS = {
   // 외곽선은 털 재질(몸·얼굴·발·꼬리)에만 두른다. 눈·수염까지 두르면 얼굴이 시커메지고, 얇은 판인 귀는 뒤에서 껍질이 검은 삼각형으로 비친다
-  "silver-longhair": { url: "/models/longhair-cat-silver.glb", scale: 1.12, outline: "Painted fur" },
-  "cream-longhair": { url: "/models/longhair-cat-cream.glb", scale: 1.12, outline: "Painted fur" },
+  "silver-longhair": { url: "/models/longhair-cat-silver.glb?v=opt-1", scale: 1.12, outline: "Painted fur" },
+  "cream-longhair": { url: "/models/longhair-cat-cream.glb?v=opt-1", scale: 1.12, outline: "Painted fur" },
   // 텍스처를 쓰는 표준 glTF 재질이라 강아지(dog.js)처럼 sRGB 로 내보낸다
   // 실사 비율이라 SD 고양이보다 날씬하고 머리가 작아, 키는 조금 크더라도 몸통 폭(약 0.31)이 비슷해 보이게 키운다
   // 실사 텍스처라 공원 바닥에 묻혀 보여, SD 인형처럼 검은 외곽선을 두른다
-  ginger: { url: "/models/cat-orange-tabby.glb?v=loaf-tuck-1", scale: 1.55, srgb: true, outline: true },
+  ginger: { url: "/models/cat-orange-tabby.glb?v=love-1", scale: 1.55, srgb: true, outline: true },
   // 노르웨이 숲(scripts/build-norwegian-forest-cat-assets.mjs): Meshy 사족 리그에 16개 동작·눈 깜박임·입 벌림을 구운 GLB.
   // 털이 풍성해 몸통 폭이 다른 고양이보다 넓으니, 서 있는 키(약 0.8)를 치즈 태비와 비슷하게 맞춘다. 눈꺼풀은 외곽선에서 뺀다
-  "norwegian-forest": { url: "/models/cat-norwegian-forest.glb?v=loaf-ground-1", scale: 1.15, srgb: true, outline: "Norwegian forest fur", blink: true },
-  "british-shorthair": { url: "/models/cat-british-shorthair.glb?v=loaf-ground-1", scale: 1.1, srgb: true, outline: "British shorthair fur", blink: true },
+  "norwegian-forest": { url: "/models/cat-norwegian-forest.glb?v=love-1", scale: 1.15, srgb: true, outline: "Norwegian forest fur", blink: true },
+  "british-shorthair": { url: "/models/cat-british-shorthair.glb?v=love-2", scale: 1.1, srgb: true, outline: "British shorthair fur", blink: true },
+  // 고등어 태비(scripts/build-mackerel-tabby-cat-assets.mjs): 브리티시 쇼트헤어와 같은 방식으로 구운 회색 새끼 고양이. 키가 버터와 같다
+  tabby: { url: "/models/cat-mackerel-tabby.glb?v=love-2", scale: 1.1, srgb: true, outline: "Mackerel tabby fur", blink: true },
+  // 삼색이(scripts/build-calico-cat-assets.mjs): 고등어와 같은 방식. 눈꺼풀은 털색이 다른 두 눈 둘레에 맞춘 재질 두 개라 외곽선에서 뺀다
+  calico: { url: "/models/cat-calico.glb?v=love-4", scale: 1.1, srgb: true, outline: "Calico fur", blink: true },
 };
+
+/** 눈꺼풀(Blink 모프)을 스스로 움직이는 클립 */
+const LID_CLIPS = ["sleep", "purrSit", "slowBlink", "knead"];
 
 export async function loadLonghairCats(THREE) {
   const sources = new Map();
@@ -67,8 +74,8 @@ export async function loadLonghairCats(THREE) {
             action.enabled = key === current || weight > .0001; action.setEffectiveWeight(weight);
           }
           if (blink) {
-            // 잠자기 클립이 눈 감은 자세를 맡는다. 잠드는·깨는 전환 동안 깜박임을 잠자기 비중만큼 줄인다
-            const weight = 1 - (actions.get("sleep")?.getEffectiveWeight() ?? 0);
+            // 잠자기·골골송·눈 깜빡이기·꾹꾹이 클립은 눈꺼풀을 스스로 움직인다. 전환 동안 깜박임을 그 클립 비중만큼 줄인다
+            const weight = 1 - Math.min(1, LID_CLIPS.reduce((sum, name) => sum + (actions.get(name)?.getEffectiveWeight() ?? 0), 0));
             blink.enabled = weight > .0001; blink.setEffectiveWeight(weight);
           }
           mixer.update(dt);

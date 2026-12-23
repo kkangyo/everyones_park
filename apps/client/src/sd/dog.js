@@ -1,4 +1,4 @@
-import { DOG_COATS, DOG_ACTIONS } from "@park/shared";
+import { DOG_COATS, DOG_ACTIONS, dogActionFor } from "@park/shared";
 import { addOutline } from "./outline.js";
 
 export async function loadDogs(THREE) {
@@ -6,7 +6,7 @@ export async function loadDogs(THREE) {
   await Promise.all(Object.entries(DOG_COATS).map(([key, value]) => [key, value.asset]).map(async ([coat, url]) => {
     const loader = new THREE.GLTFLoader();
     if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
-    const gltf = await loader.loadAsync(coat === "golden-puppy" ? `${url}?v=lying-paws-1` : url);
+    const gltf = await loader.loadAsync(`${url}?v=webp-1`);
     for (const name of DOG_ACTIONS) {
       if (!gltf.animations.some((clip) => clip.name === name)) throw new Error(`${url}: missing dog animation ${name}`);
     }
@@ -60,6 +60,8 @@ export async function loadDogs(THREE) {
         root, asset, gltf: true, clips: source.animations.map((clip) => clip.name),
         head: asset.getObjectByName("head") ?? asset.getObjectByName("Head"),
         update(name, dt) {
+          // 애정 동작(A-3b)이 아직 없는 모델은 가장 가까운 기본 동작으로
+          name = dogActionFor(name, (n) => actions.has(n));
           if (!actions.has(name)) name = "stand";
           if (current !== name) { current = name; actions.get(name).reset().play(); }
           const blend = 1 - Math.exp(-dt * 12);
@@ -70,7 +72,8 @@ export async function loadDogs(THREE) {
           if (blink) {
             // Sleep owns the closed-eye pose. Fade the independent blinking
             // track with the body's sleep weight, including wake transitions.
-            const weight = 1 - (actions.get("sleep")?.getEffectiveWeight() ?? 0);
+            // 턱 괴기(chinRest)도 눈꺼풀을 스스로 반쯤 감는다
+            const weight = 1 - Math.min(1, (actions.get("sleep")?.getEffectiveWeight() ?? 0) + (actions.get("chinRest")?.getEffectiveWeight() ?? 0));
             blink.enabled = weight > .0001; blink.setEffectiveWeight(weight);
           }
           // Restore the uncorrected animation pose first: constant mixer

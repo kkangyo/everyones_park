@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import BetterSqlite3 from "better-sqlite3";
 import { DEFAULT_APPEARANCE, readAppearance } from "@park/shared";
 import { createLogger } from "../logger";
-import { type Database, type NewUser, type RaceRepo, type StatsRepo, type User, type UserRepo } from "./types";
+import { type AffectionRepo, type AnimalNameRepo, type Database, type DexRepo, type NewUser, type RaceRepo, type StatsRepo, type User, type UserRepo } from "./types";
 
 const log = createLogger("db");
 
@@ -63,6 +63,42 @@ const MIGRATIONS: readonly string[] = [
    DROP TABLE users;
    ALTER TABLE users_new RENAME TO users;
    CREATE INDEX users_nickname_key ON users (nickname_key)`,
+  // 6: 동물 도감. 계정마다 쓰다듬어 준 동물 (맵의 동물 id), 처음 만난 시각
+  `CREATE TABLE animal_dex (
+     user_id  INTEGER NOT NULL,
+     animal   TEXT    NOT NULL,
+     at       INTEGER NOT NULL,
+     PRIMARY KEY (user_id, animal)
+   ) STRICT`,
+  // 7: 애정도. 계정마다 동물마다 점수, 하루 상한을 세려고 마지막으로 오른 날짜(STATS_TZ)와 그날 오른 양
+  `CREATE TABLE animal_affection (
+     user_id     INTEGER NOT NULL,
+     animal      TEXT    NOT NULL,
+     points      INTEGER NOT NULL,
+     day         TEXT    NOT NULL,
+     today       INTEGER NOT NULL,
+     updated_at  INTEGER NOT NULL,
+     PRIMARY KEY (user_id, animal)
+   ) STRICT`,
+  // 8: 동물 이름 (모든 채널 공통). 지은 사람(주인)은 held_from 부터 ANIMAL_NAME.holdDays 동안
+  `CREATE TABLE animal_names (
+     animal      TEXT    PRIMARY KEY,
+     name        TEXT    NOT NULL,
+     owner_id    INTEGER NOT NULL,
+     owner_nick  TEXT    NOT NULL,
+     named_at    INTEGER NOT NULL,
+     held_from   INTEGER NOT NULL
+   ) STRICT`,
+  // 9: 좋아하는 간식을 알아낸 친구 (A-5b). 계정마다, 그 동물에게 좋아하는 간식을 처음 먹인 시각
+  `CREATE TABLE animal_favorite_known (
+     user_id  INTEGER NOT NULL,
+     animal   TEXT    NOT NULL,
+     at       INTEGER NOT NULL,
+     PRIMARY KEY (user_id, animal)
+   ) STRICT`,
+  // 10: 애정도에 마지막으로 만난 시각 (A-5c 줄어들기·다시 만나기). 있던 줄은 마지막으로 오른 시각으로
+  `ALTER TABLE animal_affection ADD COLUMN seen_at INTEGER NOT NULL DEFAULT 0;
+   UPDATE animal_affection SET seen_at = updated_at`,
 ];
 
 interface UserRow {
@@ -196,10 +232,67 @@ export function openSqlite(path: string): Database {
     },
   };
 
+  const listDex = db.prepare<[number], { animal: string; at: number }>("SELECT animal, at FROM animal_dex WHERE user_id = ? ORDER BY at, animal");
+  const putDex = db.prepare<[number, string, number]>("INSERT OR IGNORE INTO animal_dex (user_id, animal, at) VALUES (?, ?, ?)");
+
+  const listFav = db.prepare<[number], { animal: string }>("SELECT animal FROM animal_favorite_known WHERE user_id = ? ORDER BY at, animal");
+  const putFav = db.prepare<[number, string, number]>("INSERT OR IGNORE INTO animal_favorite_known (user_id, animal, at) VALUES (?, ?, ?)");
+  const dex: DexRepo = {
+    async favorites(userId) {
+      return listFav.all(userId).map((r) => r.animal);
+    },
+    async learnFavorite(userId, animal, at) {
+      return putFav.run(userId, animal, at).changes > 0;
+    },
+    async list(userId) {
+      return listDex.all(userId).map((r) => r.animal);
+    },
+    async entries(userId) {
+      return listDex.all(userId).map((r) => ({ animal: r.animal, at: r.at }));
+    },
+    async add(userId, animal, at) {
+      return putDex.run(userId, animal, at).changes > 0;
+    },
+  };
+
+  const listAffection = db.prepare<[number], { animal: string; points: number; day: string; today: number; seenAt: number }>("SELECT animal, points, day, today, seen_at AS seenAt FROM animal_affection WHERE user_id = ?");
+  const putAffection = db.prepare<[number, string, number, string, number, number, number]>(
+    "INSERT INTO animal_affection (user_id, animal, points, day, today, updated_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, animal) DO UPDATE SET points = excluded.points, day = excluded.day, today = excluded.today, updated_at = excluded.updated_at, seen_at = excluded.seen_at",
+  );
+
+  const affection: AffectionRepo = {
+    async list(userId) {
+      return listAffection.all(userId);
+    },
+    async save(userId, row, at) {
+      putAffection.run(userId, row.animal, row.points, row.day, row.today, at, row.seenAt);
+    },
+  };
+
+  const listNames = db.prepare<[], { animal: string; name: string; owner_id: number; owner_nick: string; named_at: number; held_from: number }>("SELECT * FROM animal_names");
+  const putName = db.prepare<[string, string, number, string, number, number]>(
+    "INSERT INTO animal_names (animal, name, owner_id, owner_nick, named_at, held_from) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (animal) DO UPDATE SET name = excluded.name, owner_id = excluded.owner_id, owner_nick = excluded.owner_nick, named_at = excluded.named_at, held_from = excluded.held_from",
+  );
+  const deleteName = db.prepare<[string]>("DELETE FROM animal_names WHERE animal = ?");
+  const names: AnimalNameRepo = {
+    async list() {
+      return listNames.all().map((r) => ({ animal: r.animal, name: r.name, ownerId: r.owner_id, ownerNick: r.owner_nick, namedAt: r.named_at, heldFrom: r.held_from }));
+    },
+    async save(r) {
+      putName.run(r.animal, r.name, r.ownerId, r.ownerNick, r.namedAt, r.heldFrom);
+    },
+    async remove(animal) {
+      deleteName.run(animal);
+    },
+  };
+
   return {
     users,
     stats,
     races,
+    dex,
+    affection,
+    names,
     async close() {
       db.close();
     },

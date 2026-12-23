@@ -4,6 +4,7 @@
 export const TOOTHPICK = { length: .075, radius: .0032, point: .012, food: .052 };
 export async function loadMeshyTrays(T) {
   const loader = new T.GLTFLoader();
+  if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
   const names = ['tteokbokki-tray', 'tteokbokki-piece', 'sundae-tray', 'sundae-piece'];
   const scenes = new Map(await Promise.all(names.map(async name => [name, (await loader.loadAsync(`/models/${name}.glb`)).scene])));
   function materials(scene, roughness, glow) {

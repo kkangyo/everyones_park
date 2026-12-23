@@ -15,6 +15,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { Rig, THREE, LEGS } = await import(pathToFileURL(path.resolve('scripts/lib/norwegian-forest-cat-rig.mjs')).href);
+const { loveClips, loveLids } = await import(pathToFileURL(path.resolve('scripts/lib/cat-love-clips.mjs')).href);
 const dir = 'docs/park-cats/norwegian-forest-v1', OUT = process.argv[2] ?? 'assets/models/cat-norwegian-forest.glb';
 // 바닥 = 쉬는 자세 스킨 최저점, 몸 중심선 x (리그가 메시 가운데보다 3cm 옆), 입선 위치 (승인 모델의 bind 좌표)
 const FPS = 24, GROUND = -0.3464, MID_X = -0.031, MOUTH = new THREE.Vector3(MID_X, 0.128, 0.452), TAU = Math.PI * 2;
@@ -99,6 +100,33 @@ function hissify(a = 1) {
 }
 // 쓰다듬기: 앉아서 쓰다듬받는 구간(1.8~4.8초)만 반복하고, 끝 0.5초는 시작 자세로 이어 붙인다
 const PET = { from: 1.8, len: 3, blend: 0.5 };
+// 애정 동작(scripts/lib/cat-love-clips.mjs)이 쓰는 다리 도우미. 이 리그엔 삼색이 같은 두 관절 IK 가 없어 CCD 로 푼다:
+// 발목(chain 마지막 관절)을 바닥에 평평한 방향 q 로 두고, 그만큼 뺀 자리로 위쪽 두 관절만 풀어 발끝을 목표에 맞춘다 (발바닥이 비틀리지 않게)
+const worldQ = (name, q) => { rig.update(); const o = rig.byName.get(name); o.quaternion.copy(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); rig.update(); };
+const pawRest = {};
+base(SRC.idle, 0); for (const [k, l] of Object.entries(LEGS)) pawRest[k] = rig.byName.get(l.chain[2]).getWorldQuaternion(new THREE.Quaternion());
+// 리그의 solve 는 관절을 로컬 x 축(경첩)으로만 돌려, 몸을 옆으로 기울이면 발을 옆으로 옮기지 못한다. 삼색이처럼 월드 공간 CCD(한 번에 0.4 rad 까지)로 푼다
+function solveWorld(chain, end, target, iterations = 24) {
+  for (let it = 0; it < iterations; it++) {
+    for (let i = chain.length - 1; i >= 0; i--) {
+      rig.update(); const joint = rig.byName.get(chain[i]), at = rig.world(chain[i]);
+      const a = rig.world(end).sub(at).normalize(), b = target.clone().sub(at).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(a, b), angle = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+      if (angle > .4) q.slerp(new THREE.Quaternion(), 1 - .4 / angle);
+      const world = joint.getWorldQuaternion(new THREE.Quaternion()), parent = joint.parent.getWorldQuaternion(new THREE.Quaternion());
+      joint.quaternion.copy(parent.invert().multiply(q.multiply(world)));
+    }
+    rig.update(); if (rig.world(end).distanceTo(target) < .0005) break;
+  }
+}
+function legTo(key, target, q = pawRest[key]) {
+  const { chain, end } = LEGS[key];
+  worldQ(chain[2], q);
+  const offset = rig.world(end).sub(rig.world(chain[2]));
+  solveWorld(chain.slice(0, 2), chain[2], target.clone().sub(offset)); worldQ(chain[2], q);
+}
+const frontLeg = (side, toe, _pole, q) => legTo('front.' + side, toe, q);
+const rearLeg = (side, foot, _pole, q) => legTo('rear.' + side, foot, q);
 let groomMiss = 0;
 
 const CLIPS = {
@@ -158,6 +186,8 @@ const CLIPS = {
     if (t > PET.len - PET.blend) rig.apply(now, at(t - PET.len), sm(PET.len - PET.blend, PET.len, t)); else rig.apply(now);
     rig.turn('neck1', 0, 0.12 * Math.sin(k * TAU), 0.15 * Math.sin(k * TAU));
   }],
+  // 애정 동작 9개 (A-3b): scripts/lib/cat-love-clips.mjs. 이 리그는 좌우 다리를 각자 풀어 맞추므로 거울 맞춤은 하지 않는다
+  ...loveClips({ rig, THREE, SRC, FPS, base, sitPose, loafBody, frontLeg, rearLeg, mirrorRightRear: () => {}, feet, pawRest, sm }),
 };
 
 // ───────── 굽기 ─────────
@@ -168,8 +198,9 @@ function weightChannel(animation, node, times, values) {
   animation.addSampler(sampler).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath('weights').setSampler(sampler));
 }
 const baked = [];
-for (const [name, [dur, fn]] of Object.entries(CLIPS)) {
-  const frames = Math.max(2, Math.round(dur * FPS)), times = [], mouth = [], q = new Map(rig.joints.map((j) => [j, []])), p = new Map(rig.joints.map((j) => [j, []]));
+for (const [name, [dur, fn, fps = FPS]] of Object.entries(CLIPS)) {
+  // 빠르게 돌리는 클립(종종걸음)은 원본 걷기와 같은 프레임 수로 굽는다
+  const frames = Math.max(2, Math.round(dur * fps)), times = [], mouth = [], q = new Map(rig.joints.map((j) => [j, []])), p = new Map(rig.joints.map((j) => [j, []]));
   const hips = [], lows = [];
   for (let f = 0; f <= frames; f++) {
     const out = fn((f % frames) / frames) ?? {};
@@ -342,6 +373,7 @@ const scene = root.getDefaultScene() ?? root.listScenes()[0];
 (bodyNode.getParentNode() ?? scene).addChild(lidNode);
 const lidOf = (name) => root.listAnimations().find((a) => a.getName() === name);
 weightChannel(lidOf('sleep'), lidNode, [0, CLIPS.sleep[0]], [0, 0, 0, 1, 0, 0, 0, 1]);
+loveLids(weightChannel, lidOf, lidNode, CLIPS);
 weightChannel(doc.createAnimation('blink'), lidNode, [0, 2.5, 2.54, 2.58, 2.62, 2.66, 2.7, 2.74, 2.78, 4.8],
   [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 

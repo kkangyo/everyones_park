@@ -49,6 +49,7 @@ export function peanutMotion(eating) {
 // bag/breads in the hand and selects the remaining pieces during eating.
 export async function createPeanutBread(T) {
   const loader = new T.GLTFLoader();
+  if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
   const [bagScene, wholeScene, halfScene] = await Promise.all(
     ["peanut-bread-bag", "peanut-bread", "peanut-bread-half"].map(async (name) =>
       (await loader.loadAsync(`/models/${name}.glb`)).scene,

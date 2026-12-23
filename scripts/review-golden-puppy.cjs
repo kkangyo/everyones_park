@@ -32,13 +32,16 @@ const os=require('node:os');
    return {...window.modelReport,clips:window.review.clips.filter(c=>c.name!=='blink').map(c=>({name:c.name,duration:c.duration,
     samples:[0,.25,.5,.75,.999].map(t=>window.samplePose(c.name,c.duration*t))}))};
   });
-  assert.equal(report.skins,5);assert.equal(report.clips.length,14);
+  // 게임 동작 13개 + Meshy 꼬리 흔들기(wag) + 애정 동작(DOG_LOVE_ACTIONS)
+  const love=JSON.parse(fs.readFileSync('packages/shared/src/animals.ts','utf8').match(/export const DOG_LOVE_ACTIONS = (\[[^;]+?\]) as const/)[1]);
+  assert.equal(report.skins,5);assert.equal(report.clips.length,14+love.length);
   const actions=JSON.parse(fs.readFileSync('packages/shared/src/animals.ts','utf8').match(/export const DOG_ACTIONS = (\[[^;]+?\]) as const/)[1]);
-  for(const name of actions)assert.ok(report.animations.includes(name),`missing game action: ${name}`);
+  for(const name of [...actions,...love])assert.ok(report.animations.includes(name),`missing game action: ${name}`);
   for(const c of report.clips)for(const p of c.samples){
    assert.ok(Number.isFinite(p.low)&&Number.isFinite(p.high)&&p.high>p.low,`${c.name}: invalid skin deformation`);
    assert.ok(p.rawLow>-.003,`${c.name}: feet penetrate the ground`);
-   if(c.name!=='run')assert.ok(Math.abs(p.rawLow)<.003,`${c.name}: feet float above the ground`);
+   // 뛰기와 콩콩 뛰며 반기기(jumpGreet)는 공중에 뜨는 구간이 있다
+   if(c.name!=='run'&&c.name!=='jumpGreet')assert.ok(Math.abs(p.rawLow)<.003,`${c.name}: feet float above the ground`);
   }
   report.seated=await page.evaluate(()=>['sit','petted'].flatMap(name=>[0,.75,1.5,2.25,2.999].map(t=>{
    window.samplePose(name,t);const {model}=window.review,pads=Object.fromEntries(['frontL','frontR','rearL','rearR'].map(k=>[k,{n:0,lo:Infinity,hi:-Infinity}])),v=new THREE.Vector3();

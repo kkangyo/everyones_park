@@ -58,9 +58,58 @@ export interface RaceRepo {
   count(): Promise<number>;
 }
 
+/** 동물 도감. 계정마다 쓰다듬어 준 동물 (맵의 동물 id) */
+export interface DexRepo {
+  /** 만난 동물 id (처음 만난 순) */
+  list(userId: number): Promise<string[]>;
+  /** 만난 동물과 처음 만난 시각 (ms, 처음 만난 순) */
+  entries(userId: number): Promise<{ animal: string; at: number }[]>;
+  /** 쓰다듬어 준 동물을 도감에 넣는다. 처음 만났으면 true */
+  add(userId: number, animal: string, at: number): Promise<boolean>;
+  /** 좋아하는 간식을 알아낸 동물 id (A-5b) */
+  favorites(userId: number): Promise<string[]>;
+  /** 좋아하는 간식을 먹여 봐서 알아냄. 처음이면 true */
+  learnFavorite(userId: number, animal: string, at: number): Promise<boolean>;
+}
+
+/** 애정도 한 줄: 점수와, 오늘(day) 오른 양 (하루 상한 계산용) */
+export interface AffectionRow {
+  animal: string;
+  points: number;
+  day: string;
+  today: number;
+  /** 마지막으로 만난 시각 (ms, A-5c). points 는 이때의 점수이고, 그 뒤로 줄어든 건 읽을 때 계산한다 */
+  seenAt: number;
+}
+
+/** 애정도. 계정마다 동물마다 하나 (shared AFFECTION) */
+export interface AffectionRepo {
+  list(userId: number): Promise<AffectionRow[]>;
+  save(userId: number, row: AffectionRow, at: number): Promise<void>;
+}
+
+/** 동물 이름 (A-4): 모든 채널이 같이 쓴다. heldFrom 부터 ANIMAL_NAME.holdDays 동안 ownerId 가 주인 */
+export interface AnimalNameRow {
+  animal: string;
+  name: string;
+  ownerId: number;
+  ownerNick: string;
+  namedAt: number;
+  heldFrom: number;
+}
+export interface AnimalNameRepo {
+  list(): Promise<AnimalNameRow[]>;
+  save(row: AnimalNameRow): Promise<void>;
+  /** 이름 지우기 (개발 서버 시험 도구) */
+  remove(animal: string): Promise<void>;
+}
+
 export interface Database {
   users: UserRepo;
   stats: StatsRepo;
   races: RaceRepo;
+  dex: DexRepo;
+  affection: AffectionRepo;
+  names: AnimalNameRepo;
   close(): Promise<void>;
 }

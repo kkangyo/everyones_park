@@ -36,7 +36,74 @@ export const MSG = {
   notice: "notice",
   /** 서버 → 클라: 관리자 공지 (AnnounceMessage). 모든 채널에 (7-2) */
   announce: "announce",
+  /** 서버 → 클라: 동물 도감 (DexMessage). 들어오면 지금까지 만난 친구 전부, 처음 쓰다듬으면 그 친구 하나 (fresh) */
+  dex: "dex",
+  /** 서버 → 클라: 애정도 (AffectionMessage). 들어오면 전부, 오를 때마다 그 동물 하나 (gain) */
+  affection: "affection",
+  /** 클라 → 서버: 단짝(♥5) 동물에게 이름 지어 주기 (NameAnimalRequest). 서버 → 그 사람: 결과 (NameAnimalResult). 지은 이름은 AnimalState.petName 으로 모두에게 */
+  nameAnimal: "nameAnimal",
+  /** 클라 → 서버: 개발 서버 전용 동물 시험 도구 (DevAnimalRequest). 운영(NODE_ENV=production)에서는 받지 않는다 */
+  devAnimal: "devAnimal",
 } as const;
+
+/** 이름 짓기 요청: 동물 id 와 지을 이름 (닉네임 규칙) */
+/** 개발 서버 시험 도구: love = 내 애정도를 points 로(도감에도 넣음), today0 = 오늘 오른 양 0, expire = 보호 기간 끝내기, unname = 이름 지우기, away = days 일 동안 못 만난 것으로 (줄어들기·다시 만나기 시험) */
+export interface DevAnimalRequest {
+  animal: string;
+  op: "love" | "today0" | "expire" | "unname" | "away";
+  points?: number;
+  days?: number;
+}
+
+export interface NameAnimalRequest {
+  animal: string;
+  name: string;
+  /** true 면 새로 짓지 않고 지금 이름 지키기: 주인이 보호 기간이 끝난 뒤 그대로 다시 holdDays 보호 (name 은 무시) */
+  keep?: boolean;
+}
+/**
+ * 이름 짓기 결과. NAME_NOT_BEST = 아직 단짝(♥5)이 아님, NAME_HELD = 다른 단짝이 지은 이름이 아직 유지 중 (daysLeft 일 남음),
+ * NAME_SAME = 지금 이름과 같음, NAME_UNKNOWN = 없는 동물, NAME_NOT_OWNER = 지키기는 주인만, NAME_KEEP_EARLY = 아직 보호 기간 (daysLeft 일 남음).
+ * 나머지는 닉네임 규칙 오류
+ */
+export type NameAnimalError = "NAME_NOT_BEST" | "NAME_HELD" | "NAME_SAME" | "NAME_UNKNOWN" | "NAME_NOT_OWNER" | "NAME_KEEP_EARLY" | "NICKNAME_LENGTH" | "NICKNAME_CHARS" | "NICKNAME_BANNED";
+export interface NameAnimalResult {
+  ok: boolean;
+  animal: string;
+  name?: string;
+  error?: NameAnimalError;
+  daysLeft?: number;
+}
+
+export interface AffectionMessage {
+  /** 동물 id → 애정도 (shared AFFECTION). 들어올 때는 전부, 오를 때는 바뀐 동물만 */
+  points: Record<string, number>;
+  /** 방금 오른 것. capped = 이번에 오늘 상한에 닿음 */
+  gain?: { animal: string; amount: number; reason: "feed" | "favorite" | "pet" | "near"; capped: boolean };
+  /** 동물 id → 오늘 오른 양 (하루 상한 AFFECTION.dailyCap 까지). 오늘 안 오른 동물은 없음 */
+  today?: Record<string, number>;
+  /** today 가 맞는 마지막 시각 (ms, 서버 시간대의 다음 날 0시). 지나면 모두 0 */
+  todayUntil?: number;
+  /** 동물 id → 마지막으로 만난 시각 (ms, A-5c). 들어올 때는 전부, 만나면 그 동물만 */
+  seen?: Record<string, number>;
+  /** 들어올 때: 오래 못 만나서 줄어든 양 (동물 id → 줄어든 점수) */
+  decayed?: Record<string, number>;
+  /** 오랜만에 다시 만남 (♥3 이상을 2일 넘게 못 보다가): 크게 반긴다 */
+  reunion?: { animal: string; days: number };
+}
+
+export interface DexMessage {
+  /** 만난(쓰다듬어 준) 동물 id */
+  animals: string[];
+  /** 방금 처음 만난 친구 (도감에 새로 들어감) */
+  fresh?: boolean;
+  /** 동물 id → 처음 만난 시각 (ms) */
+  met?: Record<string, number>;
+  /** 좋아하는 간식을 먹여 봐서 알아낸 친구 (A-5b, ♥ 단계와 상관없이 도감에 보임) */
+  fav?: string[];
+  /** 방금 처음 알아냄 (fav 하나) */
+  favFresh?: boolean;
+}
 
 export interface AnnounceMessage {
   text: string;
@@ -96,8 +163,8 @@ export interface SnowMessage {
 
 /** 썰매 (8-13). rent = 카운터 앞에서 빌려 그 연못 얼음 위에 앉기, return = 대여소 가까운 얼음에서 내려 카운터 앞에 서기 */
 export interface SledMessage {
-  /** race = 어느 대여소에서든 썰매를 빌려 레이스 출발선에 선다 (8-17), start = 출발선에서 3·2·1 시작 (8-18), record = 방금 완주한 기록을 랭킹에 등록 (8-19) */
-  act: "rent" | "return" | "race" | "start" | "record";
+  /** race = 카운터 앞 또는 썰매를 탄 채 출발선으로, start = 3·2·1 시작, retry = 실패 후 출발선으로, exit = 실패 후 레이스 진입 전 위치·썰매 복원, record = 완주 기록 등록 */
+  act: "rent" | "return" | "race" | "start" | "retry" | "exit" | "record";
   /** record: 랭킹에 보일 이름 (닉네임 형식 규칙) */
   name?: string;
 }

@@ -24,6 +24,9 @@ export const RATE_RULES: Readonly<Record<string, RateRule>> = {
   [MSG.look]: { perSec: 2, burst: 4 },
   [MSG.snow]: { perSec: 3, burst: 5 },
   [MSG.sled]: { perSec: 3, burst: 5 },
+  // 이름 짓기: 사람이 입력해서 누르는 속도
+  [MSG.nameAnimal]: { perSec: 1, burst: 3 },
+  [MSG.devAnimal]: { perSec: 5, burst: 10 },
 };
 
 /** 규칙이 없는 메시지 종류 */

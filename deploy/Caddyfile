@@ -46,7 +46,10 @@
 		header /index.html Cache-Control "no-cache"
 		# 3D 미리보기(dist/park3d/)는 파일 이름에 해시가 없어서, 고친 뒤 옛 파일이 남지 않게 매번 확인
 		header /park3d/* Cache-Control "no-cache"
-		file_server
+		# 빌드 때 만든 .br·.gz (apps/client/scripts/precompress-dist.mjs) 가 있으면 그걸 준다. 모델 GLB 도 줄어든다 (첫 방문 용량↓)
+		file_server {
+			precompressed br gzip
+		}
 	}
 }
 

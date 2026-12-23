@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="760" viewBox="0 0 640 760" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#b98450"/><stop offset=".5" stop-color="#a2693c"/><stop offset="1" stop-color="#80502e"/></linearGradient>
+    <pattern id="grain" width="170" height="95" patternUnits="userSpaceOnUse"><path d="M-20 18Q50 3 190 23 M-10 29Q80 12 185 35 M-20 77Q60 60 190 79 M-10 86Q80 73 185 91" fill="none" stroke="#643b25" stroke-opacity=".19" stroke-width="2"/><ellipse cx="120" cy="48" rx="23" ry="6" fill="none" stroke="#643b25" stroke-opacity=".2" stroke-width="2"/><ellipse cx="120" cy="48" rx="10" ry="2" fill="#643b25" fill-opacity=".15"/></pattern>
+  </defs>
+  <rect x="6" y="14" width="628" height="740" rx="16" fill="#573723" stroke="#422c22" stroke-width="4"/>
+  <rect x="14" y="8" width="612" height="734" rx="12" fill="url(#wood)" stroke="#d2a06b" stroke-width="3"/>
+  <rect x="15" y="9" width="610" height="732" rx="12" fill="url(#grain)"/>
+  <rect x="31" y="94" width="578" height="621" rx="5" fill="#69472e" stroke="#e1ac72" stroke-width="2"/>
+  <path d="M20 85H620 M20 725H620" stroke="#593820" stroke-width="3"/>
+  <path d="M21 89H619 M21 729H619" stroke="#d4a06b" stroke-opacity=".7" stroke-width="2"/>
+  <g fill="#543c2d" stroke="#d5ac7a" stroke-width="2"><circle cx="30" cy="30" r="5"/><circle cx="610" cy="30" r="5"/><circle cx="30" cy="720" r="5"/><circle cx="610" cy="720" r="5"/></g>
+  <path d="M27 30H33 M607 30H613 M27 720H33 M607 720H613" stroke="#251e19" stroke-width="2"/>
+</svg>

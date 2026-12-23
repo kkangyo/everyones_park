@@ -15,6 +15,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { Rig: BaseRig, THREE, LEGS } = await import(pathToFileURL(path.resolve('scripts/lib/norwegian-forest-cat-rig.mjs')).href);
+const { loveClips, loveLids, LOVE_SEATED } = await import(pathToFileURL(path.resolve('scripts/lib/cat-love-clips.mjs')).href);
 // Canonical names for this model's extra leg/tail joints; source files stay intact.
 class Rig extends BaseRig {
   constructor(doc) {
@@ -363,6 +364,8 @@ const CLIPS = {
     sitPose(k*3);rig.turnWorld('neck1',SIDE,-.1-.07*Math.sin(k*TAU));
     rig.turn('head',0,.1*Math.sin(k*TAU),.08*Math.sin(k*TAU));
   }],
+  // 애정 동작 9개 (A-3b): scripts/lib/cat-love-clips.mjs
+  ...loveClips({ rig, THREE, SRC, FPS, base, sitPose, loafBody, frontLeg, rearLeg, mirrorRightRear, feet, pawRest, sm }, { rear: 0.6, roll: 1.2 }),
 };
 
 // ───────── 굽기 ─────────
@@ -373,12 +376,13 @@ function weightChannel(animation, node, times, values) {
   animation.addSampler(sampler).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath('weights').setSampler(sampler));
 }
 const baked = [];
-for (const [name, [dur, fn]] of Object.entries(CLIPS)) {
-  const frames = Math.max(2, Math.round(dur * FPS)), times = [], mouth = [], q = new Map(rig.joints.map((j) => [j, []])), p = new Map(rig.joints.map((j) => [j, []]));
+for (const [name, [dur, fn, fps = FPS]] of Object.entries(CLIPS)) {
+  // 빠르게 돌리는 클립(종종걸음)은 원본 걷기와 같은 프레임 수로 굽는다
+  const frames = Math.max(2, Math.round(dur * fps)), times = [], mouth = [], q = new Map(rig.joints.map((j) => [j, []])), p = new Map(rig.joints.map((j) => [j, []]));
   const hips = [], lows = [];
   for (let f = 0; f <= frames; f++) {
     const out = fn((f % frames) / frames) ?? {};
-    if(['sit','petted','groom','meow'].includes(name))seatedTail((f%frames)/frames);
+    if(['sit','petted','groom','meow',...LOVE_SEATED].includes(name))seatedTail((f%frames)/frames);
     const at=rig.world('hips');
     if(hips.length)rig.moveRoot(new THREE.Vector3(hips[0].x-at.x,0,hips[0].z-at.z));
     const low = rig.skinMin(), d = GROUND - low, mode = out.ground ?? 'snap';
@@ -570,6 +574,7 @@ const scene = root.getDefaultScene() ?? root.listScenes()[0];
 (bodyNode.getParentNode() ?? scene).addChild(lidNode);
 const lidOf = (name) => root.listAnimations().find((a) => a.getName() === name);
 weightChannel(lidOf('sleep'), lidNode, [0, CLIPS.sleep[0]], [0, 0, 0, 1, 0, 0, 0, 1]);
+loveLids(weightChannel, lidOf, lidNode, CLIPS);
 weightChannel(doc.createAnimation('blink'), lidNode, [0, 2.5, 2.54, 2.58, 2.62, 2.66, 2.7, 2.74, 2.78, 4.8],
   [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 

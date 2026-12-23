@@ -4,12 +4,12 @@
     "pose": "stand",
     "view": "front",
     "size": [
-      0.49461540970876394,
-      0.8116392268778087,
-      0.8395469106521238
+      0.5440769506796402,
+      0.8286781425471423,
+      0.8474052568500785
     ],
-    "minY": 0.0024999864399433136,
-    "triangles": 80836,
+    "minY": 0.0025000050663948614,
+    "triangles": 123392,
     "clips": [
       "stand",
       "walk",
@@ -21,7 +21,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -29,12 +36,12 @@
     "pose": "stand",
     "view": "side",
     "size": [
-      0.8395469106521238,
-      0.8116392268778087,
-      0.49461540970876383
+      0.8474052568500785,
+      0.8286781425471423,
+      0.5440769506796403
     ],
-    "minY": 0.0024999864399433136,
-    "triangles": 80836,
+    "minY": 0.0025000050663948614,
+    "triangles": 123392,
     "clips": [
       "stand",
       "walk",
@@ -46,7 +53,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -54,12 +68,12 @@
     "pose": "paw",
     "view": "three-quarter",
     "size": [
-      0.6385018627876102,
-      0.8916258964152994,
-      1.0065772925945211
+      0.631350678038187,
+      0.8305385954101134,
+      0.9060687486179975
     ],
-    "minY": -0.049557496488359026,
-    "triangles": 80836,
+    "minY": 0.10737245929086048,
+    "triangles": 123392,
     "clips": [
       "stand",
       "walk",
@@ -71,7 +85,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -79,12 +100,12 @@
     "pose": "stand",
     "view": "front",
     "size": [
-      0.5748073026961533,
-      0.7076309621334076,
-      1.0248005548745824
+      0.6667764711275378,
+      0.7179345443844796,
+      1.0390589283738199
     ],
     "minY": 0.002500005066394806,
-    "triangles": 79328,
+    "triangles": 127760,
     "clips": [
       "stand",
       "walk",
@@ -96,7 +117,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -104,12 +132,12 @@
     "pose": "stand",
     "view": "side",
     "size": [
-      1.0248005548745822,
-      0.7076309621334076,
-      0.5748073026961533
+      1.0390589283738199,
+      0.7179345443844796,
+      0.6667764711275378
     ],
     "minY": 0.002500005066394806,
-    "triangles": 79328,
+    "triangles": 127760,
     "clips": [
       "stand",
       "walk",
@@ -121,7 +149,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -129,12 +164,12 @@
     "pose": "paw",
     "view": "three-quarter",
     "size": [
-      0.6836852706428459,
-      0.7912887452471403,
-      1.1362016090652618
+      0.7885207255624647,
+      0.7831280575984035,
+      1.0625742792731852
     ],
-    "minY": -0.047964194763062754,
-    "triangles": 79328,
+    "minY": 0.10589129052939084,
+    "triangles": 127760,
     "clips": [
       "stand",
       "walk",
@@ -146,7 +181,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -154,12 +196,12 @@
     "pose": "stand",
     "view": "front",
     "size": [
-      0.5378269585478053,
-      0.8147322426667447,
-      0.8341564825984518
+      0.6023661935735418,
+      0.8533000991028856,
+      0.8446382907300163
     ],
-    "minY": 0.0024999864399433136,
-    "triangles": 82448,
+    "minY": 0.002500005066394806,
+    "triangles": 126248,
     "clips": [
       "stand",
       "walk",
@@ -171,7 +213,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -179,12 +228,12 @@
     "pose": "stand",
     "view": "side",
     "size": [
-      0.8341564825984518,
-      0.8147322426667447,
-      0.5378269585478053
+      0.8446382907300163,
+      0.8533000991028856,
+      0.6023661935735418
     ],
-    "minY": 0.0024999864399433136,
-    "triangles": 82448,
+    "minY": 0.002500005066394806,
+    "triangles": 126248,
     "clips": [
       "stand",
       "walk",
@@ -196,7 +245,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -204,12 +260,12 @@
     "pose": "paw",
     "view": "three-quarter",
     "size": [
-      0.6822742575911467,
-      0.9406842399302725,
-      1.0030910297224913
+      0.6574360806953914,
+      0.8722802132816979,
+      0.913253960556722
     ],
-    "minY": -0.0946914678763481,
-    "triangles": 82448,
+    "minY": 0.09155896483963469,
+    "triangles": 126248,
     "clips": [
       "stand",
       "walk",
@@ -221,7 +277,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -229,12 +292,12 @@
     "pose": "stand",
     "view": "front",
     "size": [
-      0.5724512178458188,
-      0.7252893596887589,
-      0.8726463769641333
+      0.6296963396304006,
+      0.7275441996753216,
+      0.8771047252124877
     ],
     "minY": 0.002500005066394806,
-    "triangles": 75280,
+    "triangles": 111640,
     "clips": [
       "stand",
       "walk",
@@ -246,7 +309,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -254,12 +324,12 @@
     "pose": "stand",
     "view": "side",
     "size": [
-      0.8726463769641333,
-      0.7252893596887589,
-      0.5724512178458188
+      0.8771047252124877,
+      0.7275441996753216,
+      0.6296963396304006
     ],
     "minY": 0.002500005066394806,
-    "triangles": 75280,
+    "triangles": 111640,
     "clips": [
       "stand",
       "walk",
@@ -271,7 +341,14 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
     ]
   },
   {
@@ -279,12 +356,12 @@
     "pose": "paw",
     "view": "three-quarter",
     "size": [
-      0.6592710417984777,
-      0.8198123873022646,
-      1.0324513541070903
+      0.7380338077221096,
+      0.7812075739359563,
+      0.9092744766949503
     ],
-    "minY": -0.059291180096630716,
-    "triangles": 75280,
+    "minY": 0.11449785835220211,
+    "triangles": 111640,
     "clips": [
       "stand",
       "walk",
@@ -296,7 +373,116 @@
       "paw",
       "sniff",
       "playBow",
-      "stretch"
+      "stretch",
+      "eat",
+      "petted",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin"
+    ]
+  },
+  {
+    "breed": "golden-puppy",
+    "pose": "stand",
+    "view": "front",
+    "size": [
+      1.185286857417228,
+      0.727919930768403,
+      1.1920043093198733
+    ],
+    "minY": 0.008719314258392619,
+    "triangles": 17484,
+    "clips": [
+      "stand",
+      "eat",
+      "wag",
+      "blink",
+      "walk",
+      "run",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin",
+      "sit",
+      "petted"
+    ]
+  },
+  {
+    "breed": "golden-puppy",
+    "pose": "stand",
+    "view": "side",
+    "size": [
+      1.1920043093198733,
+      0.727919930768403,
+      1.185286857417228
+    ],
+    "minY": 0.008719314258392619,
+    "triangles": 17484,
+    "clips": [
+      "stand",
+      "eat",
+      "wag",
+      "blink",
+      "walk",
+      "run",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin",
+      "sit",
+      "petted"
+    ]
+  },
+  {
+    "breed": "golden-puppy",
+    "pose": "paw",
+    "view": "three-quarter",
+    "size": [
+      1.0660462769189472,
+      0.727919930768403,
+      1.1388986057227348
+    ],
+    "minY": 0.008719314258392619,
+    "triangles": 17484,
+    "clips": [
+      "stand",
+      "eat",
+      "wag",
+      "blink",
+      "walk",
+      "run",
+      "curl",
+      "sleep",
+      "bark",
+      "paw",
+      "sniff",
+      "playBow",
+      "stretch",
+      "wiggle",
+      "jumpGreet",
+      "belly",
+      "chinRest",
+      "spin",
+      "sit",
+      "petted"
     ]
   }
 ]

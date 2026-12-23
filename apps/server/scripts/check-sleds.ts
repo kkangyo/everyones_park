@@ -179,6 +179,24 @@ try {
   assert.ok(!isBlockedTile(gs,Math.floor(p.x/T),Math.floor(p.y/T)));
   await room2.leave();await waitFor(()=>!host.state.players.has(room2.sessionId));
   console.log('PASS: 남쪽 대여소에서도 빌림, 나가면 썰매도 사라짐');
+  // 타고 있는 썰매에서도 레이스 진입. 실패는 선택할 때까지 유지하고, 재시도 뒤 나가도 최초 위치·썰매를 복원한다.
+  Object.assign(p,{vx:0,vy:0,spin:0,strokeL:0,strokeR:0,strokeB:0});
+  const ridingOrigin={x:p.x,y:p.y,sled:p.sled,heading:p.heading,facing:p.facing};
+  room.send('sled',{act:'race'});await waitFor(()=>p.race==='ready');assert.equal(p.sled,north.id);
+  room.send('sled',{act:'exit'});await delay(100);assert.equal(p.race,'ready','실패 전 나가기는 무시');
+  room.send('sled',{act:'start'});await waitFor(()=>p.race==='running',6000);
+  Object.assign(p,{x:100.5*T,y:123*T,vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'fail');
+  await delay(3500);assert.equal(p.race,'fail','자동 복귀 없이 선택을 기다림');
+  room.send('sled',{act:'race'});await delay(100);assert.equal(p.race,'fail','실패 선택을 새 레이스로 덮어쓰지 않음');
+  room.send('sled',{act:'retry'});await waitFor(()=>p.race==='ready');
+  assert.equal(p.raceTime,0);assert.ok(map.iceRace.inside(p),'재시도는 출발선으로');
+  const retrySpot={x:p.x,y:p.y};await pole(room,1,1,3);assert.deepEqual({x:p.x,y:p.y},retrySpot,'재시도 뒤 시작을 누르기 전까지 정지');
+  room.send('sled',{act:'start'});await waitFor(()=>p.race==='running',6000);
+  Object.assign(p,{x:100.5*T,y:123*T,vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'fail');
+  room.send('sled',{act:'exit'});await waitFor(()=>p.race==='');
+  assert.deepEqual({x:p.x,y:p.y,sled:p.sled,heading:p.heading,facing:p.facing},ridingOrigin,'재시도 후에도 최초 위치와 썰매 복원');
+  assert.equal(p.vx,0);assert.equal(p.vy,0);
+  console.log('PASS: 썰매를 타고 레이스 진입, 실패 유지, 재시도, 최초 위치·썰매 복원');
   // 레이스 (8-17): 대여소에서 멀면 안 되고, 남쪽 대여소에서 race 를 보내도 북쪽 출발선 위에 코스 방향을 보고 선다. 내리면 레이스도 끝
   Object.assign(p,{...south.board,vx:0,vy:0});room.send('sled',{act:'return'});await waitFor(()=>p.sled==='');
   Object.assign(p,{x:south.access.x+400,y:south.access.y});room.send('sled',{act:'race'});await delay(200);assert.equal(p.sled,'');assert.equal(p.race,'');
@@ -197,16 +215,16 @@ try {
   const still0={x:p.x,y:p.y};await pole(room,1,1,6);assert.deepEqual({x:p.x,y:p.y},still0,'출발 전에는 밀 수 없음');
   room.send('sled',{act:'start'});await waitFor(()=>p.race==='countdown');const cd=p.raceTick;
   await waitFor(()=>p.race==='running',6000);assert.ok(Math.abs(p.raceTick-cd-ICE_RACE_COUNTDOWN_SEC*TICK_RATE)<=1,'3초 뒤 출발');
-  // 물가에 부딪히면 실패 → 3초 뒤 레이스 버튼을 누른 대여소(남쪽) 카운터 앞으로
+  // 물가에 부딪히면 실패 → 나가기를 누르면 시작 전 위치(남쪽 카운터 앞)로
   Object.assign(p,{vx:0,vy:-200,heading:Math.PI});await pole(room,0,0,20);
   assert.equal(p.race,'fail','물가(북쪽 둑)에 부딪혀 실패');
-  await waitFor(()=>p.race==='',6000);assert.equal(p.sled,'');assert.deepEqual({x:p.x,y:p.y},south.access,'남쪽 카운터 앞으로 돌아감');
+  room.send('sled',{act:'exit'});await waitFor(()=>p.race==='');assert.equal(p.sled,'');assert.deepEqual({x:p.x,y:p.y},south.access,'남쪽 카운터 앞으로 돌아감');
   console.log('PASS: 레이스 — 출발 전엔 못 밂, 시작 3초 뒤 출발, 물가에 부딪히면 실패하고 레이스 버튼 누른 대여소로');
   // 코스 밖(남쪽 연못 섬 안)으로 나가면 실패
   const race2=map.iceRace,course=race2.course();
   Object.assign(p,north.access);room.send('sled',{act:'race'});await waitFor(()=>p.race==='ready');room.send('sled',{act:'start'});await waitFor(()=>p.race==='running',6000);
   Object.assign(p,{x:100.5*T,y:123*T,vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'fail','섬 안은 코스 밖');
-  await waitFor(()=>p.race==='',6000);assert.deepEqual({x:p.x,y:p.y},north.access,'북쪽 카운터 앞으로 돌아감');
+  room.send('sled',{act:'exit'});await waitFor(()=>p.race==='');assert.deepEqual({x:p.x,y:p.y},north.access,'북쪽 카운터 앞으로 돌아감');
   // 빨간 선에 걸쳐 있으면 괜찮고, 썰매가 통째로 넘어가야 실패. 바깥선: 물가 칸 모서리 (벽에 닿지 않음)
   let corner:{x:number,y:number}|undefined;
   for(let i=0;i<gn.blocked.length&&!corner;i++){if(gn.blocked[i])continue;const c=i%gn.cols,r=Math.floor(i/gn.cols);
@@ -221,7 +239,7 @@ try {
     assert.ok(best,`안쪽선 ${over}px 밖 자리`);return best!;};
   Object.assign(p,{...pastInner(4),vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'running','안쪽선에 걸침');
   Object.assign(p,{...pastInner(30),vx:0,vy:0});await pole(room,0,0,2);assert.equal(p.race,'fail','안쪽선을 통째로 넘음');
-  await waitFor(()=>p.race==='',6000);
+  room.send('sled',{act:'exit'});await waitFor(()=>p.race==='');
   // 중심선을 따라 한 바퀴 → 완주와 기록
   Object.assign(p,north.access);room.send('sled',{act:'race'});await waitFor(()=>p.race==='ready');room.send('sled',{act:'start'});await waitFor(()=>p.race==='running',6000);
   for(let i=3;i<=course.points.length+2&&p.race==='running';i+=3){Object.assign(p,{...course.points[i%course.points.length]!,vx:0,vy:0});await pole(room,0,0,1);await waitFor(()=>p.seq===seq);}

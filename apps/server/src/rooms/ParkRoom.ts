@@ -9,6 +9,9 @@ import {
   RECONNECT_GRACE_SEC,
   TICK_MS,
   TICK_SEC,
+  affectionLevel,
+  favoriteTreat,
+  AFFECTION_LEVELS,
   facingFromInput,
   isBlockedTile,
   isLookKey,
@@ -20,6 +23,8 @@ import {
   nicknameKey,
   treatIndex,
   type AnnounceMessage,
+  type DexMessage,
+  type NameAnimalResult,
   type AuthUser,
   type Axis,
   type Facing,
@@ -30,7 +35,9 @@ import {
 import { verifyToken } from "../auth/token";
 import { config } from "../config";
 import { createLogger } from "../logger";
-import type { RaceRepo } from "../db";
+import type { AffectionRepo, AnimalNameRow, DexRepo, RaceRepo } from "../db";
+import { AffectionSystem } from "../systems/affection";
+import type { AnimalNames } from "../systems/animalNames";
 import type { ParkMap } from "../map";
 import { ParkState, PlayerState } from "../schema/ParkState";
 import { DogSystem } from "../systems/dogs";
@@ -169,6 +176,10 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private sleds!: SledSystem;
   private stats!: StatsService;
   private races!: RaceRepo;
+  private dex?: DexRepo;
+  private affection!: AffectionSystem;
+  private names?: AnimalNames;
+  private unsubscribeNames?: () => void;
   /** 요청 횟수 제한 (7-1). 넘치면 버리고 로그 */
   private readonly limiter = new RateLimiter((sessionId, type, count) => {
     const nickname = this.state.players.get(sessionId)?.nickname ?? "?";
@@ -182,10 +193,12 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private tickAccMs = 0;
   private lastAdvanceAt = performance.now();
 
-  onCreate(options: { map: ParkMap; stats: StatsService; races: RaceRepo }): void {
+  onCreate(options: { map: ParkMap; stats: StatsService; races: RaceRepo; dex?: DexRepo; affection?: AffectionRepo; names?: AnimalNames }): void {
     this.map = options.map;
     this.stats = options.stats;
     this.races = options.races;
+    this.dex = options.dex;
+    this.affection = new AffectionSystem(this.state, options.affection, (sessionId, msg) => this.clients.get(sessionId)?.send(MSG.affection, msg));
     openRooms.add(this);
     this.maxClients = config.maxClients;
     this.state.channel = takeChannelNumber();
@@ -231,8 +244,17 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     });
 
     // 공원 동물 (Phase 5A). 친밀도는 계정마다 기억한다 (서버를 다시 켜면 처음부터)
-    this.cats = new CatSystem(this.state, this.map.animals, this.map.grid, (sessionId) => this.clients.get(sessionId)?.auth?.userId);
-    this.dogs = new DogSystem(this.state, this.map.animals, this.map.grid);
+    const levelOf = (sessionId: string, animal: string) => affectionLevel(this.affection.pointsOf(sessionId, animal));
+    // 주인(A-4b): 그 동물에게 이름을 지어 준 사람이 기한 안이고 이 방에 들어와 있으면 그 sessionId
+    const ownerOf = (animal: string) => {
+      const userId = this.names?.ownerOf(animal);
+      if (userId === undefined) return undefined;
+      for (const c of this.clients) if (c.auth?.userId === userId && this.state.players.has(c.sessionId)) return c.sessionId;
+      return undefined;
+    };
+    const reunionOf = (sessionId: string, animal: string) => this.affection.isReunion(sessionId, animal);
+    this.cats = new CatSystem(this.state, this.map.animals, this.map.grid, (sessionId) => this.clients.get(sessionId)?.auth?.userId, levelOf, ownerOf, this.map.seats, reunionOf);
+    this.dogs = new DogSystem(this.state, this.map.animals, this.map.grid, levelOf, ownerOf, reunionOf);
     this.on(MSG.pet, (client, message) => {
       if (typeof message === "object" && message !== null) {
         const animal = (message as Record<string, unknown>).animal;
@@ -240,10 +262,23 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
         const player = this.state.players.get(client.sessionId);
         const treat = player ? treatIndex(Array.from(player.hands)) : -1;
         const item = treat >= 0 ? player!.hands[treat]!.item : "";
-        if (player && item && (this.cats.feed(client.sessionId, animal, item) || this.dogs.feed(client.sessionId, animal, item))) this.hands.giveBite(player, treat);
-        else { this.cats.pet(client.sessionId, animal); this.dogs.pet(client.sessionId, animal); }
+        if (player && item && (this.cats.feed(client.sessionId, animal, item) || this.dogs.feed(client.sessionId, animal, item))) { this.hands.giveBite(player, treat); const fav = item === favoriteTreat(animal as string); this.affection.fed(client.sessionId, animal as string, fav); if (fav) this.learnFavorite(client, animal as string); }
+        else if (this.cats.pet(client.sessionId, animal) || this.dogs.pet(client.sessionId, animal)) { this.meetAnimal(client, animal as string); this.affection.petted(client.sessionId, animal as string); }
       }
     });
+    // 동물 이름 (A-4): 모든 채널이 같은 이름. 서버가 켜질 때 읽은 이름을 깔고, 어느 채널에서든 바뀌면 여기도 바꾼다
+    this.names = options.names;
+    if (this.names) {
+      const show = (animal: string, row: AnimalNameRow | undefined) => {
+        const a = this.state.animals.get(animal);
+        if (a) Object.assign(a, row ? { petName: row.name, petBy: row.ownerNick, petUntil: this.names!.heldUntil(row) } : { petName: "", petBy: "", petUntil: 0 });
+      };
+      void this.names.ready.then(() => { for (const row of this.names!.all()) show(row.animal, row); });
+      this.unsubscribeNames = this.names.subscribe(show);
+    }
+    this.on(MSG.nameAnimal, (client, message) => this.nameAnimal(client, message));
+    // 개발 서버 시험 도구 (운영에서는 등록하지 않는다)
+    if (!config.isProduction) this.on(MSG.devAnimal, (client, message) => this.devAnimal(client, message));
 
     // 설원 놀이마당 눈 놀이 (Phase 8)
     this.snow = new SnowSystem(this.state, this.map.snowPlay, this.map.grid, this.map.snowTerrain, (sessionId, msg) => this.notify(sessionId, msg));
@@ -288,6 +323,29 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       bannedUntil.delete(user!.userId);
     }
     return user;
+  }
+
+  /** 단짝(♥5) 동물에게 이름 지어 주기 (A-4). 결과는 그 사람에게만, 지은 이름은 모든 채널의 AnimalState 로 */
+  private nameAnimal(client: ParkClient, message: unknown): void {
+    const m = (typeof message === "object" && message !== null ? message : {}) as Record<string, unknown>;
+    const animal = typeof m.animal === "string" ? m.animal : "", auth = client.auth;
+    const reply = (r: Omit<NameAnimalResult, "animal">) => client.send(MSG.nameAnimal, { animal, ...r } satisfies NameAnimalResult);
+    if (!this.names || !auth || !this.state.animals.has(animal)) return reply({ ok: false, error: "NAME_UNKNOWN" });
+    const best = affectionLevel(this.affection.pointsOf(client.sessionId, animal)) >= AFFECTION_LEVELS.length - 1;
+    const user = { id: auth.userId, nickname: auth.nickname };
+    const r = m.keep === true ? this.names.keep(animal, user, best) : this.names.rename(animal, typeof m.name === "string" ? m.name : "", user, best);
+    reply(r.ok ? { ok: true, name: r.row.name } : { ok: false, error: r.error, ...(r.daysLeft !== undefined && { daysLeft: r.daysLeft }) });
+  }
+
+  /** 개발 서버 시험 도구 (DevAnimalRequest): 내 애정도 정하기(도감에도 넣음)·오늘 오른 양 0·주인 기한 끝내기·이름 지우기 */
+  private devAnimal(client: ParkClient, message: unknown): void {
+    const m = (typeof message === "object" && message !== null ? message : {}) as Record<string, unknown>;
+    const animal = typeof m.animal === "string" ? m.animal : "";
+    if (!this.state.animals.has(animal)) return;
+    if (m.op === "love" && typeof m.points === "number" && Number.isFinite(m.points)) { this.affection.devSet(client.sessionId, animal, { points: m.points }); this.meetAnimal(client, animal); }
+    else if (m.op === "today0") this.affection.devSet(client.sessionId, animal, { resetToday: true });
+    else if (m.op === "away" && typeof m.days === "number" && Number.isFinite(m.days) && m.days >= 0 && m.days <= 60) { this.affection.devSet(client.sessionId, animal, { awayDays: m.days }); this.cats.forgetGreeting(client.sessionId, animal); this.dogs.forgetGreeting(client.sessionId, animal); }
+    else if (m.op === "expire" || m.op === "unname") this.names?.devEdit(animal, m.op === "expire" ? "expire" : "remove");
   }
 
   /** 메시지 처리 등록 + 요청 횟수 제한 (7-1) */
@@ -336,6 +394,8 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.inputQueues.set(client.sessionId, []);
     this.inputCredits.set(client.sessionId, 0);
     this.stats.join(auth.userId);
+    this.affection.join(client.sessionId, auth.userId);
+    this.sendDex(client, auth.userId);
     if (lastAnnouncement && Date.now() - lastAnnouncement.at < ANNOUNCE_REPLAY_MS) client.send(MSG.announce, { text: lastAnnouncement.text } satisfies AnnounceMessage);
     log.info(`join  ${this.roomId} ${client.sessionId} "${player.nickname}" (${this.clients.length}/${this.maxClients})`);
   }
@@ -363,7 +423,18 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
 
   onReconnect(client: ParkClient): void {
     if (client.auth) activeByUser.set(client.auth.userId, client);
+    // 새로고침하면 클라이언트는 새 페이지로 같은 자리에 다시 들어온다 (onJoin 이 다시 불리지 않는다): 도감·애정도를 다시 보낸다
+    if (client.auth) { this.sendDex(client, client.auth.userId); this.affection.resend(client.sessionId); }
     log.info(`reconnect ${this.roomId} ${client.sessionId}`);
+  }
+
+  /** 지금까지 만난 친구 전부 (DexMessage) */
+  private sendDex(client: ParkClient, userId: number): void {
+    if (!this.dex) return;
+    Promise.all([this.dex.entries(userId), this.dex.favorites(userId)]).then(
+      ([rows, fav]) => client.send(MSG.dex, { animals: rows.map((r) => r.animal), met: Object.fromEntries(rows.map((r) => [r.animal, r.at])), fav } satisfies DexMessage),
+      (err) => log.error(`dex list #${userId}: ${String(err)}`),
+    );
   }
 
   onLeave(client: ParkClient): void {
@@ -374,6 +445,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.trucks.cancel(client.sessionId);
     this.cats.onLeave(client.sessionId);
     this.dogs.onLeave(client.sessionId);
+    this.affection.leave(client.sessionId);
     this.snow.onLeave(client.sessionId);
     this.sleds.leave(client.sessionId);
     const player = this.state.players.get(client.sessionId);
@@ -384,6 +456,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   }
 
   onDispose(): void {
+    this.unsubscribeNames?.();
     usedChannelNumbers.delete(this.state.channel);
     openRooms.delete(this);
     log.info(`channel ${this.state.channel} (${this.roomId}) disposed (dropped inputs: ${this.droppedInputs})`);
@@ -439,6 +512,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.hands.tick(this.state.tick);
     this.cats.tick(this.state.tick);
     this.dogs.tick(this.state.tick);
+    this.affection.tick(this.state.tick);
     this.snow.tick(this.state.tick);
     this.sleds.tick(this.state.tick);
   }
@@ -450,6 +524,27 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.races.submit(userId, name, time, Date.now()).then(
       (r) => { this.notify(sessionId, { code: "RACE_RECORDED", race: { time, ...r } }); log.info(`ice race #${userId} "${name}" ${time}ms → best ${r.best}ms rank ${r.rank}`); },
       (err) => log.error(`ice race record #${userId}: ${String(err)}`),
+    );
+  }
+
+  /** 쓰다듬어 준 동물을 계정의 도감에 넣고, 처음 만난 친구면 알려 준다 */
+  private meetAnimal(client: ParkClient, animal: string): void {
+    const userId = client.auth?.userId;
+    if (userId === undefined || !this.dex) return;
+    const at = Date.now();
+    this.dex.add(userId, animal, at).then(
+      (fresh) => { if (fresh) { client.send(MSG.dex, { animals: [animal], fresh: true, met: { [animal]: at } } satisfies DexMessage); log.info(`dex #${userId} met ${animal}`); } },
+      (err) => log.error(`dex add #${userId} ${animal}: ${String(err)}`),
+    );
+  }
+
+  /** 좋아하는 간식을 먹여 봐서 알아냄 (A-5b): 도감에 적고, 처음이면 알려 준다 */
+  private learnFavorite(client: ParkClient, animal: string): void {
+    const userId = client.auth?.userId;
+    if (userId === undefined || !this.dex) return;
+    this.dex.learnFavorite(userId, animal, Date.now()).then(
+      (fresh) => { if (fresh) client.send(MSG.dex, { animals: [], fresh: true, fav: [animal], favFresh: true } satisfies DexMessage); },
+      (err) => log.error(`dex favorite #${userId} ${animal}: ${String(err)}`),
     );
   }
 

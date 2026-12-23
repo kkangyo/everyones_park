@@ -5,9 +5,21 @@
 // Three.js r128 과 스프라이트(이모티콘·간식 아이콘)는 /park3d/ 의 three.min.js · sprites-data.js 를 전역으로 쓴다.
 import {
   CAT_ACTIONS,
+  CAT_LOVE_ACTIONS,
+  DOG_LOVE_ACTIONS,
+  catActionFor,
   DOG_ACTIONS,
   DOG_FX,
   CAT_COATS,
+  DOG_COATS,
+  AFFECTION,
+  AFFECTION_LEVELS,
+  ANIMAL_NAME,
+  AFFECTION_DECAY,
+  FAVORITE_TREAT,
+  favoriteTreat,
+  affectionLevel,
+  animalsFromTiled,
   CAT_FX,
   CLOSE_CODE,
   DEFAULT_APPEARANCE,
@@ -155,6 +167,8 @@ const myGrid = () => SLED_GRIDS.get(myView()?.sled) ?? GRID;
 let SNOW_TERRAIN = snowTerrainFromTiled(MAP);
 const SEAT_DEFS = new Map(seatsFromTiled(MAP, "seats").map((s) => [s.id, s]));
 const SEAT_LIST = [...SEAT_DEFS.values()];
+/** 벤치 좌판 위 눈 높이 (park3d/world.js 벤치: 눈 덮개 윗면 0.44 + 0.035) */
+const BENCH_TOP = 0.475;
 const TRUCK_PLACES = new Map(truckPlacementsFromTiled(MAP, "trucks").map((p) => [p.def.id, p]));
 const SNOW_PLAY = snowPlayZoneFromTiled(MAP);
 
@@ -892,6 +906,8 @@ function buildCat(coat = "tabby") {
 // 고양이 자세 (y 몸 높이 · bp 몸 기울기 · hy/hz 머리 · hp/hr 머리 숙임/갸웃 · fh/bh 앞/뒷다리 뿌리 · fl/bl 다리 각도 · fs/bs 다리 길이 · tt/tc 꼬리 들기/말기 · eye 눈 뜸 · mouth · paw 앞발 들기)
 const CP_STAND = { y: 0.2, bp: 0, bz: 0, hy: 0.33, hz: 0.17, hp: 0, hr: 0, fh: 0.16, bh: 0.16, fl: 0, bl: 0, fs: 1, bs: 1, tt: 0.9, tc: 0.25, eye: 1, mouth: 0, paw: 0, ears: 0, arch: 0 };
 const CP_SIT = { ...CP_STAND, y: 0.2, bp: -0.6, bz: -0.05, hy: 0.4, hz: 0.1, bh: 0.08, bl: -1.4, bs: 0.6, tt: 2.3, tc: 0.35 };
+// 꼬리를 곧게 세우고 끝을 앞으로 (반가울 때)
+const CP_TAIL_UP = { ...CP_STAND, hp: -0.08, tt: 0.08, tc: -0.3 };
 const CP_HISS = { ...CP_STAND, y: 0.23, bp: -0.12, hy: 0.35, hz: 0.13, hp: -0.22, tt: 0.35, tc: 0.08, eye: 0.65, mouth: 0.85, ears: 0.85, arch: 0.22 };
 const CAT_POSE = {
   stand: CP_STAND, walk: CP_STAND, run: { ...CP_STAND, hz: 0.19, tt: 1.3, tc: 0.1 }, hop: { ...CP_STAND, tt: 0.4 }, sit: CP_SIT,
@@ -906,6 +922,11 @@ const CAT_POSE = {
   // 쓰다듬 받기: 앉아서 눈을 감고 고개를 들어 손에 기댄다 (천천히 좌우로 기대는 건 poseCat 에서)
   petted: { ...CP_SIT, hp: -0.3, eye: 0.1, ears: 0.15, tt: 2.0 },
   eat: { ...CP_STAND, y: 0.17, bp: 0.3, hy: 0.17, hz: 0.25, hp: 0.85, tt: 1.2, tc: 0.3, eye: 0.7 },
+  // 애정 동작 (A-3b, shared CAT_LOVE_ACTIONS). 시간에 따라 바뀌는 부분(입·눈·앞발·몸 기울기)은 poseCat 에서
+  tailUpWalk: CP_TAIL_UP, trotMeow: { ...CP_TAIL_UP, hp: -0.2 }, rub: { ...CP_TAIL_UP, tt: 0.2 },
+  rearMeow: { ...CP_SIT, y: 0.24, bp: -1.0, hy: 0.5, hz: 0.06, hp: -0.3, fh: 0.24, fl: -1.3 },
+  purrSit: { ...CP_SIT, hp: 0.05, eye: 0.15, ears: 0.15 }, slowBlink: CP_SIT, knead: { ...CP_SIT, hp: 0.08, eye: 0.45, ears: 0.1 }, headBump: CP_SIT,
+  roll: { ...CP_STAND, y: 0.13, hy: 0.25, fh: 0.06, bh: 0.06, fs: 0.45, bs: 0.45, fl: -0.5, bl: 0.4, tt: 2.1, tc: 0.55, eye: 0.85 },
 };
 
 /** 다른 사람의 꾸미기 조합: 인형을 정하는 머리 모양(첫 칸)만 읽는다 */
@@ -989,29 +1010,41 @@ function dressPlayer() { if (player.model) dropModel(player.model); player.model
 /** 고양이 자세: 자세값을 부드럽게 옮겨 가고, 걷기·뛰기는 대각선 다리를 함께 흔든다. c = 동물 하나 { model, pos, facing, yaw, pp, action, animT } */
 function poseCat(c, dt, now) {
   const m = c.model;
+  // 애정 동작(A-3b)이 아직 없는 모델은 가장 가까운 기본 동작으로
+  const action = catActionFor(c.action, (name) => (m.gltf ? m.clips.includes(name) : name in CAT_POSE));
   if (m.gltf) {
     c.yaw = turn(c.yaw, yawOf(c.facing), dt * 10);
     m.root.position.copy(c.pos); m.root.rotation.y = c.yaw;
-    m.update(c.action, dt); return;
+    m.update(action, dt); return;
   }
-  const P = CAT_POSE[c.action] || CP_SIT, q = c.pp, k = dt * 9;
+  const P = CAT_POSE[action] || CP_SIT, q = c.pp, k = dt * 9;
   for (const key in P) q[key] = ease(q[key], P[key], k);
   c.yaw = turn(c.yaw, yawOf(c.facing), dt * 10);
-  const backwards = c.action === "hissBackstep" || c.action === "backstep", cautious = backwards || c.action === "hissWalk";
-  const hissing = c.action === "hiss" || c.action === "hissWalk" || c.action === "hissBackstep";
-  const moving = cautious || ["walk", "run", "hop"].includes(c.action), fq = cautious ? 1.6 : c.action === "run" ? 6.5 : c.action === "hop" ? 5 : 3.2, sw = moving ? Math.sin(c.animT * Math.PI * 2 * fq) * (backwards ? -1 : 1) : 0, amp = cautious ? 0.22 : c.action === "run" ? 0.85 : 0.55;
-  const hop = c.action === "hop" ? Math.abs(Math.sin(c.animT * Math.PI * 2.5)) * 0.12 : c.action === "run" ? Math.abs(sw) * 0.03 : 0;
-  m.root.position.set(c.pos.x, c.pos.y + hop, c.pos.z); m.root.rotation.y = c.yaw;
-  m.body.position.set(0, q.y, q.bz); m.body.rotation.x = q.bp; m.body.scale.y = 1 + q.arch + (c.action === "sleep" || c.action === "loaf" ? Math.sin(now * 1.8) * 0.03 : 0);
-  const nibble = c.action === "eat" ? Math.max(0, Math.sin(now * 19)) : 0;
-  m.head.position.set(0, q.hy, q.hz); m.head.rotation.x = q.hp - nibble * 0.1; m.head.rotation.z = q.hr + (c.action === "sit" ? Math.sin(now * 0.9) * 0.08 : c.action === "petted" ? Math.sin(now * 1.6) * 0.16 : 0);
+  const backwards = action === "hissBackstep" || action === "backstep", cautious = backwards || action === "hissWalk";
+  const hissing = action === "hiss" || action === "hissWalk" || action === "hissBackstep";
+  const moving = cautious || ["walk", "run", "hop", "tailUpWalk", "trotMeow"].includes(action), fq = cautious ? 1.6 : action === "run" ? 6.5 : action === "hop" ? 5 : 3.2, sw = moving ? Math.sin(c.animT * Math.PI * 2 * fq) * (backwards ? -1 : 1) : 0, amp = cautious ? 0.22 : action === "run" ? 0.85 : 0.55;
+  const hop = action === "hop" ? Math.abs(Math.sin(c.animT * Math.PI * 2.5)) * 0.12 : action === "run" ? Math.abs(sw) * 0.03 : 0;
+  // 애정 동작: 몸 비비기는 몸을 옆으로 기울이고, 뒹굴기는 몸 전체를 옆으로 굴린다 (앞뒤 축)
+  const loveK = (c.animT % 3) / 3, roll = action === "roll" ? 1.15 + 0.15 * Math.sin(c.animT * 4) : 0;
+  m.root.position.set(c.pos.x, c.pos.y + hop + roll * 0.07, c.pos.z); m.root.rotation.set(0, c.yaw, roll);
+  m.body.rotation.z = action === "rub" ? 0.15 * (0.5 - 0.5 * Math.cos(c.animT * Math.PI * 2 / 2.4)) : 0;
+  m.body.position.set(0, q.y, q.bz); m.body.rotation.x = q.bp; m.body.scale.y = 1 + q.arch + (action === "sleep" || action === "loaf" ? Math.sin(now * 1.8) * 0.03 : 0);
+  const nibble = action === "eat" ? Math.max(0, Math.sin(now * 19)) : 0;
+  m.head.position.set(0, q.hy, q.hz); m.head.rotation.x = q.hp - nibble * 0.1; m.head.rotation.z = q.hr + (action === "sit" ? Math.sin(now * 0.9) * 0.08 : action === "petted" ? Math.sin(now * 1.6) * 0.16 : 0);
   m.legs.forEach((g, i) => { const front = g.userData.f > 0, pair = i === 0 || i === 3 ? 1 : -1;
     g.position.y = front ? q.fh : q.bh; g.position.z = (front ? 0.11 : -0.11) + q.bz; g.scale.y = front ? q.fs : q.bs;
-    g.rotation.x = (front ? q.fl : q.bl) + sw * amp * pair + (i === 0 ? q.paw + (c.action === "groom" ? Math.sin(now * 10) * 0.25 : 0) : 0); });
-  m.tail.forEach((g, i) => { g.rotation.x = i ? -q.tc : -q.tt; g.rotation.z = i ? 0 : Math.sin(now * (c.action === "sleep" ? 0.8 : 2)) * (moving ? 0.15 : 0.3); });
+    g.rotation.x = (front ? q.fl : q.bl) + sw * amp * pair + (i === 0 ? q.paw + (action === "groom" ? Math.sin(now * 10) * 0.25 : 0) : 0); });
+  m.tail.forEach((g, i) => { g.rotation.x = i ? -q.tc : -q.tt; g.rotation.z = i ? 0 : Math.sin(now * (action === "sleep" ? 0.8 : 2)) * (moving ? 0.15 : 0.3); });
   const blink = Math.sin(now * 0.7) > 0.985 ? 0.1 : 1;
   for (const e of m.eyes) e.scale.y = 0.026 * Math.min(q.eye, blink);
-  m.mouth.scale.y = 0.001 + (q.mouth + nibble * 0.4) * 0.018;
+  // 냐옹 종종걸음·상체 들어 냐옹은 두 번 운다, 천천히 깜빡이기는 3초에 한 번 천천히 감았다 뜬다, 머리 박치기는 두 번 민다
+  const pulse = (t, c0, w) => Math.exp(-(((t - c0) / w) ** 2));
+  const meowing = action === "trotMeow" ? pulse((c.animT % 0.8) / 0.8, 0.2, 0.08) + pulse((c.animT % 0.8) / 0.8, 0.7, 0.08) : action === "rearMeow" ? pulse((c.animT % 2.2) / 2.2, 0.42, 0.07) + pulse((c.animT % 2.2) / 2.2, 0.6, 0.08) : 0;
+  if (action === "slowBlink") for (const e of m.eyes) e.scale.y = 0.026 * Math.max(0.08, 1 - Math.exp(-(((loveK - 0.45) / 0.12) ** 2)));
+  if (action === "headBump") m.head.rotation.x -= 0.3 * (pulse((c.animT % 1.6) / 1.6, 0.28, 0.1) + pulse((c.animT % 1.6) / 1.6, 0.68, 0.1));
+  if (action === "purrSit") { m.body.scale.y += Math.sin(now * 28) * 0.008; m.head.rotation.z += Math.sin(now * 2) * 0.12; }
+  if (action === "knead") m.legs.forEach((g, i) => { if (g.userData.f > 0) g.rotation.x = -0.9 * Math.max(0, Math.sin(c.animT * Math.PI * 2 + (i === 0 ? 0 : Math.PI))); });
+  m.mouth.scale.y = 0.001 + (q.mouth + nibble * 0.4 + Math.min(1, meowing)) * 0.018;
   m.ears.forEach(({ group, side }) => { group.rotation.z = -side * q.ears; group.rotation.x = -q.ears * 0.4; });
   m.fangs.visible = hissing;
 }
@@ -1054,7 +1087,7 @@ placePlayer(1); dressPlayer();
 
 const FACE_VEC = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0], "down-left": [-1, 1], "down-right": [1, 1], "up-left": [-1, -1], "up-right": [1, -1] };
 const toFacing = (v) => (FACINGS.includes(v) ? v : "down");
-const toCatAction = (v) => ([...CAT_ACTIONS, ...DOG_ACTIONS].includes(v) ? v : "stand");
+const toCatAction = (v) => ([...CAT_ACTIONS, ...CAT_LOVE_ACTIONS, ...DOG_ACTIONS, ...DOG_LOVE_ACTIONS].includes(v) ? v : "stand");
 
 // ───────── 서버 연결: 로그인 토큰으로 채널(ParkRoom)에 들어가 상태를 받는다. 다른 사람·고양이는 서버 시간 기준으로 조금 과거를 보간해서 그린다 ─────────
 const net = { room: null, user: null, token: "", status: "off", leaveReason: undefined, leaveCode: undefined, clock: new ServerClock(), lag: new LagSim(LAG_MS), prediction: new Prediction(), corrections: 0, lastCorrection: 0, health: "checking" };
@@ -1185,12 +1218,15 @@ function attachRoom(room) {
   cb.onAdd("animals", (a, id) => {
     if (!mine()) return;
     const c = addAnimal(id, a);
-    const push = () => { const snap = { t: room.state.tick * TICK_MS, x: a.x, y: a.y, facing: toFacing(a.facing), action: toCatAction(a.action), fx: a.fx, fxTick: a.fxTick, treat: a.treat, feeder: a.feeder, treatTick: a.treatTick, petter: a.petter, petTick: a.petTick }; net.lag.run(() => c.buffer.push(snap)); };
+    const push = () => { const snap = { t: room.state.tick * TICK_MS, x: a.x, y: a.y, facing: toFacing(a.facing), action: toCatAction(a.action), fx: a.fx, fxTick: a.fxTick, treat: a.treat, feeder: a.feeder, treatTick: a.treatTick, petter: a.petter, petTick: a.petTick, seat: a.seat || "" }; net.lag.run(() => c.buffer.push(snap)); };
     push(); cb.onChange(a, push);
   });
   cb.onRemove("animals", (_a, id) => net.lag.run(() => mine() && removeAnimal(id)));
   cb.onRemove("players", (_p, id) => net.lag.run(() => mine() && removeRemote(id)));
   room.onMessage(MSG.notice, (n) => net.lag.run(() => mine() && onNotice(n)));
+  room.onMessage(MSG.dex, (m) => mine() && onDex(m));
+  room.onMessage(MSG.affection, (m) => net.lag.run(() => mine() && onAffection(m)));
+  room.onMessage(MSG.nameAnimal, (m) => mine() && onNameAnimal(m));
   room.onMessage(MSG.announce, (m) => mine() && typeof m?.text === "string" && showAnnouncement(m.text));
   let reconnectTimer, droppedAt = 0, gaveUp = false;
   room.onDrop(() => {
@@ -1706,12 +1742,12 @@ function sledAction() {
   if (canReturnHere()) { follower.cancel(); pending = null; send(MSG.sled, { act: "return" }); }
   else if (canRentSled()) { aim = null; follower.cancel(); pending = null; send(MSG.sled, { act: "rent" }); }
 }
-/** 레이스 버튼 (8-17): 어느 대여소든 카운터 앞에서 썰매를 빌려 레이스 출발선(북쪽 대여소 앞)에 선다. 코스 선은 내 race 상태를 따라 켜진다 */
-const canRace = canRentSled;
+/** 레이스 버튼 (8-17): 카운터 앞이나 썰매를 탄 상태에서 레이스 출발선으로 이동한다. */
+const canRace = () => state.mode === "play" && online() && !sim.seated && !myDizzy() && !myView()?.race && (!!myView()?.sled || !!rentalInReach(sim.cur, SLED_RENTALS));
 function raceAction() {
   if (canRace()) { aim = null; follower.cancel(); pending = null; send(MSG.sled, { act: "race" }); }
 }
-/** 랭킹 버튼 (8-20): 대여소 왼쪽 앞 게시판(park3d/sled-rental.js RANK_BOARD) 가까이나 카운터 앞에서, 걸어 다닐 때 */
+/** 랭킹 버튼 (8-20): 대여소와 떨어진 왼쪽 앞 게시판(park3d/sled-rental.js RANK_BOARD) 가까이에서, 걸어 다닐 때 */
 const RANK_BOARD_REACH = 2.5 * 32, RENTAL_YAW = { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 };
 let rankBoards = null;
 function rankBoardSpots() {
@@ -1719,7 +1755,7 @@ function rankBoardSpots() {
   if (!rankBoards && b) rankBoards = SLED_RENTALS.map((r) => { const a = RENTAL_YAW[r.front] ?? 0; return { x: r.x + (b.x * Math.cos(a) + b.z * Math.sin(a)) * 32, y: r.y + (-b.x * Math.sin(a) + b.z * Math.cos(a)) * 32 }; });
   return rankBoards ?? [];
 }
-const canSeeRanking = () => state.mode === "play" && !myView()?.sled && (!!rentalInReach(sim.cur, SLED_RENTALS) || rankBoardSpots().some((p) => Math.hypot(p.x - sim.cur.x, p.y - sim.cur.y) < RANK_BOARD_REACH));
+const canSeeRanking = () => state.mode === "play" && !myView()?.sled && rankBoardSpots().some((p) => Math.hypot(p.x - sim.cur.x, p.y - sim.cur.y) < RANK_BOARD_REACH);
 /** 집게 버튼·Y: 빈손이면 가까이 놓인 눈오리 집게 줍기, 들고 있으면 발 앞에 내려놓기 */
 const canPick = () => { const me = myView(); return state.mode === "play" && online() && !sim.seated && !myDizzy() && inSnowPlay() && !!me && me.snow === "" && me.hands.length === 0 && !me.orderTruck && tongsNear(); };
 function tongsAction() {
@@ -2453,7 +2489,10 @@ addEventListener("keydown", (e) => {
   if (state.mode !== "play") return;
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault(); // 페이지가 스크롤되지 않게
   keys.add(k);
-  if (k === "escape") { closeMenu(); closeHandMenu(); closeMap(); closeHelp(); closePanels(); closeEmotes(); closeCredits(); closeRename(); $("dress").classList.add("hidden"); }
+  // Esc: 도감 위에 겹친 창은 맨 위 하나만 (이름 짓기 → 자세히 → 도감)
+  if (k === "escape" && !$("petNameDlg").classList.contains("hidden")) return closePetName();
+  if (k === "escape" && !$("dexInfo").classList.contains("hidden")) return closeDexInfo();
+  if (k === "escape") { closeMenu(); closeHandMenu(); closeMap(); closeHelp(); closePanels(); closeEmotes(); closeCredits(); closeRename(); closePetName(); closeDexInfo(); closeDex(); $("dress").classList.add("hidden"); }
   if (k === "f1" && DEV_KEYS) { e.preventDefault(); toggleCollisionView(); }
   if (k === "f2" && DEV_KEYS) { e.preventDefault(); toggleRaceCourse(); }
   if (sim.body) { if (k === "m") openMap(); if (k === "b" && !e.repeat) sledAction(); if (k === "z") rotateView(-Math.PI / 4, 0); if (k === "x") rotateView(Math.PI / 4, 0); if (k === "=" || k === "+") zoomBy(0.8); if (k === "-") zoomBy(1.25); return; } // 썰매: 꼬챙이 키는 fixedTick 이 읽는다
@@ -2499,6 +2538,13 @@ function drawMapBase() {
     g.beginPath(); g.ellipse(SNOW_PLAY.cx / 32 * MS, SNOW_PLAY.cy / 32 * MS, SNOW_PLAY.rx / 32 * MS, SNOW_PLAY.ry / 32 * MS, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore();
   }
 }
+/** 지도에 위치를 보여 줄 친구 (A-5d): 내 애정도 ♥4 이상. 이름은 지어 준 이름이 있으면 그것 */
+const MAP_FRIEND_LEVEL = 4;
+function mapFriends() {
+  const out = [];
+  for (const [id, a] of animals) if (affectionLevel(dex.love.get(id) ?? 0) >= MAP_FRIEND_LEVEL) out.push({ id, a, name: petOf(id).name || a.name, best: (dex.love.get(id) ?? 0) >= AFFECTION.max });
+  return out;
+}
 function drawMap() {
   const g = mapCv.getContext("2d"); g.drawImage(mapBase, 0, 0);
   g.textAlign = "center"; g.textBaseline = "middle";
@@ -2512,6 +2558,14 @@ function drawMap() {
     g.fillStyle = "#3a3550"; g.fillText(tr.name, x, y - 17);
     g.beginPath(); g.moveTo(x - 5, y - 6); g.lineTo(x + 5, y - 6); g.lineTo(x, y); g.fill();
   }
+  // ♥4 이상 친구: 분홍 점(단짝은 진하게) + 이름
+  for (const f of mapFriends()) {
+    const x = f.a.pos.x * MS, y = f.a.pos.z * MS;
+    g.fillStyle = f.best ? "#ff4f7e" : "#ff8fab"; g.strokeStyle = "#fff"; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.stroke();
+    // 내 곁(3칸 안)에 와 있는 친구는 점만 ('나' 글자를 가리지 않게)
+    if (Math.hypot(f.a.pos.x - state.pos.x, f.a.pos.z - state.pos.z) < 3) continue;
+    g.font = '13px Jua, sans-serif'; g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,.9)"; g.strokeText(`💗${f.name}`, x, y - 14); g.fillStyle = "#c2335c"; g.fillText(`💗${f.name}`, x, y - 14);
+  }
   g.fillStyle = "#5568b0"; g.strokeStyle = "#fff"; g.lineWidth = 2; for (const r of remotes.values()) { if (r.hidden) continue; g.beginPath(); g.arc(r.pos.x * MS, r.pos.z * MS, 5, 0, 7); g.fill(); g.stroke(); }
   g.fillStyle = "#e2584f"; g.strokeStyle = "#fff"; g.lineWidth = 3; g.beginPath(); g.arc(state.pos.x * MS, state.pos.z * MS, 7, 0, 7); g.fill(); g.stroke();
   g.fillStyle = "#3a3550"; g.font = '14px Jua, sans-serif'; g.fillText("나", state.pos.x * MS, state.pos.z * MS - 16);
@@ -2521,9 +2575,11 @@ function closeMap() { $("mapModal").classList.add("hidden"); }
 mapCv.addEventListener("click", (e) => {
   const r = mapCv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * MW, z = (e.clientY - r.top) / r.height * MH;
   let best = null, bd = 6; for (const tr of trucks) { const d = Math.hypot(x - tr.front.x, z - (tr.front.z - 1.2)); if (d < bd) { bd = d; best = tr; } }
+  // ♥4 이상 친구 점을 누르면 그 친구가 지금 있는 곳으로 (트럭보다 가까우면)
+  let friend = null, fd = Math.min(3, bd); for (const f of mapFriends()) { const d = Math.hypot(x - f.a.pos.x, z - f.a.pos.z); if (d < fd) { fd = d; friend = f; } }
   closeMap(); if (state.mode === "edit") { state.pos.set(x, heightAt(x, z), z); return; } // 편집 모드: 누른 곳을 화면 가운데로
   if (state.mode !== "play") return;
-  const go = () => { if (best) { toast(`${best.name}(으)로 가는 중`, 1600); interactTruck(best, true); } else if (walkTo({ x: x * 32, y: z * 32 })) toast("걸어가는 중", 1200); else toast(t("move.blocked"), 1400); };
+  const go = () => { if (friend) { if (walkTo({ x: friend.a.pos.x * 32, y: friend.a.pos.z * 32 })) toast(t("map.toFriend", { name: friend.name }), 1600); else toast(t("move.blocked"), 1400); } else if (best) { toast(`${best.name}(으)로 가는 중`, 1600); interactTruck(best, true); } else if (walkTo({ x: x * 32, y: z * 32 })) toast("걸어가는 중", 1200); else toast(t("move.blocked"), 1400); };
   pending = null; if (sim.seated) { afterStand = go; requestStand(); } else go();
 });
 $("mapModal").addEventListener("click", (e) => { if (e.target.id === "mapModal") closeMap(); });
@@ -2534,12 +2590,17 @@ function drawMini(now) {
   const h = Math.round(Math.max(100, Math.min(176, Math.min(innerWidth, innerHeight) * 0.3))), w = Math.round(h * MW / MH);
   if (mini.width !== w * 2) { mini.width = w * 2; mini.height = h * 2; mini.style.width = w + "px"; mini.style.height = h + "px"; }
   const sx = mini.width / MW, sz = mini.height / MH; miniG.drawImage(mapBase, 0, 0, mini.width, mini.height);
+  // ♥4 이상 친구 (A-5d): 분홍 점
+  for (const f of mapFriends()) { miniG.fillStyle = f.best ? "#ff4f7e" : "#ff8fab"; miniG.strokeStyle = "#fff"; miniG.lineWidth = 2; miniG.beginPath(); miniG.arc(f.a.pos.x * sx, f.a.pos.z * sz, 4, 0, 7); miniG.fill(); miniG.stroke(); }
   if (SNOW_PLAY) { miniG.font = `${Math.round(Math.max(14, sz * 8))}px Jua, sans-serif`; miniG.textAlign = "center"; miniG.textBaseline = "middle"; miniG.fillStyle = "rgba(40,80,150,.9)"; miniG.fillText(t("snow.zone"), SNOW_PLAY.cx / 32 * sx, SNOW_PLAY.cy / 32 * sz); }
   for (const tr of trucks) { const b = tr.place.box, x = b.left / 32 * sx, y = b.top / 32 * sz, bw = Math.max(8, (b.right - b.left) / 32 * sx), bh = Math.max(6, (b.bottom - b.top) / 32 * sz); miniG.fillStyle = "#5a3200"; miniG.fillRect(x - 1, y - 1, bw + 2, bh + 2); miniG.fillStyle = "#ffb020"; miniG.fillRect(x, y, bw, bh); }
   const px = state.pos.x * sx, pz = state.pos.z * sz, pulse = 0.5 + 0.5 * Math.sin(now * 5);
   miniG.strokeStyle = `rgba(255,255,255,${0.4 + 0.6 * pulse})`; miniG.lineWidth = 3; miniG.beginPath(); miniG.arc(px, pz, 8 + pulse * 2, 0, 7); miniG.stroke();
   miniG.fillStyle = "#e84545"; miniG.beginPath(); miniG.arc(px, pz, 5, 0, 7); miniG.fill();
 }
+/** 큰 지도가 열려 있으면 0.5초마다 다시 그린다 (친구·사람이 움직이므로) */
+let mapDrawnAt = 0;
+function redrawOpenMap(now) { if (!$("mapModal").classList.contains("hidden") && now - mapDrawnAt > 0.5) { mapDrawnAt = now; drawMap(); } }
 $("mini").onclick = openMap;
 
 // ───────── UI ─────────
@@ -2576,17 +2637,18 @@ function updateUI() {
   // 손에 든 간식이 바뀌었거나(받음·다 먹음·먹기 시작) 트럭 메뉴가 열리면 간식 고르기를 닫는다
   if (handSig !== null && (menuTruck || handSig !== player.handsKey)) closeHandMenu();
   updateStatus();
-  // 이름표·말풍선
-  const showNames = getSettings().showNicknames;
+  // 이름표·말풍선 (창이 열려 있으면 이름표가 창 위로 비치지 않게 숨긴다)
+  const showNames = getSettings().showNicknames && !document.querySelector(".modal:not(.hidden)");
   placeTag(player, showNames);
   for (const r of remotes.values()) placeTag(r, showNames && !r.hidden, r.hidden);
+  for (const a of animals.values()) placePetTag(a, showNames);
   updateRaceHud();
 }
 /** 레이스 시간 m:ss.cc */
 const raceClockText = (ms) => { const sec = Math.max(0, ms) / 1000; return `${Math.floor(sec / 60)}:${(sec % 60).toFixed(2).padStart(5, "0")}`; };
 /**
  * 레이스 화면 (8-18): 출발선에 서면 머리 위 시작 버튼, 누르면 가운데 큰 3·2·1 → 출발!, 화면 위 시간 (서버 출발 틱부터),
- * 완주면 완주! + 기록, 실패면 실패! (잠시 뒤 서버가 레이스 버튼을 누른 대여소로 돌려보낸다)
+ * 완주면 완주! + 기록, 실패면 재시도·나가기 선택 창
  */
 function updateRaceHud() {
   const v = myView(), race = v?.race || "", serverNow = net.clock.toServer(performance.now()) ?? 0, since = serverNow - (v?.raceTick ?? 0) * TICK_MS;
@@ -2597,14 +2659,22 @@ function updateRaceHud() {
   const big = race === "countdown" ? String(Math.max(1, ICE_RACE_COUNTDOWN_SEC - Math.floor(since / 1000)))
     : race === "running" && since < 800 ? t("race.go")
     : race === "finish" ? `${t("race.finish")}\n${raceClockText(v.raceTime)}`
-    : race === "fail" ? t("race.fail") : "";
+    : "";
   const kind = race === "finish" ? "win" : race === "fail" ? "lose" : "";
   if (big !== ui.raceBig || kind !== ui.raceKind) { ui.raceBig = big; ui.raceKind = kind; $("raceBig").textContent = big; $("raceBig").className = `raceBig ${kind}${big ? "" : " hidden"}`; }
   const clock = race === "running" ? raceClockText(since) : race === "finish" ? raceClockText(v.raceTime) : race === "ready" || race === "countdown" ? raceClockText(0) : "";
   if (clock !== ui.raceClock) { ui.raceClock = clock; $("raceClock").textContent = clock; $("raceClock").classList.toggle("hidden", !clock); }
   if (race === "finish" && ui.raceWas !== "finish") openRaceRecord(v.raceTime);
+  const failed = state.mode === "play" && race === "fail";
+  $("raceFailed").classList.toggle("hidden", !failed);
+  if (failed && ui.raceWas !== "fail") {
+    keys.clear(); follower.cancel(); pending = null; steer = joy = look = null; drawJoy();
+    setText("raceFailedTitle", t("race.fail")); setText("raceRetry", t("race.retry")); setText("raceExit", t("race.exit"));
+  }
   ui.raceWas = race;
 }
+$("raceRetry").onclick = () => { if (myView()?.race === "fail") send(MSG.sled, { act: "retry" }); };
+$("raceExit").onclick = () => { if (myView()?.race === "fail") send(MSG.sled, { act: "exit" }); };
 /**
  * 랭킹 등록 창 (8-19): 완주하면 뜬다. 이름은 처음엔 내 닉네임, 바꿀 수 있다 (닉네임 형식 규칙, 내 닉네임은 그대로).
  * 등록하면 서버가 1인 1기록으로 저장하고 순위를 알려 준다 (RACE_RECORDED). 닫으면 이번 기록은 등록하지 않는다
@@ -2642,18 +2712,25 @@ function onRaceRecordNotice(n) {
 let rankingReq = 0;
 async function openRanking() {
   const req = ++rankingReq, list = $("rankingList");
-  setText("rankingTitle", t("race.rankingTitle")); list.replaceChildren(rankRow(null, t("race.rankingLoading"), "", "empty")); $("rankingMe").replaceChildren(); $("rankingNote").textContent = "";
+  setText("rankingTitle", t("race.rankingTitle")); list.replaceChildren(...rankingSlots()); $("rankingMe").replaceChildren(); $("rankingNote").textContent = t("race.rankingLoading");
   $("ranking").classList.remove("hidden"); keys.clear();
   let res;
-  try { res = await fetchIceRaceRanking(net.token || undefined); } catch (err) { if (req === rankingReq) list.replaceChildren(rankRow(null, errorMessage(err), "", "empty")); return; }
+  try { res = await fetchIceRaceRanking(net.token || undefined); } catch (err) { if (req === rankingReq) $("rankingNote").textContent = errorMessage(err); return; }
   if (req !== rankingReq) return;
   const mine = (e) => !!res.me && e.rank === res.me.rank && e.name === res.me.name && e.time === res.me.time;
-  list.replaceChildren(...(res.top.length ? res.top.map((e) => rankRow(e.rank, e.name, raceClockText(e.time), mine(e) ? "me" : "")) : [rankRow(null, t("race.rankingEmpty"), "", "empty")]));
+  list.replaceChildren(...rankingSlots(res.top, mine));
   const me = $("rankingMe");
   if (res.me) me.replaceChildren(...rankRow(res.me.rank, `${t("race.rankingMe")} · ${res.me.name}`, raceClockText(res.me.time), "").childNodes);
   else if (net.token) me.replaceChildren(document.createTextNode(t("race.rankingNone")));
   me.classList.toggle("hidden", !me.childNodes.length);
-  $("rankingNote").textContent = res.total ? t("race.rankingTotal", { total: res.total }) : "";
+  $("rankingNote").textContent = res.total ? t("race.rankingTotal", { total: res.total }) : t("race.rankingEmpty");
+}
+/** 기록이 없는 순위도 남겨 항상 1~10위 열 칸을 보여 준다. */
+function rankingSlots(top = [], mine = () => false) {
+  return Array.from({ length: 10 }, (_, i) => {
+    const rank = i + 1, entry = top.find((e) => e.rank === rank);
+    return entry ? rankRow(rank, entry.name, raceClockText(entry.time), mine(entry) ? "me" : "") : rankRow(rank, t("race.rankingVacant"), "—", "vacant");
+  });
 }
 const RANK_MEDAL = ["🥇", "🥈", "🥉"];
 function rankRow(rank, name, time, cls) {
@@ -2817,11 +2894,301 @@ function openPlayerMenu(nickname, x, y) {
 }
 $("pmHide").onclick = () => { if (!menuNick) return; hidePlayer(menuNick); toast(t("player.hidden", { nickname: menuNick }), 3000); closePanels(); };
 function closePanels() { for (const id of ["channels", "settings", "playerMenu"]) $(id).classList.add("hidden"); clearInterval(channelTimer); }
+// ───────── 동물 도감: 쓰다듬어 준 친구가 계정마다 서버(animal_dex)에 남는다. 못 만난 친구는 그림자, 처음 쓰다듬으면 색이 돌아오며 들어온다 ─────────
+// 목록·순서는 지도의 animals 레이어 그대로. 그림은 그 동물 3D 인형을 앉혀서 한 장씩 찍어 둔다 (처음 필요할 때)
+const DEX = (() => { try { return animalsFromTiled(MAP, "animals", TILE_SIZE); } catch { return []; } })();
+const dex = { met: new Set(), fresh: new Set(), pics: new Map(), newTimer: 0, love: new Map(), metAt: new Map(), seenAt: new Map(), favKnown: new Set(), today: new Map(), todayUntil: 0, info: null };
+const dexBreed = (a) => (a.kind === "dog" ? DOG_COATS : CAT_COATS)[a.coat]?.label ?? t(`dex.${a.kind}`);
+// 초상화: 앉은 인형을 앞쪽 비스듬히 위에서. 2배로 찍어 줄여서 가장자리를 부드럽게
+const DEX_PIC = { px: 160, ss: 2, fov: 30, yaw: -0.55, tilt: 0.32, pad: 1.12 };
+const dexShot = (() => {
+  const S = DEX_PIC.px * DEX_PIC.ss, sc = new THREE.Scene(), key = new THREE.DirectionalLight(0xfff4e6, 0.75);
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x9a90c0, 0.75), key); key.position.set(1.2, 2.5, 2);
+  return { S, scene: sc, cam: new THREE.PerspectiveCamera(DEX_PIC.fov, 1, 0.01, 50), rt: null, buf: new Uint8Array(S * S * 4) };
+})();
+/** 지금 자세 그대로의 크기. 뼈대 인형은 기본 상자가 묶기 전 자세라 정점을 실제로 움직여 본다 (몇 개 건너뛰며) */
+function dexBounds(root) {
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    if (!o.isSkinnedMesh) { box.expandByObject(o); return; }
+    const pos = o.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 3000));
+    for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i); o.boneTransform(i, v); box.expandByPoint(v.applyMatrix4(o.matrixWorld)); }
+  });
+  return box;
+}
+function dexPicture(a) {
+  if (dex.pics.has(a.id)) return dex.pics.get(a.id);
+  let url = "";
+  try {
+    const R = dexShot, model = a.kind === "dog" ? DOGS.create(a.coat) : buildCat(a.coat);
+    const c = { model, pos: new THREE.Vector3(), facing: "down", yaw: 0, action: "sit", pp: { ...CP_SIT }, animT: 0 };
+    poseCat(c, 1, 0); model.root.rotation.y = DEX_PIC.yaw; R.scene.add(model.root); model.root.updateMatrixWorld(true);
+    const box = dexBounds(model.root), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const d = Math.max(size.x, size.y, size.z) * DEX_PIC.pad / (2 * Math.tan(DEX_PIC.fov * Math.PI / 360)) + size.z / 2;
+    R.cam.position.set(mid.x, mid.y + Math.sin(DEX_PIC.tilt) * d, mid.z + Math.cos(DEX_PIC.tilt) * d); R.cam.lookAt(mid);
+    R.rt ??= new THREE.WebGLRenderTarget(R.S, R.S);
+    const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    renderer.setRenderTarget(R.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(R.scene, R.cam);
+    renderer.readRenderTargetPixels(R.rt, 0, 0, R.S, R.S, R.buf);
+    renderer.setRenderTarget(null); renderer.setClearColor(clear, alpha);
+    R.scene.remove(model.root); model.dispose?.();
+    // 읽은 픽셀은 아래에서 위로라 뒤집어 담고, 절반 크기로 줄인다
+    const big = document.createElement("canvas"); big.width = big.height = R.S;
+    const img = big.getContext("2d").createImageData(R.S, R.S), row = R.S * 4;
+    for (let y = 0; y < R.S; y++) img.data.set(R.buf.subarray((R.S - 1 - y) * row, (R.S - y) * row), y * row);
+    big.getContext("2d").putImageData(img, 0, 0);
+    const out = document.createElement("canvas"); out.width = out.height = DEX_PIC.px;
+    out.getContext("2d").drawImage(big, 0, 0, DEX_PIC.px, DEX_PIC.px); url = out.toDataURL("image/png");
+  } catch (err) { console.warn("dex picture", a.id, err); }
+  dex.pics.set(a.id, url); return url;
+}
+function updateDexButton() { const b = $("dexBtn"); if (!b) return; b.lastChild.textContent = `${dex.met.size}/${DEX.length}`; b.classList.toggle("new", dex.fresh.size > 0); }
+function dexCard(a) {
+  const met = dex.met.has(a.id), card = document.createElement("div"), pic = document.createElement("div"), img = document.createElement("img");
+  card.className = "dexCard"; card.dataset.id = a.id; pic.className = "dexPic"; img.alt = ""; img.src = dexPicture(a); pic.append(img);
+  const nm = document.createElement("div"), br = document.createElement("div"); nm.className = "nm"; br.className = "br";
+  const pet = petOf(a.id);
+  nm.textContent = met ? pet.name || a.name : t("dex.unknown"); br.textContent = met ? dexBreed(a) : t(`dex.${a.kind}`);
+  card.append(pic, nm, br);
+  if (met) { const h = document.createElement("div"); h.className = "hearts"; h.textContent = heartsText(dex.love.get(a.id) ?? 0); h.title = `${dex.love.get(a.id) ?? 0} / ${AFFECTION.max}`; card.append(h); }
+  // 단짝이 지어 준 이름 (A-4): 원래 이름·지은 사람·남은 날. 내가 단짝(♥5)이면 이름 짓기 (다른 단짝이 지은 기한 안이면 버튼 없음)
+  if (met && pet.name) { const p = document.createElement("div"); p.className = "pname"; p.textContent = t("petName.was", { name: a.name }); card.append(p); }
+  // 누르면 자세히 (A-5a). 이름을 지을 수 있으면 귀퉁이 표시 (이름 짓기 버튼은 자세히 창에). 개발 서버에서는 못 만난 친구도 (시험 도구)
+  if (met || DEV_KEYS) {
+    card.tabIndex = 0; card.setAttribute("role", "button");
+    card.onclick = () => openDexInfo(a); card.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDexInfo(a); } };
+    if (canName(a.id)) { const n = document.createElement("span"); n.className = "nameable"; n.textContent = `✏️ ${t("dex.nameable")}`; card.append(n); }
+  }
+  // 새로 만난 친구는 그림자로 그렸다가 다음 프레임에 색으로 (CSS 로 천천히 바뀜)
+  if (met && dex.fresh.has(a.id)) { card.classList.add("fresh"); requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add("met"))); }
+  else if (met) card.classList.add("met");
+  return card;
+}
+// ───────── 동물 이름 (A-4): 단짝(♥5)이 지어 준 이름은 모든 채널 공통 (AnimalState.petName·petBy·petUntil) ─────────
+const DAY_MS = 86_400_000;
+/** 그 동물의 지어 준 이름·지은 사람·주인으로 남은 날(0 이면 주인 없음)·내가 주인인지 */
+function petOf(id) {
+  const s = net.room?.state?.animals?.get(id), name = s?.petName || "", by = s?.petBy || "";
+  const days = name ? Math.max(0, Math.ceil(((s.petUntil || 0) - Date.now()) / DAY_MS)) : 0;
+  return { name, by, days, mine: !!name && by === state.nick };
+}
+/** 내가 지금 이름을 지을 수 있는지: 단짝(♥5)이고, 다른 단짝이 지은 기한 안이 아님 */
+const canName = (id) => (dex.love.get(id) ?? 0) >= AFFECTION.max && !(petOf(id).days > 0 && !petOf(id).mine);
+const petName = { animal: null, busy: false, keep: null };
+/** 이름 지키기 (주인, 보호 기간이 끝난 뒤): 지금 이름 그대로 다시 holdDays 보호 */
+function keepPetName(a) { petName.keep = a.id; send(MSG.nameAnimal, { animal: a.id, name: "", keep: true }); }
+function openPetName(a) {
+  Object.assign(petName, { animal: a, busy: false });
+  const pet = petOf(a.id);
+  setText("petNameTitle", t("petName.title", { name: pet.name || a.name })); setText("petNameLabel", t("petName.label")); setText("petNameGo", t("petName.go"));
+  setText("petNameInfo", pet.mine && pet.days > 0 ? t("petName.infoOwner", { days: pet.days }) : t("petName.info", { days: ANIMAL_NAME.holdDays }));
+  $("petNameInput").value = pet.mine ? pet.name : ""; $("petNameInput").maxLength = NICKNAME_MAX_LENGTH + 4;
+  petNameHint(""); keys.clear(); $("petNameDlg").classList.remove("hidden"); $("petNameInput").focus();
+}
+function closePetName() { $("petNameDlg").classList.add("hidden"); $("petNameInput").blur(); petName.animal = null; }
+function petNameHint(text, kind = "") { const el = $("petNameMsg"); el.textContent = text; el.className = kind; }
+function submitPetName() {
+  if (!petName.animal || petName.busy) return;
+  const name = normalizeNickname($("petNameInput").value), fe = checkNicknameFormat(name);
+  if (fe) { petNameHint(t(`petName.error.${fe}`), "bad"); return $("petNameInput").focus(); }
+  petName.busy = true; send(MSG.nameAnimal, { animal: petName.animal.id, name });
+}
+/** 서버 답 (NameAnimalResult): 지었으면 창을 닫고 알림, 아니면 이유 */
+function onNameAnimal(m) {
+  petName.busy = false;
+  const kept = petName.keep === m?.animal; if (kept) petName.keep = null;
+  if (m?.ok) {
+    if (petName.animal?.id === m.animal) closePetName();
+    toast(t(kept ? "petName.kept" : "petName.done", { name: m.name, days: ANIMAL_NAME.holdDays }), 3500);
+    // 이 답이 이름 상태(AnimalState.petName) 갱신보다 먼저 올 수 있어, 다음 상태 갱신 뒤에 도감을 다시 그린다
+    setTimeout(refreshDex, 300);
+    return;
+  }
+  if (kept) return toast(t(`petName.error.${m?.error || "NAME_UNKNOWN"}`, { days: m?.daysLeft ?? 0 }), 3000);
+  if (petName.animal?.id === m?.animal) petNameHint(t(`petName.error.${m.error || "NAME_UNKNOWN"}`, { days: m.daysLeft ?? 0 }), "bad");
+}
+$("petNameForm").addEventListener("submit", (e) => { e.preventDefault(); submitPetName(); });
+$("petNameClose").onclick = closePetName;
+$("petNameInput").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closePetName(); } });
+$("petNameDlg").addEventListener("click", (e) => { if (e.target.id === "petNameDlg") closePetName(); });
+/** 머리 위 이름표: 지어 준 이름이 있는 동물만 (닉네임 보기 설정을 따른다) */
+function placePetTag(a, showName) {
+  const name = petOf(a.id).name;
+  if (!a.petTag) { if (!name) return; a.petTag = document.createElement("div"); a.petTag.className = "tag pet"; document.body.append(a.petTag); }
+  if (a.petTag.dataset.name !== name) { a.petTag.dataset.name = name; a.petTag.textContent = name ? `🐾 ${name}` : ""; }
+  const [x, y, ok] = name && a.model ? project(a.pos, a.kind === "dog" ? 0.62 : 0.56) : [0, 0, false], far = a.pos.distanceTo(camTarget) > 24;
+  a.petTag.style.display = showName && ok && !far ? "" : "none";
+  if (ok) { a.petTag.style.left = x + "px"; a.petTag.style.top = y + "px"; }
+}
+function openDex() {
+  closeDexNew();
+  setText("dexTitle", t("dex.title")); setText("dexCount", t("dex.count", { met: dex.met.size, total: DEX.length }));
+  $("dexBar").firstChild.style.width = `${DEX.length ? dex.met.size / DEX.length * 100 : 0}%`;
+  $("dexGrid").replaceChildren(...DEX.map(dexCard));
+  setText("dexNote", t(dex.met.size >= DEX.length ? "dex.done" : "dex.hint"));
+  $("dex").classList.remove("hidden"); keys.clear();
+  dex.fresh.clear(); updateDexButton();
+}
+function closeDex() { $("dex").classList.add("hidden"); closeDexInfo(); }
+/** 도감·자세히 창이 열려 있으면 다시 그린다 (애정도·이름이 바뀌었을 때) */
+function refreshDex() {
+  if (!$("dex").classList.contains("hidden")) $("dexGrid").replaceChildren(...DEX.map(dexCard));
+  if (dex.info && !$("dexInfo").classList.contains("hidden")) renderDexInfo(dex.info);
+}
+// ───────── 도감 자세히 (A-5a): 애정도 막대·오늘 더 오를 수 있는 양·처음 만난 날·지어 준 이름 ─────────
+function openDexInfo(a) { dex.info = a; renderDexInfo(a); $("dexInfo").classList.remove("hidden"); keys.clear(); $("dexInfoClose").focus(); }
+function closeDexInfo() { $("dexInfo").classList.add("hidden"); dex.info = null; }
+/** 오늘 그 동물에게서 오른 양 (서버가 알려 준 날이 지났으면 0) */
+const todayGot = (id) => (Date.now() < dex.todayUntil ? dex.today.get(id) ?? 0 : 0);
+function renderDexInfo(a) {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const row = (label, value) => { const r = el("div", "row"); r.append(el("b", "", label), el("span", "", value)); return r; };
+  const bar = (frac, cls = "", marks = []) => { const b = el("div", `meter ${cls}`), i = el("i"); i.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`; b.append(i); for (const m of marks) { const s = el("s"); s.style.left = `${m * 100}%`; b.append(s); } return b; };
+  const pet = petOf(a.id), points = dex.love.get(a.id) ?? 0, lv = affectionLevel(points), max = AFFECTION.max;
+  setText("dexInfoTitle", t("dex.infoTitle"));
+  const top = el("div", "top"), pic = el("div", "dexPic"), img = el("img"), who = el("div");
+  img.alt = ""; img.src = dexPicture(a); pic.append(img);
+  who.append(el("div", "nm", pet.name || a.name), el("div", "br", pet.name ? `${dexBreed(a)} · ${t("petName.was", { name: a.name })}` : dexBreed(a)), el("div", "hearts", heartsText(points)));
+  top.append(pic, who);
+  const next = AFFECTION_LEVELS[lv + 1];
+  const body = [top, row(t("dex.love"), `${points} / ${max}`), bar(points / max, "", AFFECTION_LEVELS.slice(1, -1).map((v) => v / max)), el("div", "sub", next === undefined ? t("dex.best") : t("dex.toNext", { n: next - points }))];
+  // 하루 상한: 단짝(최대)이면 더 오르지 않는다
+  const got = todayGot(a.id), left = Math.max(0, Math.min(AFFECTION.dailyCap - got, max - points));
+  body.push(row(t("dex.today"), points >= max ? t("dex.todayBest") : left > 0 ? t("dex.todayLeft", { n: left }) : t("dex.todayFull")));
+  if (points < max) body.push(bar(got / AFFECTION.dailyCap, "today"), el("div", "sub", `${got} / ${AFFECTION.dailyCap}`));
+  const at = dex.metAt.get(a.id);
+  if (at) {
+    const d = new Date(at), day0 = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const n = Math.round((day0(new Date()) - day0(d)) / DAY_MS) + 1, args = { month: d.getMonth() + 1, day: d.getDate(), n };
+    body.push(row(t("dex.met"), t(n > 1 ? "dex.metDay" : "dex.metToday", args)));
+  }
+  // 마지막으로 만난 날 (A-5c): 24시간이 지나면 애정도가 조금씩 줄어든다
+  const seen = dex.seenAt.get(a.id);
+  if (seen && points > 0) {
+    const hours = (Date.now() - seen) / 3_600_000, days = Math.floor(hours / 24);
+    body.push(row(t("dex.seen"), hours < 1 ? t("dex.seenNow") : days < 1 ? t("dex.seenHours", { n: Math.floor(hours) }) : t("dex.seenDays", { n: days })));
+    if (hours >= AFFECTION_DECAY.graceHours) body.push(el("div", "sub warn", t("dex.decaying", { n: AFFECTION_DECAY.perDay })));
+  }
+  // 좋아하는 간식 (A-5b): ♥3 부터 공개
+  const fav = MENU.get(favoriteTreat(a.id));
+  const favOpen = fav && (lv >= FAVORITE_TREAT.revealLevel || dex.favKnown.has(a.id));
+  body.push(row(t("dex.favorite"), favOpen ? t(dex.favKnown.has(a.id) ? "dex.favoriteFound" : "dex.favoriteIs", { item: localized(fav.name), bonus: AFFECTION.favorite }) : t("dex.favoriteHidden", { lv: FAVORITE_TREAT.revealLevel })));
+  body.push(row(t("dex.name"), pet.name ? `🐾 ${pet.name} · ${pet.days > 0 ? t("petName.heldBy", { by: pet.by, days: pet.days }) : t("petName.free", { by: pet.by })}` : t("dex.noName")));
+  // 내가 주인인데 보호 기간이 끝났으면: 지금 이름 그대로 다시 보호 (다른 단짝이 먼저 새로 지으면 그 사람이 주인)
+  if (pet.mine && pet.days === 0) {
+    if (points >= max) { const k = el("button", "nameBtn keep", t("petName.keep", { days: ANIMAL_NAME.holdDays })); k.type = "button"; k.onclick = () => keepPetName(a); body.push(k); }
+    body.push(el("p", "tip", t(points >= max ? "petName.keepInfo" : "petName.keepHint", { days: ANIMAL_NAME.holdDays })));
+  }
+  if (canName(a.id)) {
+    const b = el("button", "nameBtn", t(pet.mine ? "petName.rename" : "petName.button")); b.type = "button";
+    b.onclick = () => openPetName(a); body.push(b);
+  } else body.push(el("p", "tip", lv < AFFECTION_LEVELS.length - 1 ? t("dex.nameHint") : t("dex.nameHeld", { by: pet.by, days: pet.days })));
+  body.push(el("p", "tip", t("dex.tip", { pet: AFFECTION.pet, feed: AFFECTION.feed, near: AFFECTION.nearMin, cap: AFFECTION.dailyCap })));
+  body.push(el("p", "tip", t("dex.decayTip", { h: AFFECTION_DECAY.graceHours, lv: AFFECTION_DECAY.reunionLevel, days: AFFECTION_DECAY.reunionDays })));
+  if (DEV_KEYS) body.push(devAnimalBox(a, points, pet));
+  $("dexInfoBody").replaceChildren(...body);
+}
+/** 개발 서버 시험 도구 (서버 MSG.devAnimal, 운영 서버는 무시): 내 애정도 바로 정하기·오늘 오른 양 0·주인 기한 끝내기·이름 지우기 */
+function devAnimalBox(a, points, pet) {
+  const box = document.createElement("div"), head = document.createElement("div"), row = document.createElement("div");
+  box.className = "dev"; head.textContent = "🛠 개발 서버 시험"; row.className = "btns"; box.append(head, row);
+  const btn = (label, msg, nameOp = false) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { send(MSG.devAnimal, { animal: a.id, ...msg }); if (nameOp) setTimeout(refreshDex, 300); }; row.append(b); };
+  AFFECTION_LEVELS.forEach((v, lv) => btn(`♥${lv} (${v})`, { op: "love", points: v }));
+  btn("−10", { op: "love", points: points - 10 }); btn("+10", { op: "love", points: points + 10 });
+  btn("오늘 양 0", { op: "today0" });
+  // 못 만난 것으로 (줄어들기·다시 만나기 시험): 그 친구에게 가까이 가면 크게 반긴다 (♥3 이상, 2일 넘게)
+  btn("1일 못 만남", { op: "away", days: 1 }); btn("3일 못 만남", { op: "away", days: 3 }); btn("10일 못 만남", { op: "away", days: 10 });
+  if (pet.name) { btn("보호 기간 끝내기", { op: "expire" }, true); btn("이름 지우기", { op: "unname" }, true); }
+  return box;
+}
+$("dexInfoClose").onclick = closeDexInfo;
+$("dexInfo").addEventListener("click", (e) => { if (e.target.id === "dexInfo") closeDexInfo(); });
+/** 처음 만난 친구: 화면 위에 그림자 그림 → 색으로 바뀌는 카드, 도감 버튼이 통통 */
+function showDexNew(a) {
+  const el = $("dexNew"), img = el.querySelector("img");
+  setText("dexNewTitle", t("dex.newTitle")); setText("dexNewName", t("dex.newCard", { name: a.name, breed: dexBreed(a) }));
+  img.src = dexPicture(a); el.classList.remove("met", "out", "hidden"); void el.offsetWidth;
+  setTimeout(() => el.classList.add("met"), 350);
+  const b = $("dexBtn"); b?.classList.remove("bump"); void b?.offsetWidth; b?.classList.add("bump");
+  sound.play("ready", 0.6);
+  clearTimeout(dex.newTimer); dex.newTimer = setTimeout(closeDexNew, 4200);
+}
+function closeDexNew() { const el = $("dexNew"); clearTimeout(dex.newTimer); if (el.classList.contains("hidden")) return; el.classList.add("out"); dex.newTimer = setTimeout(() => el.classList.add("hidden"), 400); }
+/** 서버가 알려 준 도감 (DexMessage): 들어오면 전부, 처음 쓰다듬으면 하나 (fresh) */
+function onDex(m) {
+  if (!Array.isArray(m?.animals)) return;
+  if (!m.fresh) { dex.met.clear(); dex.metAt.clear(); dex.favKnown.clear(); }
+  // 좋아하는 간식을 먹여 봐서 알아낸 친구 (A-5b): ♥ 단계와 상관없이 도감에 적힌다
+  if (Array.isArray(m.fav)) for (const id of m.fav) if (typeof id === "string") dex.favKnown.add(id);
+  if (m.favFresh && typeof m.fav?.[0] === "string") setTimeout(() => toast(t("favorite.learned", { name: withGa(petOf(m.fav[0]).name || (DEX.find((q) => q.id === m.fav[0])?.name ?? "")) }), 3500), 3200);
+  if (m.fav) refreshDex();
+  if (m.met && typeof m.met === "object") for (const [id, at] of Object.entries(m.met)) if (typeof at === "number") dex.metAt.set(id, at);
+  for (const id of m.animals) {
+    // 지도에서 빠진 동물은 DB 에 남아 있어도 세지 않는다 (다시 돌아오면 그대로 보임)
+    const a = typeof id === "string" && !dex.met.has(id) && DEX.find((q) => q.id === id);
+    if (!a) continue;
+    dex.met.add(id);
+    if (m.fresh) { dex.fresh.add(id); showDexNew(a); }
+  }
+  updateDexButton();
+}
+// ───────── 애정도 (A-1): 간식·쓰다듬기·곁에 함께 있기로 오른다 (서버 AffectionSystem). 동물 머리 위 💗+n, 하트 단계가 오르면 안내 ─────────
+/** 이름 + 와/과 (마지막 글자 받침에 따라) */
+/** 이름 + 이/가 */
+const withGa = (name) => { const c = name.charCodeAt(name.length - 1) - 0xac00; return name + (c >= 0 && c < 11172 && c % 28 ? "이" : "가"); };
+const withWa = (name) => { const c = name.charCodeAt(name.length - 1) - 0xac00; return name + (c >= 0 && c < 11172 && c % 28 ? "과" : "와"); };
+const heartsText = (points) => { const lv = affectionLevel(points); return "♥".repeat(lv) + "♡".repeat(AFFECTION_LEVELS.length - 1 - lv); };
+/** 서버가 알려 준 애정도 (AffectionMessage): 들어오면 전부, 오르면 그 동물 하나 (gain) */
+/** 들어온 뒤 한 번: 내가 주인인 친구 중 보호 기간이 끝난 이름이 있으면 알려 준다 (도감에서 지킬 수 있게) */
+const keepNoticed = new Set();
+function noticeExpiredNames() {
+  for (const a of DEX) { const pet = petOf(a.id); if (pet.mine && pet.days === 0 && !keepNoticed.has(a.id)) { keepNoticed.add(a.id); toast(t("petName.expired", { name: pet.name }), 5000); return; } }
+}
+function onAffection(m) {
+  if (!m || typeof m.points !== "object") return;
+  // 전부(들어올 때): gain 없이 todayUntil 이 온다. 만났다는 알림(seen 하나)은 그 동물만
+  const full = !m.gain && typeof m.todayUntil === "number";
+  if (full) setTimeout(noticeExpiredNames, 2500);
+  if (full) { dex.love.clear(); dex.today.clear(); dex.seenAt.clear(); }
+  if (m.today && typeof m.today === "object") for (const [id, n] of Object.entries(m.today)) if (typeof n === "number") dex.today.set(id, n);
+  if (m.seen && typeof m.seen === "object") for (const [id, at] of Object.entries(m.seen)) if (typeof at === "number") dex.seenAt.set(id, at);
+  // 들어올 때: 오래 못 만나서 줄어든 친구 (가장 많이 줄어든 친구 이름으로 한 번)
+  if (m.decayed && typeof m.decayed === "object") {
+    const list = Object.entries(m.decayed).filter(([, n]) => typeof n === "number" && n > 0).sort((x, y) => y[1] - x[1]);
+    if (list.length) { const [id, n] = list[0], nm = petOf(id).name || (DEX.find((q) => q.id === id)?.name ?? ""); setTimeout(() => toast(t(list.length > 1 ? "affection.decayedMany" : "affection.decayed", { name: list.length > 1 ? withWa(nm) : nm, n, more: list.length - 1 }), 4000), 1800); }
+  }
+  // 오랜만에 다시 만남 (A-5c): 크게 반긴다
+  if (m.reunion && typeof m.reunion.animal === "string") {
+    const id = m.reunion.animal, a = animals.get(id), nm = petOf(id).name || (DEX.find((q) => q.id === id)?.name ?? "");
+    toast(t("affection.reunion", { name: withGa(nm), days: m.reunion.days }), 4000);
+    if (a) { popAt(t("affection.reunionPop"), a.pos, 1.45, "heart love fav"); setTimeout(() => popAt("💗💗💗", a.pos, 1.2, "heart love", 0.4), 300); setTimeout(() => popAt("💗💗", a.pos, 1.1, "heart love", -0.4), 700); }
+    sound.play("ready", 0.5);
+  }
+  if (typeof m.todayUntil === "number") dex.todayUntil = m.todayUntil;
+  const g = m.gain, before = g ? dex.love.get(g.animal) ?? 0 : 0;
+  for (const [id, points] of Object.entries(m.points)) if (typeof points === "number") dex.love.set(id, points);
+  if (g) {
+    const a = animals.get(g.animal), info = DEX.find((q) => q.id === g.animal), name = info?.name ?? a?.name ?? "";
+    if (a) popAt(`💗+${g.amount}`, a.pos, 1.05, "heart love", g.reason === "near" ? 0.3 : 0);
+    // 좋아하는 간식을 받아먹으면 한 번 더 크게
+    if (a && g.reason === "favorite") { popAt(t("favorite.pop"), a.pos, 1.4, "heart love fav"); setTimeout(() => popAt("💗💗💗", a.pos, 1.2, "heart love", -0.4), 350); }
+    const lv = affectionLevel(dex.love.get(g.animal) ?? 0);
+    if (lv > affectionLevel(before)) { toast(t(lv >= AFFECTION_LEVELS.length - 1 ? "affection.max" : "affection.levelUp", { name: withWa(name), hearts: heartsText(dex.love.get(g.animal)) }), 3500); sound.play("ready", 0.5); }
+    else if (g.reason === "favorite") toast(t("favorite.toast", { name: withGa(petOf(g.animal).name || name), item: localized(MENU.get(favoriteTreat(g.animal))?.name ?? { ko: "" }) }), 3000);
+    else if (g.capped) toast(t("affection.capped", { name: withWa(name) }), 2500);
+  }
+  refreshDex();
+}
+$("dexClose").onclick = closeDex;
+$("dex").addEventListener("click", (e) => { if (e.target.id === "dex") closeDex(); });
+$("dexNew").onclick = openDex;
 // 키보드 조작은 ? 안내 안에만 (키보드·마우스가 있는 기기)
 $("helpKeys").classList.toggle("hidden", !FINE);
 
 document.body.style.setProperty("--emotes", `url(${SPR.emotes})`); document.body.style.setProperty("--emote-btn", `url(${SPR["emote-button"]})`);
-$("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button>`;
+$("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button><button id="dexBtn" aria-label="동물 도감">📖 <span class="lbl">${t("dex.button")}</span><b></b></button>`;
+$("dexBtn").onclick = openDex; updateDexButton();
 const openHelp = () => $("help").classList.remove("hidden"), closeHelp = () => { $("help").classList.add("hidden"); try { localStorage.setItem("parkSdHelp", "1"); } catch {} };
 // 안내 다음에는 화면 조작 안내: 조이스틱·시점 구역을 실제 CONTROL_ZONE 그대로 화면에 칠해 보여 준다
 const ctrlGuide = $("ctrlGuide");
@@ -2867,6 +3234,7 @@ function errorMessage(err) {
 }
 function openPick(kind) {
   lobby.changing = kind === "change";
+  $("raceFailed").classList.add("hidden");
   state.mode = "pick"; document.body.classList.add("picking"); $("pick").classList.remove("hidden"); $("lobby").hidden = lobby.changing;
   follower.cancel(); pending = null; keys.clear(); closeMenu(); closeHandMenu(); closePanels(); closeEmotes();
   choosePreset(state.preset); setEnterLabel();
@@ -2945,10 +3313,10 @@ function toggleCollisionView() {
 let raceCourse = null, raceField = null, raceCourseDev = false, raceProgress = 0, raceWas = "";
 function updateRaceCourse() {
   const race = myView()?.race || "", on = !!race || raceCourseDev;
-  if (race && !raceWas) raceProgress = 0;
+  if (race && (!raceWas || race === "ready")) raceProgress = 0;
   raceWas = race;
   if (!on && !raceCourse) return;
-  if (!raceCourse) { raceField ??= iceRaceFieldFromTiled(MAP); raceCourse = buildRaceCourse(THREE, world.iceHeightAt, raceField); scene.add(raceCourse.group); }
+  if (!raceCourse) { raceField ??= iceRaceFieldFromTiled(MAP); raceCourse = buildRaceCourse(THREE, world.iceHeightAt, raceField, heightAt); scene.add(raceCourse.group); }
   raceCourse.group.visible = on;
   if (!on) return;
   const n = raceField.course().points.length;
@@ -2994,13 +3362,15 @@ function renderOthers(now, dt) {
   for (const a of animals.values()) {
     const s = at === null ? null : a.buffer.sample(at);
     if (s) {
-      a.px = { x: s.x, y: s.y }; a.facing = s.facing;
+      a.px = { x: s.x, y: s.y }; a.facing = s.facing; a.seat = s.seat;
       if (s.action !== a.action) { a.action = s.action; a.animT = 0; }
       if (s.fxTick > a.shownFx) { a.shownFx = s.fxTick; if ([...CAT_FX, ...DOG_FX].includes(s.fx)) catFx(a, s.fx); }
       if (s.treatTick > a.shownTreat) { a.shownTreat = s.treatTick; startTreat(a, s); }
       if (s.petTick > a.shownPet) { a.shownPet = s.petTick; startPet(a, s); }
     }
-    a.pos.set(a.px.x / 32, heightAt(a.px.x / 32, a.px.y / 32), a.px.y / 32); a.animT += dt;
+    // 벤치에 올라간 고양이(A-4b): 눈 덮인 좌판 높이로 폴짝 (천천히 오르내린다)
+    a.lift = (a.lift ?? 0) + ((a.seat ? BENCH_TOP : 0) - (a.lift ?? 0)) * Math.min(1, dt * 10);
+    a.pos.set(a.px.x / 32, heightAt(a.px.x / 32, a.px.y / 32) + a.lift, a.px.y / 32); a.animT += dt;
     if (a.action === "sleep" && (a.zzz -= dt) <= 0) { a.zzz = 1.4; animalFeedback.emit(a.id, "sleep"); }
   }
   animalFeedback.update();
@@ -3046,7 +3416,7 @@ function update(dt, now, nowMs) {
   foodFx(player, dt, syncHands(player, myView()?.hands)); updateSnowballs(nowMs, dt); updateSnowmen(dt); updateBigBalls(dt); updateTongs(now); updateDucks(dt); updateAim(); updateDizzy(nowMs); syncSnow(player, myView(), dt); updateEmoteOf(player, dt);
   renderOthers(nowMs, dt); updateTreats(dt); updatePets(dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
   dest.visible = follower.active && state.mode === "play" && !destHidden; // 개발용 __park.setDestRing(false) 로 끌 수 있다
-  if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); }
+  if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); redrawOpenMap(now); }
   for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.z += p.dz * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
   snow.uTime.value = now; snow.uCenter.value.set(camTarget.x, camTarget.y - 1, camTarget.z);
   updateCamera(dt);
@@ -3065,7 +3435,7 @@ function updateEdit(dt, now) {
   for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
   snow.uTime.value = now; snow.uCenter.value.set(camTarget.x, camTarget.y - 1, camTarget.z);
   updateCamera(dt);
-  if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); }
+  if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); redrawOpenMap(now); }
 }
 let editor = null;
 /** 지도 편집 모드 시작: 로그인·채널 없이 같은 3D 공원 위에 도구 막대. 시작 위치 위에서 넓게 내려다본다 */
@@ -3089,6 +3459,10 @@ requestAnimationFrame(() => { $("boot").classList.add("done"); setTimeout(() => 
 if (import.meta.env.DEV) window.__park = { advance: (sec) => { for (let i = 0; i < sec / 0.05; i++) update(0.05, clock.elapsedTime, performance.now()); }, project, state, sim, net, player, dressPlayer, remotes, animals, trucks, SEATS, heightAt, view, walkTo, enterPark, choosePreset, openPick, switchChannel, myView,
   // 자동 시험·녹화 스크립트가 쓰는 동작: 트럭까지 걸어가 메뉴 열기, 먹기, 이모트
   interactTruck, eat, sendEmote, truckFrontPoint,
+  // 모델 확인 스크립트가 원하는 카메라로 따로 그릴 때 (예: SD 고양이 동작 여러 시점)
+  renderer, scene,
+  // 레이스 코스 선 보이기 (편집 모드는 update 를 건너뛰니 바로 만든다)
+  showRaceCourse: () => { raceCourseDev = true; updateRaceCourse(); },
   setRender: (on) => { noRender = !on; },
   setDestRing: (on) => { destHidden = !on; },
   // 프레임 단위 렌더: 게임 시간을 dt 씩 넘기며 한 장씩 그린다. 무거운 장면도 PC 성능과 상관없이 고르게 찍힌다

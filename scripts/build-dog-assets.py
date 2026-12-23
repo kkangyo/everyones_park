@@ -16,6 +16,10 @@ exec(source.split("HEAD=sculpt('head')")[0])
 import fast_simplification
 
 NAMES=['stand','walk','run','sit','curl','sleep','bark','paw','sniff','playBow','stretch','eat','petted']
+# 애정 동작 (A-3b, shared DOG_LOVE_ACTIONS): 이 기본 동작 자세를 깔고 그 위에 덮어쓴다
+LOVE_BASE={'wiggle':'stand','jumpGreet':'stand','belly':'stand','chinRest':'curl','spin':'walk'}
+LOVE_DUR={'wiggle':1.2,'jumpGreet':2.4,'belly':3.2,'chinRest':3.6,'spin':1.6}
+smoothstep=lambda a,b,x:(lambda t:t*t*(3-2*t))(max(0.,min(1.,(x-a)/(b-a))))
 PROFILES={
  'shiba':dict(color=[.79,.45,.20], height=.235, length=.205, width=.118, fur=.65, ear='point', head=1.10),
  'retriever':dict(color=[.85,.64,.38], height=.23, length=.232, width=.125, fur=1.0, ear='flop', head=1.16),
@@ -236,10 +240,10 @@ class PuppyAsset(Asset):
 
 def build(breed):
  a=PuppyAsset(breed);p=a.profile;h=p['height'];length=p['length'];w=p['width'];floppy=p['ear']=='flop'
- a.doc['extras']={'license':'Original One Park asset','breed':breed,'version':2,'reference':'docs/park-dogs/references/puppy-model-sheet-v2.png','animations':NAMES}
+ a.doc['extras']={'license':'Original One Park asset','breed':breed,'version':2,'reference':'docs/park-dogs/references/puppy-model-sheet-v2.png','animations':NAMES+list(LOVE_BASE)}
  fur=a.material('Sculpted painted fur',[1,1,1],roughness=.92)
  if breed!='dalmatian':
-  a.doc['images']=[{'uri':'../textures/puppy-fur-v2.png'},{'uri':'../textures/puppy-fur-normal-v2.png'}]
+  a.doc['images']=[{'uri':'../textures/puppy-fur-v2.webp'},{'uri':'../textures/puppy-fur-normal-v2.webp'}]  # WebP q95 (같은 이름 .png 원본에서 만듦, 3.5MB→0.5MB)
   a.doc['samplers']=[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}]
   a.doc['textures']=[{'sampler':0,'source':0},{'sampler':0,'source':1}]
   a.doc['materials'][fur]['pbrMetallicRoughness']['baseColorTexture']={'index':0}
@@ -335,9 +339,10 @@ def build(breed):
     z=-.025-i*.024
     a.mesh('Tail feather',lock([[0,.01,z],[0,-.033,z-.008],[0,-.035-.027*math.sin(i/8*math.pi),z-.048]],[.027,.022,.0015],flat_axis=0),fur,tail,paint='tail')
  # Full, explicit transforms for every clip keep crossfades stable.
- for action in NAMES:
-  duration=.56 if action=='run' else 1.0 if action=='eat' else 1.6 if action=='petted' else 1.05 if action=='walk' else 1.2 if action=='paw' else 3.2
+ for action in NAMES+list(LOVE_BASE):
+  duration=LOVE_DUR.get(action) or (.56 if action=='run' else 1.0 if action=='eat' else 1.6 if action=='petted' else 1.05 if action=='walk' else 1.2 if action=='paw' else 3.2)
   def pose(t,action=action,duration=duration):
+   love=action;action=LOVE_BASE.get(action,action)
    phase=t/duration*math.tau;wave=math.sin(phase);sit=action in ['sit','bark','petted'];low=action in ['curl','sleep'];moving=action in ['walk','run'];bow=action in ['playBow','stretch']
    # 'paw' = greeting someone it likes: three little whole-body hops per loop. air = 0 on the ground .. 1 at the top
    hop=action=='paw';u=(t/duration*3)%1;air=math.sin(math.pi*u) if hop else 0;land=max(0,1-u/.18)+max(0,(u-.82)/.18) if hop else 0
@@ -368,7 +373,48 @@ def build(breed):
    open_mouth=action in ['paw','bark','playBow','run','petted']
    data[(jaw,'scale')]=[1,.8+max(0,wave)*.4 if action=='bark' else .10+.50*chew if eat else .6 if open_mouth else .10,1]
    data[(tongue,'scale')]=[1,1,1] if open_mouth else [.001]*3
+   if love!=action:love_pose(love,t/duration,data)
    return data
+  def love_pose(love,k,data):
+   # 애정 동작 (A-3b, shared DOG_LOVE_ACTIONS): 기본 동작 자세(LOVE_BASE) 위에 덮어쓴다
+   phase=k*math.tau;happy=lambda:(data.__setitem__((jaw,'scale'),[1,.6,1]),data.__setitem__((tongue,'scale'),[1,1,1]))
+   if love=='wiggle':
+    # 꼬리를 세게 흔들며 엉덩이까지 좌우로 흔든다
+    data[(body,'rotation')]=quat(y=.22*math.sin(phase*4),z=.04*math.sin(phase*4))
+    data[(tail,'rotation')]=quat(x=-.3,y=.95*math.sin(phase*10),z=.10)
+    data[(head,'rotation')]=quat(x=-.08,z=.10*math.sin(phase*4));happy()
+   elif love=='jumpGreet':
+    # 뒷발로 서서 앞발을 들고 콩콩: 뒷발 자리를 축으로 몸 전체(rig)를 세우고, 뒷다리는 바닥에 수직, 앞다리는 앞으로 늘어뜨린다
+    lift=smoothstep(0,.2,k)*(1-smoothstep(.85,1,k));bounce=abs(math.sin(phase*3))*lift
+    # 몸을 세우면 뒷다리 뿌리도 낮아지니, 뒷다리 뿌리 높이(서 있을 때 h-.022)가 그대로가 되게 올린다 (그래야 수직으로 세운 뒷발이 바닥에 닿는다)
+    a=-.95*lift;zr=-length*.65;hip=h-.022
+    data[(rig,'rotation')]=quat(x=a);data[(rig,'translation')]=[0,hip-(hip*math.cos(a)-zr*math.sin(a))+.035*bounce,zr-(hip*math.sin(a)+zr*math.cos(a))]
+    for leg,side,front in legs:
+     data[(leg,'rotation')]=quat(x=-a if front<0 else -a*.35-.55*lift,z=side*.06*lift);data[(leg,'scale')]=[1,1 if front<0 else 1-.15*lift,1]
+    data[(head,'rotation')]=quat(x=-a*.55-.05);data[(tail,'rotation')]=quat(x=-.2,y=.8*math.sin(phase*9),z=.10);happy()
+   elif love=='belly':
+    # 옆으로 누워 배를 보인다: 몸 전체를 앞뒤 축으로 굴려 몸 가운데가 몸 반폭(w) 높이에 오게 하고, 다리는 반쯤 접어 들고 꼼지락, 얼굴은 위를 본다.
+    # (등까지 뒤집으면 머리가 몸보다 높이 붙어 있어 바닥 밑으로 들어간다)
+    r=1.7+.12*math.sin(phase*2)
+    data[(rig,'rotation')]=quat(z=r);data[(rig,'translation')]=[h*math.sin(r),-h*math.cos(r)+w*1.2,0]
+    for leg,side,front in legs:
+     data[(leg,'rotation')]=quat(x=(-.5 if front>0 else .35)+.25*math.sin(phase*2+side+front));data[(leg,'scale')]=[1,.62,1]
+    # 누운 몸에서 rig 의 +x 가 위쪽이다. 머리가 몸통보다 굵고(늘어진 귀는 더 아래로 처져) 바닥을 뚫으니, 머리를 그쪽으로 옮겨 띄운다
+    data[(head,'translation')]=[.09+(.08 if floppy else 0),head_y-.03,head_z]
+    data[(head,'rotation')]=quat(z=-.8,x=-.1);data[(tail,'rotation')]=quat(x=0,y=.6*math.sin(phase*6),z=.10);happy()
+    for eye in eyes:data[(eye,'scale')]=[1,.5,1]
+   elif love=='chinRest':
+    # 엎드려 앞다리를 앞으로 뻗고 그 위에 턱을 괸다
+    data[(rig,'rotation')]=quat();data[(body,'rotation')]=quat()
+    data[(head,'translation')]=[0,.15,head_z+.035];data[(head,'rotation')]=quat(x=.38+.02*math.sin(phase))
+    for leg,side,front in legs:
+     if front>0:data[(leg,'rotation')]=quat(x=-1.48);data[(leg,'scale')]=[1,.78,1]
+    # 꼬리는 엎드리기(curl)처럼 몸 옆으로 감는다 (아래로 내리면 장식털이 바닥을 뚫는다)
+    data[(tail,'rotation')]=quat(x=-.55,y=1.0+.15*math.sin(phase*2),z=.10)
+    for eye in eyes:data[(eye,'scale')]=[1,.55 if math.cos(phase)<.97 else .1,1]
+   elif love=='spin':
+    # 제자리에서 꼬리를 쫓듯 한 바퀴 (걷기 다리 그대로, 몸 전체를 세로축으로 돌린다)
+    data[(rig,'rotation')]=quat(y=-phase);data[(tail,'rotation')]=quat(x=-.25,y=.7*math.sin(phase*6),z=.10);happy()
   a.animation(action,duration,pose)
  a.flush_meshes()
  del a.doc['skins']

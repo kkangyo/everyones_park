@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="660" viewBox="0 0 800 660" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="cover" x2="0" y2="1"><stop stop-color="#ab7a50"/><stop offset="1" stop-color="#70472e"/></linearGradient>
+    <linearGradient id="left"><stop stop-color="#f4e4c1"/><stop offset=".12" stop-color="#fff8e6"/><stop offset=".88" stop-color="#fff9e9"/><stop offset="1" stop-color="#ddc79f"/></linearGradient>
+    <linearGradient id="right"><stop stop-color="#d2ba91"/><stop offset=".1" stop-color="#fff8e4"/><stop offset=".88" stop-color="#fff9eb"/><stop offset="1" stop-color="#efdcba"/></linearGradient>
+  </defs>
+  <path d="M14 22 Q202 0 400 24 Q598 0 786 22 L786 644 Q598 624 400 650 Q202 624 14 644Z" fill="url(#cover)" stroke="#543521" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M24 25 Q210 8 400 32 Q590 8 776 25 L776 631 Q590 610 400 638 Q210 610 24 631Z" fill="#e4d2ae" stroke="#ae9671" stroke-width="2"/>
+  <g fill="none" stroke="#bda781" stroke-width="1.5" opacity=".8"><path d="M30 615 Q215 598 394 627 M30 622 Q215 605 394 634 M406 627 Q585 598 770 615 M406 634 Q585 605 770 622"/></g>
+  <path d="M28 16 Q210 0 400 28 L400 622 Q210 595 28 615Z" fill="url(#left)" stroke="#d0b88f" stroke-width="1.5"/>
+  <path d="M400 28 Q590 0 772 16 L772 615 Q590 595 400 622Z" fill="url(#right)" stroke="#d0b88f" stroke-width="1.5"/>
+  <path d="M400 30V622" stroke="#ad946e" stroke-width="2"/>
+  <path d="M693 9 L723 11 L723 91 L708 80 L693 91Z" fill="#c47764" stroke="#a65e50" stroke-width="1.5"/>
+  <path d="M699 14V73" stroke="#e8a18a" stroke-width="2"/>
+</svg>

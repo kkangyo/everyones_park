@@ -47,10 +47,10 @@ export const ICE_RACE_NORTH_BACK: readonly (readonly [number, number])[] = [
 ];
 /**
  * 레이스 상태 (PlayerState.race, 바뀐 틱은 raceTick): "" = 안 함, ready = 출발선에 섬(시작 버튼), countdown = 3·2·1,
- * running = 달리는 중 (시간은 raceTick 부터), finish = 완주 (raceTime), fail = 실패. finish·fail 은 ICE_RACE_RESULT_SEC 뒤 레이스 버튼을 누른 대여소 카운터 앞으로
+ * running = 달리는 중 (시간은 raceTick 부터), finish = 완주 (raceTime), fail = 실패(재시도·나가기 선택 대기). finish 는 ICE_RACE_RESULT_SEC 뒤 대여소 카운터 앞으로
  */
 export const ICE_RACE_STATES = ["", "ready", "countdown", "running", "finish", "fail"] as const;
-/** 3·2·1 (초) · 완주·실패를 보여 주고 대여소로 돌아가기까지 (초) */
+/** 3·2·1 (초) */
 export const ICE_RACE_COUNTDOWN_SEC = 3;
 /** 썰매 바닥 반 크기 (px): 앞뒤 반 길이·좌우 반 폭 (park3d/sled-rental.js buildSled 의 날·난간 약 0.8m × 0.44m, 1칸 = 1m) */
 export const ICE_RACE_SLED_HALF = { length: 13, width: 7 };

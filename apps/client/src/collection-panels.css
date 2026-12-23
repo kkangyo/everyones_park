@@ -1,0 +1,112 @@
+/* Illustrated frames stay fixed while the collection and records scroll inside. */
+#dex.modal, #ranking.modal {
+  align-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: rgba(30, 34, 31, .55);
+}
+#dex.modal .sheet, #ranking.modal .sheet {
+  margin: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  filter: drop-shadow(0 14px 18px #171d2559);
+  box-shadow: none;
+}
+#dex.modal .sheet {
+  width: 100%;
+  max-width: 760px;
+  height: 650px;
+  padding: 42px 44px 48px;
+  border-radius: 0;
+  background: url('/ui/book-frame.svg') center / 100% 100% no-repeat;
+  color: #655039;
+}
+#dex .sheet header { flex: none; gap: 12px; margin-bottom: 14px; padding-right: 18px; }
+#dex .sheet header > span { display: flex; align-items: center; justify-content: space-between; flex: 1; gap: 12px; flex-wrap: wrap; }
+#dex #dexCount { margin: 0; color: #6b805b; font-size: 14px; background: #ede9cf; padding: 5px 10px; border-radius: 20px; }
+#dex .sheet header button, #ranking .sheet header button { flex: none; border-radius: 50%; width: 38px; height: 38px; }
+#dex .sheet header button { background: #e9d9b9; color: #71563d; box-shadow: inset 0 0 0 1px #ccb38d; }
+#dex #dexBar { margin: 0 0 18px; height: 6px; background: #ddcfaf; }
+#dex #dexBar i { background: #8caa77; border-radius: inherit; }
+#dex #dexGrid {
+  min-height: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 24px;
+  row-gap: 12px;
+  padding: 2px 4px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #bdac87 transparent;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#dex .dexCard { padding: 6px 4px 9px; border: 1px dashed #cbbb9c; border-radius: 8px; background: #e9e0cd8c; }
+#dex .dexCard.met { background: #fffdf1b3; border: 1px solid #d6bf91; box-shadow: 0 2px 3px #8b704018; }
+#dex .dexCard .nm { color: #61503d; }
+#dex .dexCard .br { color: #88765d; opacity: 1; }
+#dex .note { margin: 14px 8px 0; color: #877354; opacity: 1; line-height: 1.5; }
+#ranking.modal .sheet {
+  width: 100%;
+  max-width: 530px;
+  height: 740px;
+  padding: 28px 34px 38px;
+  border-radius: 14px;
+  background: url('/ui/ranking-board.svg') center / 100% 100% no-repeat;
+}
+#ranking .sheet header { flex: none; gap: 8px; min-height: 40px; margin: 0 0 22px; color: #fff2cb; font-size: 21px; text-shadow: 0 2px #59351f; }
+#ranking .sheet header button { background: #6d452c; color: #ffebc4; box-shadow: inset 0 0 0 1px #d09a62, 0 2px 2px #4b2e28; }
+#ranking .ranking-paper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 14px 18px;
+  border: 1px solid #d8bc87;
+  border-radius: 2px 2px 9px 3px;
+  color: #654d35;
+  background: linear-gradient(100deg, #fff8df, #f6e9c9);
+  box-shadow: 0 3px 7px #3f291c66, inset 0 0 18px #b58a3820;
+  scrollbar-width: thin;
+  scrollbar-color: #b99461 #f6e9c9;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#ranking .ranking-paper::before, #ranking .ranking-paper::after { content: ''; position: absolute; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f2d394, #aa7136 65%); box-shadow: 0 2px 2px #68432366; }
+#ranking .ranking-paper::before { left: 12px; }
+#ranking .ranking-paper::after { right: 12px; }
+#ranking ol { margin: 0 0 12px; }
+#ranking li { min-height: 42px; border-bottom: 1px dashed #c9b78f; border-radius: 0; padding: 8px 4px; }
+#ranking li.vacant .nm, #ranking li.vacant .tm { color: #a39273; font-weight: normal; }
+#ranking li:nth-child(odd) { background: #d6bc7a12; }
+#ranking .rk { color: #9a713b; }
+#ranking .tm { color: #48695b; font-size: 15px; flex: none; }
+#ranking li.me, #ranking #rankingMe { background: #e9d69d70; box-shadow: inset 3px 0 #ae8546; border-radius: 3px; }
+#ranking #rankingMe { padding: 10px 6px; line-height: 1.5; font-size: 14px; }
+#ranking #rankingMe:empty { display: none; }
+#ranking .empty { min-height: 100px; line-height: 1.7; text-align: center; }
+#ranking .empty .nm { white-space: normal; }
+#ranking .note { color: #887553; opacity: 1; line-height: 1.5; }
+#dex button:focus-visible, #ranking button:focus-visible { outline: 3px solid #a25a39; outline-offset: 3px; }
+@media (max-width: 540px) {
+  #dex.modal .sheet { padding: 30px 26px 38px; }
+  #dex .sheet header { font-size: 18px; padding-right: 0; gap: 8px; }
+  #dex .sheet header > span { gap: 6px; }
+  #dex #dexCount { font-size: 12px; padding: 3px 8px; }
+  #dex #dexGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; row-gap: 10px; }
+  #dex .dexPic { max-width: 124px; margin: auto; }
+  #dex .note { margin: 10px 0 0; font-size: 11px; }
+  #ranking.modal .sheet { padding: 22px 24px 30px; }
+  #ranking .sheet header { font-size: 17px; margin-bottom: 18px; }
+  #ranking .ranking-paper { padding: 23px 8px 12px; }
+  #ranking li, #ranking #rankingMe { gap: 5px; font-size: 14px; }
+  #ranking .rk { width: 28px; }
+  #ranking .tm { font-size: 13px; }
+}
+@media (max-height: 480px) {
+  #dex.modal .sheet { padding-top: 22px; padding-bottom: 30px; }
+  #dex .sheet header { margin-bottom: 6px; }
+  #dex #dexBar { margin-bottom: 8px; }
+  #ranking.modal .sheet { padding-top: 18px; padding-bottom: 26px; }
+  #ranking .sheet header { margin-bottom: 12px; }
+}

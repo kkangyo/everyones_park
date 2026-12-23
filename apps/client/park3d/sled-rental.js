@@ -5,8 +5,8 @@
 (function () {
   const SLED_COLORS = [0xd8475a, 0xe7799a, 0x4f86c6];
 
-  /** 랭킹 게시판 자리 (오두막 가운데 기준 m, 정면 = +z): 왼쪽 앞, 카운터 쪽으로 살짝 돌려 세운다 */
-  const RANK_BOARD = { x: -2.25, z: 0.45, yaw: 0.35 };
+  /** 랭킹 게시판 자리 (오두막 가운데 기준 m, 정면 = +z): 왼쪽 앞마당에 간격을 두고 정면으로 세운다 */
+  const RANK_BOARD = { x: -4, z: 1.5, yaw: 0 };
 
   function materials(T) {
     const ramp = new T.DataTexture(new Uint8Array([110, 110, 110, 172, 172, 172, 228, 228, 228]), 3, 1, T.RGBFormat);

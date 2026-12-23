@@ -41,7 +41,11 @@ export function addGoldenPuppyPoses(doc, {floatAccessor, weightChannel, bodyNode
     setWorldQ(byName.get(l),leg.ankleQ.clone());
   }
   const pulse=t=>Math.exp(-(((t-.28)/.075)**2))+Math.exp(-(((t-.65)/.075)**2));
-  const specs={curl:3.6,sleep:4.8,bark:1.2,paw:2.4,sniff:3.2,playBow:2.4,stretch:3};
+  // 애정 동작 (A-3b, shared DOG_LOVE_ACTIONS): wiggle·jumpGreet·belly·chinRest·spin
+  const specs={curl:3.6,sleep:4.8,bark:1.2,paw:2.4,sniff:3.2,playBow:2.4,stretch:3,wiggle:1.2,jumpGreet:2.4,belly:3.2,chinRest:3.6,spin:1.6};
+  const sm=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k)};
+  /** root 를 pivot(월드 점)을 축으로 axis 둘레로 돌린다 (root 관절 자리가 아니라 pivot 이 제자리에 남는다) */
+  function turnAbout(pivot,axis,angle){const o=pos('root');turn('root',axis,angle);const moved=o.clone().add(pivot.clone().sub(o).applyAxisAngle(axis,angle));translateRoot(pivot.clone().sub(moved))}
   const durations={};
   for(const [name,duration] of Object.entries(specs)){
     const frames=Math.round(duration*30),times=[],poses=new Map(joints.map(n=>[n,{rotation:[],translation:[],scale:[]}])) ,mouth=[];
@@ -84,6 +88,39 @@ export function addGoldenPuppyPoses(doc, {floatAccessor, weightChannel, bodyNode
         turn('neck1',X,.15*amount);turn('head',X,-.18*amount);
         for(const k of ['FR','FL'])targets[k].addScaledVector(forward,.055*amount);
         turn('tail1',Y,(name==='stretch'?.10:.25)*Math.sin(phase*2));
+      }else if(name==='wiggle'){
+        // 꼬리를 세게 흔들며 엉덩이까지 좌우로 흔든다 (발은 제자리)
+        turn('hips',Y,.20*Math.sin(phase*4));turn('spine2',Y,-.08*Math.sin(phase*4));
+        turn('tail1',Y,.9*Math.sin(phase*10));turn('tail2',Y,.35*Math.sin(phase*10-.6));turn('head',Z,.10*Math.sin(phase*4));jaw=.55;
+      }else if(name==='jumpGreet'){
+        // 뒷발로 서서 앞발을 들고 콩콩: 뒷발 사이를 축으로 몸을 세우고, 앞발은 가슴 앞에 들고, 고개는 사람 쪽으로
+        const lift=sm(0,.2,t)*(1-sm(.85,1,t)),bounce=Math.abs(Math.sin(phase*3))*lift;
+        const pivot=targets.BL.clone().add(targets.BR).multiplyScalar(.5);
+        turnAbout(pivot,side,-.95*lift);translateRoot(new T.Vector3(0,.03*bounce,0));
+        for(const k of ['FL','FR']){const top=pos(legs[k].names[0]);targets[k].lerp(top.clone().addScaledVector(forward,.07).add(new T.Vector3(0,-.11,0)),lift)}
+        turn('neck1',side,.35*lift);turn('head',side,.15*lift);turn('tail1',Y,.8*Math.sin(phase*9));jaw=.6;
+      }else if(name==='belly'){
+        // 옆으로 누워 배를 보인다: 몸을 앞뒤 축으로 굴려 등이 바닥 가까이 오게 하고, 다리는 반쯤 굽혀 들고 꼼지락, 얼굴은 위를 본다
+        const r=1.7+.12*Math.sin(phase*2),mid=pos('hips').add(pos('chest')).multiplyScalar(.5);
+        turnAbout(mid,forward,r);translateRoot(new T.Vector3(0,.13-pos('spine2').y,0));
+        for(const [k,leg] of Object.entries(legs)){const top=pos(leg.names[0]);targets[k].copy(top).add(new T.Vector3(0,.04+.015*Math.sin(phase*2+(leg.front?0:1)),0)).addScaledVector(forward,leg.front?.07:-.05)}
+        turn('head',forward,-.9);turn('tail1',Y,.6*Math.sin(phase*6));jaw=.55;
+      }else if(name==='chinRest'){
+        // 엎드려 앞다리를 앞으로 뻗고 그 위에 턱을 괸다 (엎드리기와 같은 몸 높이, 옆으로 틀지 않는다)
+        translateRoot(new T.Vector3(0,-.100+.002*Math.sin(phase),0));
+        turn('neck1',X,.55);turn('neck2',X,.35);turn('head',X,-.05);
+        const mid=pos('hips').add(pos('chest')).multiplyScalar(.5);
+        for(const [k,leg] of Object.entries(legs)){
+          const top=pos(leg.names[0]),out=Math.sign(top.clone().sub(mid).dot(side)),t=targets[k].copy(top);
+          if(leg.front){t.y=.058;t.addScaledVector(forward,.19);}
+          else{t.y=.03;t.addScaledVector(forward,-.03).addScaledVector(side,out*.02);}
+        }
+        turn('tail1',Y,-.65+.12*Math.sin(phase*2));turn('tail2',Y,-.55);turn('tail4',Y,-.35);
+      }else if(name==='spin'){
+        // 제자리에서 꼬리를 쫓듯 한 바퀴: 몸을 세로축으로 돌리고, 발 자리도 같이 돌리며 발을 차례로 살짝 든다
+        const o=pos('root');turn('root',Y,-phase);
+        Object.values(legs).forEach((leg,i)=>{const k=Object.keys(legs)[i];targets[k].sub(o).applyAxisAngle(Y,-phase).add(o);targets[k].y+=.025*Math.max(0,Math.sin(phase*4+i*Math.PI/2))});
+        turn('tail1',Y,.7*Math.sin(phase*6));jaw=.5;
       }else if(name==='bark'){
         const p=pulse(t);translateRoot(new T.Vector3(0,.006*p,0));
         turn('spine2',side,-.025*p);turn('neck1',X,-.10);
@@ -93,7 +130,7 @@ export function addGoldenPuppyPoses(doc, {floatAccessor, weightChannel, bodyNode
       for(const [k,leg] of Object.entries(legs))solveLeg(leg,targets[k]);
       if(name==='paw')turn('frontHorselink.L',side,-.45*(1-Math.cos(phase))*.5);
       // 접힌 뒷다리의 발등(horselink 아래)을 바닥에 눕힌다. 서기 각도 그대로면 발끝이 바닥을 5cm 뚫는다
-      if(name==='curl'||name==='sleep')for(const leg of Object.values(legs))if(!leg.front)turn(leg.names[2],side,-1.3);
+      if(name==='curl'||name==='sleep'||name==='chinRest')for(const leg of Object.values(legs))if(!leg.front)turn(leg.names[2],side,-1.3);
       for(const n of joints){const o=objects.get(n),p=poses.get(n);p.rotation.push(...o.quaternion.toArray());p.translation.push(...o.position.toArray());p.scale.push(...o.scale.toArray())}
       times.push(duration*t);mouth.push(jaw);
     }
@@ -104,6 +141,8 @@ export function addGoldenPuppyPoses(doc, {floatAccessor, weightChannel, bodyNode
     }
     weightChannel(animation,bodyNode,times,mouth);
     if(name==='sleep')weightChannel(animation,lidNode,[0,duration],[0,0,0,1,0,0,0,1]);
+    // 턱 괴고 쉴 때는 눈을 반쯤 감는다
+    if(name==='chinRest')weightChannel(animation,lidNode,[0,duration],[0,1,0,0,0,1,0,0]);
     durations[name]=duration;
   }
   return {method:'local keyframes and two-bone leg IK',meshyCredits:0,durations};

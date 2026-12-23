@@ -111,6 +111,12 @@ export const AnimalState = schema(
     /** 마지막으로 쓰다듬은(쓰다듬으려 한) 사람 sessionId·틱. petTick 이 바뀌면 그 사람이 쓰다듬는 동작을 한다 */
     petter: t.string().default(""),
     petTick: t.uint32().default(0),
+    /** 단짝이 지어 준 이름 (A-4, 모든 채널 공통)·지은 사람 닉네임·주인으로 있는 기한(ms, 지나면 주인 없음). 이름이 없으면 "" */
+    petName: t.string().default(""),
+    petBy: t.string().default(""),
+    petUntil: t.number().default(0),
+    /** 올라가 앉은 벤치 id (A-4b, 주인 옆 빈칸). 바닥이면 "". 클라이언트는 좌판 높이로 올려 그린다 */
+    seat: t.string().default(""),
   },
   "AnimalState",
 );

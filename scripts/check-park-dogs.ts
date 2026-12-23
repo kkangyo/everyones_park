@@ -121,9 +121,9 @@ try {
   const dogCount=Object.keys(DOG_COATS).length;
   assert.equal(placements.filter(p=>p.kind==="dog").length,dogCount);
   const puppy=placements.find(p=>p.coat==="golden-puppy")!;
-  assert.ok(puppy,"입구의 아기 골든 리트리버가 등록되어야 함");
+  assert.ok(puppy,"아기 골든 리트리버가 등록되어야 함");
   const entrance=map.layers.find((l:{name:string})=>l.name==="spawns").objects[0];
-  assert.ok(Math.hypot(puppy.home.x-entrance.x,puppy.home.y-entrance.y)<160,"입장 직후 보이는 거리에 배치");
+  assert.ok(Math.hypot(puppy.home.x-entrance.x,puppy.home.y-entrance.y)>=160,"입구가 아닌 공원 안에 배치");
   const moved=new Set<string>();
   for(let t=1;t<=300*TICK_RATE;t++) {
     cats.tick(t);pack.tick(t);

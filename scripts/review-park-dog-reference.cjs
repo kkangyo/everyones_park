@@ -14,7 +14,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await page.goto('http://dog-reference.local/');
   for(const file of ['three.min.js','GLTFLoader.js','SkeletonUtils.js','meshopt_decoder.js'])await page.addScriptTag({path:path.resolve('apps/client/park3d/'+file)});
   const shared=fs.readFileSync('packages/shared/src/animals.ts','utf8'),coats=shared.match(/export const DOG_COATS = ([\s\S]*?) as const;/)[1],actions=shared.match(/export const DOG_ACTIONS = ([\s\S]*?) as const;/)[1],loader=['outline.js','dog.js'].map(f=>fs.readFileSync('apps/client/src/sd/'+f,'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'')).join('\n');
-  await page.addScriptTag({content:`const DOG_COATS=${coats}, DOG_ACTIONS=${actions};${loader};window.ready=loadDogs(THREE);`});
+  await page.addScriptTag({content:`const DOG_COATS=${coats}, DOG_ACTIONS=${actions};const DOG_LOVE_FALLBACK=${shared.match(/export const DOG_LOVE_FALLBACK[^=]*= ([\s\S]*?);\n/)[1]},dogActionFor=(a,has)=>has(a)?a:DOG_LOVE_FALLBACK[a]??a;${loader};window.ready=loadDogs(THREE);`});
   const result=await page.evaluate(async()=>{
    const pack=await window.ready,T=THREE,width=1448,height=1086;
    const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(width,height);renderer.outputEncoding=T.LinearEncoding;renderer.toneMapping=T.NoToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);renderer.setClearColor(0xe2dbd5);renderer.clear();renderer.setScissorTest(true);
