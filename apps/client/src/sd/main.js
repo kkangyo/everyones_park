@@ -285,7 +285,7 @@ const pivot = (x, y, z, p) => { const g = new THREE.Group(); g.position.set(x, y
 // ───────── Meshy 인형: 뼈대가 든 GLB 하나를 사람마다 복제해 입힌다 ─────────
 // 인형 네 벌(마루 meshy-child · 하늘 meshy-woman · 펭귄 meshy-penguin, 각 약 360~420KB · 알파카 meshy-alpaca 1.5MB): 텍스처 512 JPEG · 좌표 양자화 · meshopt 압축. 동작 idle · walk · run · sit(의자에 앉기) · wave(한 손 안녕).
 // 곱슬머리(meshy-child)는 Meshy 웹에서 받은 동작 묶음이라 jump 가 더 있다: 폴짝은 jump 동작으로. (wave 가 없는 인형은 팔 뼈를 돌려 안녕한다)
-// 어느 인형을 입을지는 꾸미기 값의 머리 모양으로 정한다 (curly·short = 마루, penguin = 펭귄, alpaca = 알파카, sheep = 양, 그 밖(roller·long…) = 하늘). 서버의 꾸미기 키 형식을 그대로 쓰려고.
+// 어느 인형을 입을지는 꾸미기 값의 머리 모양으로 정한다 (curly·short = 마루, penguin = 펭귄, alpaca = 알파카, sheep = 양, owl = 부엉이, mouse = 쥐, 그 밖(roller·long…) = 하늘). 서버의 꾸미기 키 형식을 그대로 쓰려고.
 // 마루의 idle 은 안녕 동작의 첫 장면(정면을 보고 두 발을 나란히, 두 팔은 내림)으로 고정한다. 원래 Idle 은 배를 내밀고 몸을 흔든다.
 // 만들 때 손본 것: 걷기·뛰기의 엉덩이·허리 흔들림을 줄였고, 머리카락은 머리 뼈만 따라가게 했다 (팔을 들어도 옆머리가 끌려가지 않게).
 // 키 1m 로 만들었고 발 = 원점, +z 를 본다. 뼈대(Armature)에 0.01 배율이 걸려 있어 뼈 좌표는 cm.
@@ -321,13 +321,30 @@ const DOLL_KINDS = {
   // 썰매에서 무릎을 펴는 각(sledKnee)도 이 앉기의 무릎 굽힘(0.35)만큼만
   // 쓰다듬기: 팔(약 0.24m)이 동물 머리에 닿지 않고 큰 머리·목도리 밑으로 뻗어 가려져서, 손을 바깥으로 0.3m·위로 0.16m 내민다 (pet)
   sheep: { file: "/models/meshy-sheep.glb", head: 1, scale: 1 / 1.28, wide: 1, h: 1.21, sit: { down: -0.1, fwd: 0.035 }, sledKnee: 0.35, pet: { out: 0.3, up: 0.16 }, toothpick: { reach: 0.13, mouth: [-0.3, 0.55, 0.75] } },
+  // 겨울 캐릭터 부엉이 호두 · 친칠라 쥐 포근 (scripts/build-winter-dolls.mjs, 원본 output/meshy-winter-models-v1): 키 1m 로 만들어졌다.
+  // 동작은 Meshy 동작 idle(안녕 첫 장면) · walk · wave(팔을 얼굴 밖으로 편 안녕이라 DOLL_WAVE 보정은 하지 않는다).
+  // 앉기는 자체 동작이 무릎을 좌판 앞으로 떨궈 엉덩이가 좌판에 묻혀서, 같은 Meshy 뼈대인 마루의 앉기를 빌린다(sitFrom).
+  // 빌린 골반 높이가 마루 뼈 단위 그대로라 10cm 올리고(sit.down, 쭈그려 앉기에도 쓰인다), 의자에서는 통통한 엉덩이·허벅지·꼬리가 좌판 속으로 들어가지 않게
+  // 13cm 더 올린다 (seatLift m, 의자에 앉을 때만: 다리가 짧아 발을 앞으로 내밀고 좌판 위에 얹혀 앉는다. 더 올리면 엉덩이가 떠 보인다)
+  // 썰매에서는 통통한 엉덩이에 썰매 뒤 턱이 박혀서 3cm 앞으로·3cm 위로 앉힌다 (sledFwd·sledLift m). 부엉이는 배가 앞으로 나와 쓰다듬을 때 7cm 더 물러선다 (pet.back)
+  // 입 자리(mouth)는 팔이 닿는 자리라 얼굴 속에 있어, 이쑤시개·집어 먹기 조각은 얼굴 앞면까지 mouthFront(m) 더 앞에 댄다 (안 그러면 조각이 얼굴에 박힌다)
+  // 쥐는 꼬리 뼈(Tail)가 있어 앉으면 꼬리를 들어 좌판 위 몸 뒤에 눕힌다 (sitFix, 안 그러면 엉덩이를 따라 좌판 밑으로 처진다)
+  // 입 자리(mouth): 머리 뼈가 목 가까이에 있고 얼굴이 커서, 부엉이 부리·쥐 입(코 밑)은 다른 인형보다 높고 앞에 있다.
+  // 눈덩이에 맞아 뒤로 넘어지면(SNOW_KNOCK) 앞뒤로 두꺼운 모자·큰 귀가 땅에 묻히므로 몸을 더 띄운다 (knockLift m)
+  // 컵 음료는 팔이 짧아 펭귄처럼 바깥 테두리를 대고 덜 기울인다(cupSip). 쥐는 볼이 앞으로 둥글어 컵을 얼굴 앞으로 더 띄운다(clearance)
+  owl: { file: "/models/meshy-owl.glb", head: 1, scale: 1, wide: 1, h: 1, waveFix: false, sitFrom: "curly", sit: { down: -0.1, fwd: 0.2 }, seatLift: 0.13, mouth: { y: 0.15, z: 0.26 }, mouthFront: 0.12, pet: { out: 0, up: 0, back: 0.07 }, sledFwd: 0.03, sledLift: 0.03, knockLift: 0.09,
+    // 이쑤시개는 양처럼 길게 들어 손이 큰 얼굴 앞을 가리지 않게
+    toothpick: { reach: 0.13, mouth: [-0.3, 0.55, 0.75] },
+    cupSip: { rimSign: 1, fullTilt: .22, emptyTilt: .42, mouthDown: .05, mouthBack: 0, clearance: .025, side: .07 } },
+  mouse: { file: "/models/meshy-mouse.glb", head: 1, scale: 1, wide: 1, h: 1, waveFix: false, sitFrom: "curly", sit: { down: -0.1, fwd: 0.2 }, seatLift: 0.13, sitFix: [["Tail", 1, 0, 0, 1.2]], mouth: { y: 0.13, z: 0.16 }, mouthFront: 0.12, sledFwd: 0.03, sledLift: 0.03, knockLift: 0.12,
+    cupSip: { rimSign: 1, fullTilt: .22, emptyTilt: .42, mouthDown: -.01, mouthBack: 0, clearance: .08, side: .07, protract: .3 } },
 };
 // 여자·남자 인형은 뺐다: 예전 꾸미기 값(짧은 머리 = 남자)은 마루, 그 밖(긴 머리 = 여자)은 하늘로 입힌다
-const dollKind = (l) => (l.hair === "short" || l.hair === "curly" ? "curly" : ["penguin", "alpaca", "sheep"].includes(l.hair) ? l.hair : "roller");
+const dollKind = (l) => (l.hair === "short" || l.hair === "curly" ? "curly" : ["penguin", "alpaca", "sheep", "owl", "mouse"].includes(l.hair) ? l.hair : "roller");
 const buildPerson = (l) => buildDoll(dollKind(l));
-// 처음 화면에서 고르는 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 · 엄지(양) (지난번에 고른 쪽을 기억한다)
+// 처음 화면에서 고르는 인형: 마루(곱슬머리) · 하늘(파란 후드 긴 머리) · 펭귄 · 알파카 · 엄지(양) · 호두(부엉이) · 포근(친칠라 쥐) (지난번에 고른 쪽을 기억한다)
 // 순서는 index.html #genderTabs 의 data-i 와 같다
-const DOLL_PICKS = ["curly", "roller", "penguin", "alpaca", "sheep"].map((hair) => ({ look: { ...DEFAULT_LOOK, hair } }));
+const DOLL_PICKS = ["curly", "roller", "penguin", "alpaca", "sheep", "owl", "mouse"].map((hair) => ({ look: { ...DEFAULT_LOOK, hair } }));
 // 앉기 동작은 엉덩이를 6cm 내리고 19cm 뒤로 뺀다(키 1 기준). 예전 인형의 엉덩이 자리(벤치 + 0.46)에 맞게 인형을 내리고 앞으로 민다
 const DOLL_SIT = { down: 0.03, fwd: 0.2 };
 // 안녕: 동작 그대로면 든 손이 볼 옆 옆머리 위에 오므로, 위팔·아래팔을 바깥으로 펴고 고개를 반대쪽으로 살짝 기울인다 (인형 기준 축)
@@ -406,7 +423,7 @@ function buildDoll(kind) {
     solve: createArmIK(THREE, root, bones.arms[side], bone(side === "left" ? "LeftForeArm" : "RightForeArm"), food[side].anchor, sign),
   };
   return { root, body, food, top: DOLL_H * K.scale * (K.h || 1 / K.scale) + 0.02,
-    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, sledKnee: K.sledKnee ?? SLED_POSE.knee, mouth: { ...DOLL_MOUTH, ...K.mouth }, eatingSide: K.eatingSide ?? 0, cupSip: K.cupSip, toothpick: { ...TOOTHPICK_POSE, ...K.toothpick }, trayHold: K.trayHold, pet: K.pet, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
+    doll: { mixer, act, bones, basePose, sit: K.sit || DOLL_SIT, sledKnee: K.sledKnee ?? SLED_POSE.knee, mouth: { ...DOLL_MOUTH, ...K.mouth }, eatingSide: K.eatingSide ?? 0, cupSip: K.cupSip, toothpick: { ...TOOTHPICK_POSE, ...K.toothpick }, trayHold: K.trayHold, pet: K.pet, knockLift: K.knockLift ?? 0, seatLift: K.seatLift ?? 0, mouthFront: K.mouthFront ?? 0, sledFwd: K.sledFwd ?? 0, sledLift: K.sledLift ?? 0, jumpT: K.jump, w: { idle: 1, walk: 0, sit: 0, wave: 0, jump: 0, crouch: 0, push: 0, hug: 0 }, waveAct: null, waveT: Infinity, arm } };
 }
 const _dq = new THREE.Quaternion(), _dp = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _dax = new THREE.Vector3();
 /** 뼈를 인형(root) 기준 축으로 돌린다 (동작이 정한 자세 위에 더하기) */
@@ -588,7 +605,7 @@ function sledBody(m, d, c) {
   if (!d.bones.hips) return;
   m.root.updateWorldMatrix(true, true);
   const hip = m.root.worldToLocal(d.bones.hips.getWorldPosition(new THREE.Vector3()));
-  m.body.position.y += SLED_POSE.seat - hip.y; m.body.position.z += SLED_POSE.back - hip.z;
+  m.body.position.y += SLED_POSE.seat + d.sledLift - hip.y; m.body.position.z += SLED_POSE.back + d.sledFwd - hip.z;
 }
 /** Meshy 인형 자세: 앉기 > 걷기 > (서 있기 ↔ 안녕 · 폴짝) 순으로 동작을 고르고, 들기·먹기는 팔을 더 돌린다 */
 function poseDoll(c, m, dt, now, seat) {
@@ -635,6 +652,7 @@ function poseDoll(c, m, dt, now, seat) {
     const forward = new THREE.Vector3(0, 0, 1).transformDirection(seat.group.matrixWorld).multiplyScalar(depth - hip.z);
     m.root.worldToLocal(forward.add(m.root.getWorldPosition(new THREE.Vector3())));
     m.body.position.addScaledVector(forward, d.w.sit);
+    m.body.position.y += d.seatLift * d.w.sit;
   }
   if (c.sled) sledBody(m, d, c);
   m.body.scale.y = c.moving || seat ? 1 : 1 + Math.sin(now * 2.6) * 0.012;
@@ -643,7 +661,7 @@ function poseDoll(c, m, dt, now, seat) {
   const len = c.dizzyLen ?? SNOW_DIZZY_SEC, dz = c.dizzyT == null ? 0 : smooth01(c.dizzyT, 0, 0.2) * (1 - smooth01(c.dizzyT, len - 0.4, len)), D = SNOW_DIZZY, K = SNOW_KNOCK;
   const fall = c.knock && c.dizzyT != null ? smooth01(c.dizzyT, 0, K.fall) * (1 - smooth01(c.dizzyT, len - K.up, len - 0.1)) : 0, sw = D.sway * (1 - fall * (1 - K.sway));
   m.body.rotation.z += Math.sin(now * D.speed) * sw * dz; m.body.rotation.x = Math.cos(now * D.speed) * sw * 0.6 * dz - K.angle * fall;
-  m.body.position.y += K.lift * fall;
+  m.body.position.y += (K.lift + d.knockLift) * fall;
   if (dz > 0.01) turnBone(d.bones.head, m.root, new THREE.Vector3(0, 0, 1), Math.sin(now * D.speed * 1.5) * D.head * dz);
   dizzyStars(m, dz, now);
   const tp = c.throwBig ? null : c.throwP, TW = SNOW_THROW_POSE.twist;
@@ -765,14 +783,14 @@ function poseDoll(c, m, dt, now, seat) {
           const piece = (d.trayCenter?.clone() ?? new THREE.Vector3(0, holdY, holdZ + 0.04)).add(new THREE.Vector3(sign * P.piece[0], tip + P.piece[2] + P.hover * (1 - stab), P.piece[1]));
           const down = toothpickDir(TOOTHPICK_STAB, sign), toMouth = toothpickDir(P.mouth, sign);
           a.target.lerp(piece.addScaledVector(down, -reachBite), trayHold ? a.pick : 1);
-          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y, head.z + d.mouth.z + P.lips).addScaledVector(toMouth, -reachBite), a.reach);
+          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y, head.z + d.mouth.z + d.mouthFront + P.lips).addScaledVector(toMouth, -reachBite), a.reach);
           d.pickDir = down.lerp(toMouth, smooth01(a.reach, 0.1, 0.8)).normalize();
         } else if (picking && !h) {
           if (trayHold) {
             const pickup = d.trayCenter.clone(); pickup.x += sign * 0.06; pickup.y += tip + 0.015;
             a.target.lerp(pickup, a.pick);
           } else a.target.set(0.06 * sign, holdY + tip + 0.015, holdZ + 0.04);
-          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - 0.065, head.z + d.mouth.z), a.reach);
+          a.target.lerp(new THREE.Vector3(head.x, head.y + d.mouth.y - 0.065, head.z + d.mouth.z + d.mouthFront), a.reach);
           if (both.item.id === "ttangkongppang") {
             const motion = e?.h === both ? peanutMotion(e) : null;
             const rest = new THREE.Vector3(sign * .13, holdY + .035, holdZ + .12);
@@ -953,6 +971,9 @@ function posePerson(c, dt, now) {
   const seatedAt = seat?.slots.reduce((best, slot) => Math.hypot(slot.x - c.pos.x, slot.z - c.pos.z) < Math.hypot(best.x - c.pos.x, best.z - c.pos.z) ? slot : best);
   m.root.position.set(seatedAt?.x ?? c.pos.x, y + hopY + oy * ART, seatedAt?.z ?? c.pos.z).addScaledVector(camRight, ox * ART * 1.5); m.root.rotation.y = c.yaw;
   if (c.pet && !seat) m.root.position.addScaledVector(c.pet.lean, c.pet.k); // 쓰다듬을 때 손이 닿게 반걸음 다가서거나, 너무 붙어 있으면 물러선다
+  // 배가 앞으로 둥글게 나온 인형은 그만큼 더 물러선다 (pet.back m, 일어선 고양이 가슴에 배가 묻히지 않게)
+  const petBack = c.pet && !seat ? m.doll?.pet?.back ?? 0 : 0;
+  if (petBack) { const a = c.pet.animal.pos, len = Math.hypot(a.x - c.pos.x, a.z - c.pos.z) || 1; m.root.position.x -= (a.x - c.pos.x) / len * petBack * c.pet.k; m.root.position.z -= (a.z - c.pos.z) / len * petBack * c.pet.k; }
   poseDoll(c, m, dt, now, seat);
 }
 /** 썰매·꼬챙이 모델은 처음 탈 때 만들어 인형에 붙여 두고, 내리면 숨긴다. 썰매 색은 이름으로 정해 누구 화면에서나 같다 */
