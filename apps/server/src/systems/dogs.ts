@@ -17,6 +17,8 @@ interface Dog {
   favUntil?: number;
   /** 겹친 자리에서 옆으로 비키는 중 (A-5c) */
   aside?: boolean;
+  /** 곁에서 자다가 깨는 중: 이때까지 기지개 / 자는 동안 곁의 사람이 앉아 있던 자리 */
+  wakeUntil?: number; sleepSeat?: string;
   /** sessionId → 이번 접속에 반긴 틱 (♥5 는 처음 한 번 뛰어오르며 반긴다) */
   greeted: Map<string, number>;
   /** 주인(A-4b)이 썰매를 타기 전 마지막으로 걷던 자리. 썰매를 타는 동안 여기서 기다린다 */
@@ -27,6 +29,8 @@ interface Dog {
  * 애정도 단계(♥0–5)마다: 쓰다듬거나 반긴 뒤 따라다니는 초 (♥2 25초, ♥4 간식 없이도 1분, ♥5 3분),
  * 알아보는 거리(♥3 부터 멀리서 뛰어옴), 포기하는 거리(♥4 부터 더 멀리까지 따라옴)
  */
+/** 곁에서 자다 깰 때 기지개 켜는 초 */
+const WAKE_SEC = 1.6;
 const LEVEL_FOLLOW_SEC = [12, 12, 25, 25, 60, 180] as const;
 const levelNotice = (lv: number) => lv >= 3 ? 400 : B.notice;
 /** 애정도가 높을수록 멀리까지 따라온다 (FOLLOW_BY_LEVEL.dog) */
@@ -132,6 +136,17 @@ export class DogSystem {
   private person(d: Dog): void {
     // With people there is no home range; the dog only walks home again once it is alone.
     const p = this.state.players.get(d.focus!), fed = this.fedUntil(d, d.focus!) > this.now, lv = this.level(d, d.focus!), owned = d.focus === this.ownerOf(d.place.id);
+    // 곁에서 자다가 그 사람이 일어나거나 멀어지면: 💤! 하고 기지개를 켠 뒤에 움직인다 (자는 채로 미끄러지지 않게)
+    if (d.wakeUntil) { if (this.now < d.wakeUntil) { d.path = []; return; } d.wakeUntil = 0; d.sleepSeat = undefined; this.set(d, "follow", "stand", .3); }
+    else if (d.state.action === "sleep" && !d.path.length) {
+      if (p?.seatId) d.sleepSeat = p.seatId;
+      if (!p || gap(d.state, p) > B.near + 60 || (d.sleepSeat && p.seatId !== d.sleepSeat)) {
+        if (p) this.face(d, p);
+        this.set(d, "paw", "stretch", WAKE_SEC); d.wakeUntil = d.until; this.fx(d, "wake"); d.sleepSeat = undefined;
+        d.socialUntil = Math.max(d.socialUntil, d.until + sec(1));
+        return;
+      }
+    } else d.sleepSeat = undefined;
     // 주인은 아무리 멀어도 따라간다
     if (!p || (!owned && gap(d.state, p) > (fed ? Math.max(FEED_FOLLOW.giveUpPx, levelGiveUp(lv)) : levelGiveUp(lv))) || this.now >= d.socialUntil) { d.fedBy = undefined; return this.finish(d); }
     // Stay with the piece on the ground until it is eaten, even if the person steps away.

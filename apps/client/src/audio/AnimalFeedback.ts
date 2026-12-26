@@ -18,6 +18,7 @@ const VISUALS: Record<string, { text: string; cls: string; h: number; dx?: numbe
   heart: { text: "♥", cls: "heart", h: .95 },
   play: { text: "같이 놀자!", cls: "heart", h: .95 },
   sleep: { text: "z", cls: "zz", h: .7, dx: .25 },
+  wake: { text: "💤!", cls: "ex", h: .85 },
 };
 interface Popup { remove(): void }
 interface Pending { id: string; at: number; visual: typeof VISUALS[string] }
@@ -47,7 +48,7 @@ export class AnimalFeedback {
     if (this.volume(id) <= 0) return;
     const sound = ANIMAL_SOUND_FOR_FX[kind as keyof typeof ANIMAL_SOUND_FOR_FX];
     const previous = this.voices.get(id);
-    if (previous && ((sound && sound!==previous.sound) || ["purr","hiss","startle","heart","sleep"].includes(kind))) {
+    if (previous && ((sound && sound!==previous.sound) || ["purr","hiss","startle","heart","sleep","wake"].includes(kind))) {
       // Petting, sleep or a startled reaction supersedes an ongoing call.
       previous.voice.stop(); this.voices.delete(id);
     }

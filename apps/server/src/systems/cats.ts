@@ -24,6 +24,8 @@ import { createLogger } from "../logger";
 import { claimSpot, crowded, shouldStepAside } from "./animalSpots";
 import { AnimalState, type ParkState, type PlayerState } from "../schema/ParkState";
 
+/** 곁에서 자다 깰 때 기지개 켜는 초 (그 뒤에 움직인다) */
+const WAKE_SEC = 1.6;
 const log = createLogger("cat");
 
 const sec = (s: number) => Math.round(s * TICK_RATE);
@@ -153,6 +155,10 @@ interface Cat {
   nextLoveTick: number;
   /** sessionId → 친한 사람(♥3 이상)에게 먼저 다가간 마지막 틱 (없으면 아직 이번 접속에 안 반김) */
   readonly greeted: Map<string, number>;
+  /** 곁에서 자다가 깨는 중: 이때까지 기지개 (그동안 움직이지 않는다) */
+  wakeUntil?: number;
+  /** 자는 동안 곁의 사람이 앉아 있던 자리 (그 사람이 일어나면 깬다) */
+  sleepSeat?: string;
 }
 
 /** 벤치 빈칸 하나: 고양이가 앉는 곳(at)과 오르내리는 벤치 앞 바닥(ground) */
@@ -252,9 +258,11 @@ export class CatSystem {
     this.updateEncounters();
     if (tick % sec(1) === 0) this.noticeOtherCats();
     for (const cat of this.cats) {
+      this.perceive(cat);
+      // 곁에서 자다가 짝꿍이 일어나거나 멀어지면: 💤! 하고 기지개를 켠 뒤에 움직인다 (자는 채로 미끄러져 내려오지 않게)
+      if (this.wakeUp(cat)) { this.applyAction(cat); continue; }
       // 벤치 위 고양이는 주인이 그 벤치에 앉아 있는 동안만 (일어나면 앞으로 폴짝 내려온다)
       if (cat.perch && !this.perchHolds(cat)) this.hopDown(cat);
-      this.perceive(cat);
       if (cat.encounter) { this.applyAction(cat); continue; }
       this.react(cat);
       if (cat.pose !== "sleep" && !cat.path.length && tick >= (this.dogNotice.get(cat) ?? 0)) {
@@ -738,6 +746,27 @@ export class CatSystem {
     const perch = cat.perch!;
     cat.perch = undefined;
     Object.assign(cat.state, { x: perch.ground.x, y: perch.ground.y, seat: "" });
+  }
+
+  /** 깨는 중이면 true (이번 틱은 그대로). 곁에서 자는데 그 사람이 일어나거나 멀어지면 깨기 시작 */
+  private wakeUp(cat: Cat): boolean {
+    if (cat.wakeUntil) {
+      if (this.tickNow < cat.wakeUntil) return true;
+      cat.wakeUntil = 0; cat.sleepSeat = undefined;
+      if (cat.perch && !this.perchHolds(cat)) this.hopDown(cat);
+      this.setMode(cat, "idle", "stand", sec(0.4));
+      return false;
+    }
+    if (cat.pose !== "sleep" || cat.mode !== "near" || !cat.focus || cat.path.length > 0) { cat.sleepSeat = undefined; return false; }
+    const p = this.state.players.get(cat.focus);
+    if (p?.seatId) cat.sleepSeat = p.seatId;
+    const woke = !p || dist(p, cat.state) > NEAR_PX + 40 || (cat.perch ? !this.perchHolds(cat) : !!cat.sleepSeat && p.seatId !== cat.sleepSeat);
+    if (!woke) return false;
+    this.setMode(cat, "near", "stretch", sec(WAKE_SEC));
+    cat.wakeUntil = this.tickNow + sec(WAKE_SEC);
+    if (p) cat.state.facing = facingToward(p.x - cat.state.x, p.y - cat.state.y, cat.state.facing as Facing);
+    this.fx(cat, "wake");
+    return true;
   }
 
   /** 벤치 위에 계속 있어도 되는지: 주인이 그 벤치에 앉아 있고, 다른 고양이와 마주치는 중이 아님 */

@@ -51,7 +51,7 @@ export const DOG_LOVE_FALLBACK: Readonly<Record<(typeof DOG_LOVE_ACTIONS)[number
 export function dogActionFor(action: string, has: (name: string) => boolean): string {
   return has(action) ? action : (DOG_LOVE_FALLBACK as Record<string, string>)[action] ?? action;
 }
-export const DOG_FX = ["bark", "howl", "heart", "play", "startle", "curious"] as const;
+export const DOG_FX = ["bark", "howl", "heart", "play", "startle", "curious", "wake"] as const;
 /**
  * 간식 주기. 사람이 쭈그려 앉아 한 조각을 떼어 바닥에 놓는 데 giveSec, 동물이 바닥에서 먹는 데 eatSec.
  * 받아먹은 동물은 준 사람을 sec 초 더 따라다닌다 (여러 번 주면 maxSec 까지 쌓임). giveUpPx 보다 멀어지면 포기
@@ -161,8 +161,9 @@ export const PET_RANGE_PX = 44;
  *   startle: 깜짝 놀람 '!'
  *   purr   : 쓰다듬어 줘서 좋아함 (하트, 소리형 텍스트 없음)
  *   curious: 관심 '?' (사람이 가만히 있으면 다가오기 시작할 때)
+ *   wake   : 잠에서 깸 '💤!' (곁에서 자다가 짝꿍이 일어나거나 멀어질 때, 강아지도)
  */
-export const CAT_FX = ["meow", "hungry", "startle", "purr", "curious", "hiss"] as const;
+export const CAT_FX = ["meow", "hungry", "startle", "purr", "curious", "hiss", "wake"] as const;
 export type CatFx = (typeof CAT_FX)[number];
 
 /**

@@ -79,7 +79,8 @@ for (const kind of ['cat', 'dog'] as const) {
     assert.ok(dist(dog, feet) < 70 && ['chinRest', 'sleep'].includes(dog.action), `${seat.id}: 강아지가 발치에 엎드림 (${dist(dog, feet).toFixed(0)}px, ${dog.action})`);
     const blocked = (q: { x: number; y: number }) => { const t = tileOf(q, map.grid.tileSize); return isBlockedTile(map.grid, t.col, t.row); };
     assert.ok(blocked(cat), `${seat.id}: 앉아 있는 동안은 벤치 칸 위`);
-    p.seatId = ''; run(1);
+    // 자고 있었으면 💤! 하고 기지개(1.6초)를 켠 뒤에 내려온다
+    p.seatId = ''; run(2.5);
     assert.ok(cat.seat === '' && !blocked(cat), `${seat.id}: 일어나면 고양이가 바닥으로 내려옴`);
   }
   console.log('PASS: 벤치에 앉은 주인 — 고양이는 옆 빈칸에 올라가 같이 앉고, 강아지는 발치에 엎드리고, 일어나면 내려옴');
