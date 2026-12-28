@@ -2642,7 +2642,11 @@ function updateUI() {
   const h = hands.length && !hands.some((q) => q.eating) ? hands[0] : null, key = h ? h.item : "";
   if (key !== ui.eat) { ui.eat = key; $("btnEat").classList.toggle("hidden", !h); if (h) { $("btnEat").children[0].setAttribute("style", foodIcon(h.item)); $("btnEat").children[1].textContent = t("action.eat"); } }
   let near = null, nd = 9; for (const l of LANDMARKS) { const d = Math.hypot(state.pos.x - l.x, state.pos.z - l.z); if (d < nd) { nd = d; near = l; } }
-  const where = tr ? tr.name : near ? near.name : ""; setText("where", where).classList.toggle("hidden", !where);
+  // 장소 이름: 채널 표시 옆에, 다른 곳에 들어설 때 1초 보이고 사라진다 (같은 곳 경계를 들락날락해도 다시 안 뜬다)
+  const where = tr ? tr.name : near ? near.name : "", whereEl = setText("where", where);
+  if (where && where !== ui.whereShown) { ui.whereShown = where; ui.whereUntil = performance.now() + 1000; }
+  if (where && performance.now() < ui.whereUntil + 500) { const st = $("status"), left = `${st.offsetLeft + st.offsetWidth + 6}px`; if (whereEl.style.left !== left) whereEl.style.left = left; }
+  whereEl.classList.toggle("hidden", !where); whereEl.classList.toggle("gone", !where || performance.now() > (ui.whereUntil ?? 0));
   const sledBtn = canReturnHere() ? "sledReturn" : canRentSled() ? "sledRent" : ""; if (sledBtn !== ui.sled) { ui.sled = sledBtn; $("btnSled").classList.toggle("hidden", !sledBtn); if (sledBtn) $("btnSled").lastChild.textContent = t(`action.${sledBtn}`); }
   const rankBtn = canSeeRanking(); if (rankBtn !== ui.ranking) { ui.ranking = rankBtn; $("btnRanking").classList.toggle("hidden", !rankBtn); $("btnRanking").lastChild.textContent = t("action.raceRanking"); }
   const raceBtn = canRace(); if (raceBtn !== ui.race) { ui.race = raceBtn; $("btnRace").classList.toggle("hidden", !raceBtn); $("btnRace").lastChild.textContent = t("action.sledRace"); }
@@ -3400,7 +3404,7 @@ function watchQuests(nowMs) {
   const v = myView(), rs = net.room?.state, me = net.room?.sessionId;
   quests.setActive(state.mode === "play" && !!v && $("help").classList.contains("hidden") && ctrlGuide.classList.contains("hidden"));
   // 처음 한 번: ! 표시 안내
-  if (quests.active && !qw.intro) { qw.intro = true; let seen = false; try { seen = !!localStorage.getItem("parkQuestIntro"); localStorage.setItem("parkQuestIntro", "1"); } catch {} if (!seen) setTimeout(() => toast("🌱 노란 ! 를 따라 공원을 둘러봐요", 4000), 1500); }
+  if (quests.active && !qw.intro) { qw.intro = true; let seen = false; try { seen = !!localStorage.getItem("parkQuestIntro"); localStorage.setItem("parkQuestIntro", "1"); } catch {} if (!seen) setTimeout(() => toast("🌱 노란 ! 를 따라 공원을 둘러봐요 · 다 마치면 🎁 선물!", 4500), 1500); }
   if (!v || !rs || !me) return;
   if (qw.sid !== me) Object.assign(qw, { sid: me, emoteTick: v.emoteTick, sledAt: null, sledDist: 0, duckAt: 0, manAt: 0 });
   const mark = quests.mark;

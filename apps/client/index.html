@@ -88,6 +88,7 @@
   .nick button { width: 40px; height: 40px; border-radius: 12px; background: #fff; font-size: 18px; }
   .go { width: 100%; height: 50px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 19px; }
   #where { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 116px); font-size: 14px; color: #fff; background: rgba(43, 40, 64, .7); padding: 4px 12px; border-radius: 10px; pointer-events: none; white-space: nowrap; }
+  #where { top: calc(env(safe-area-inset-top) + 70px); left: 140px; transform: none; font-size: 13px; padding: 5px 11px; transition: opacity .4s; } #where.gone { opacity: 0; }
   #actions { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
   .act { min-width: 104px; height: 54px; padding: 0 16px; border-radius: 16px; background: var(--card); border: 2px solid var(--line); box-shadow: var(--shadow); font-size: 18px; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .act.main { background: var(--accent); color: #fff; }
@@ -234,7 +235,6 @@
   /* 내 주문 상태 */
   #order { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 116px); display: flex; align-items: center; gap: 8px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 5px 6px 5px 12px; box-shadow: var(--shadow); font-size: 15px; white-space: nowrap; max-width: calc(100% - 24px); }
   #orderCancel { background: #e0605a; color: #fff; border-radius: 10px; padding: 6px 11px; font-size: 14px; }
-  #order:not(.hidden) ~ #where { top: calc(env(safe-area-inset-top) + 160px); }
   .truckTag { background: rgba(43, 40, 64, .85); font-size: 13px; padding: 2px 9px; }
   #debug { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 140px); margin: 0; font: 11px/1.4 ui-monospace, monospace; color: #1b2433; background: rgba(255, 255, 255, .85); padding: 6px 8px; border-radius: 8px; pointer-events: none; white-space: pre; }
   .food:disabled { opacity: .45; cursor: not-allowed; }
@@ -310,7 +310,6 @@
   #quest .qd { font-size: 12px; opacity: .8; line-height: 1.35; }
   #quest .qgo { margin-top: 6px; padding: 5px 10px; border-radius: 10px; background: var(--chip); font-size: 13px; }
   #quest .qfold { position: absolute; right: 4px; top: 3px; width: 30px; height: 26px; border-radius: 8px; background: var(--chip); font-size: 13px; line-height: 1; }
-  #quest .qh { padding-right: 30px; }
   /* 퀘스트 ! 표시 (화면 속 동물·트럭·벤치·대여소…) · 반짝이는 버튼 · 완료 효과 */
   .qmark { position: absolute; z-index: 2; pointer-events: none; --k: 1; --w: 15px; transform: translate(-50%, -100%) scale(var(--k)); transform-origin: 50% 100%; display: flex; flex-direction: column; align-items: center; opacity: .92; }
   .qmark.place { --w: 20px; } .qmark.shop { --w: 26px; }
@@ -342,8 +341,6 @@
   #questDone .later { width: 100%; height: 38px; margin-top: 6px; border-radius: 12px; background: var(--chip); font-size: 14px; }
   #quest.flash { animation: questFlash .9s ease-out; }
   @keyframes questFlash { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(120, 200, 120, .9); } 30% { transform: scale(1.06); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(120, 200, 120, 0); } }
-  @media (max-width: 560px) { #quest { top: calc(env(safe-area-inset-top) + 150px); } }
-  @media (max-width: 440px) { #quest { width: 190px; padding: 6px 8px; } #quest .qt { font-size: 14px; } #quest .qd { font-size: 11px; } }
   #questList .sheet { max-height: 80vh; overflow-y: auto; }
   #questList h4 { margin: 10px 0 4px; font-size: 15px; }
   #questList ul { list-style: none; margin: 0; padding: 0; }
@@ -357,6 +354,41 @@
   #questDone .big { font-size: 46px; margin: 4px 0; }
   #questDone p { margin: 6px 0; line-height: 1.5; }
   #questDone .go { width: 100%; height: 46px; margin-top: 10px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 17px; }
+  /* 레트로 게임 대화창 (퀘스트·설명 창): 픽셀 글꼴, 진한 바깥 선 + 안쪽 색 선, 흰 바탕 */
+  @font-face { font-family: "Galmuri11"; src: url("/fonts/galmuri11.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Galmuri11"; src: url("/fonts/galmuri11-bold.woff2") format("woff2"); font-weight: bold; font-display: swap; }
+  .rpg { --rpg-ink: #2c2c3a; --rpg-in: #5b8fd6; font-family: "Galmuri11", "Jua", sans-serif; font-weight: bold; color: var(--rpg-ink); background: #fcfcf6 !important; border: 3px solid var(--rpg-ink) !important; border-radius: 10px !important;
+    box-shadow: inset 0 0 0 3px #fcfcf6, inset 0 0 0 5px var(--rpg-in), 0 4px 0 rgba(20, 20, 40, .3) !important; -webkit-font-smoothing: none; font-smooth: never; }
+  .rpg b, .rpg h2, .rpg h4, .rpg header span { font-weight: bold; }
+  .rpg button { font-family: inherit; }
+  .rpg.sheet { padding: 16px; }
+  .rpg.sheet header { font-size: 17px; padding-bottom: 8px; border-bottom: 2px dashed #c9cbd8; }
+  .rpg.sheet header button { border-radius: 4px; background: #fff; border: 2px solid var(--rpg-ink); box-shadow: 0 2px 0 var(--rpg-ink); }
+  .rpg .go { border-radius: 6px !important; border: 3px solid var(--rpg-ink) !important; box-shadow: 0 3px 0 var(--rpg-ink); }
+  .rpg .go:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--rpg-ink); }
+  .rpg .later { border-radius: 6px !important; border: 2px solid #b9bccb !important; background: #fff !important; }
+  .rpg p, .rpg li { line-height: 1.6; }
+  /* 퀘스트 카드: 채널·인원 표시(#status) 바로 밑에 같은 모양의 노란 한 줄 (n/14 🎁 · 할 일 · 📍 · 접기) */
+  #quest { display: flex; align-items: center; gap: 6px; width: auto !important; max-width: calc(100% - 24px); top: calc(env(safe-area-inset-top) + 104px) !important; padding: 3px 4px 3px 11px !important;
+    font-size: 13px; color: #3d3110; background: rgba(255, 210, 70, .92); border: 0; border-radius: 10px; box-shadow: none; white-space: nowrap; }
+  #quest .qh { flex: none; font-size: 13px; color: inherit; opacity: 1; padding: 0 !important; }
+  #quest .qt { flex: 1; min-width: 0; margin: 0 !important; font-size: 13px !important; font-weight: normal; overflow: hidden; text-overflow: ellipsis; }
+  #quest .qgo { flex: none; margin: 0; padding: 2px 7px; border-radius: 7px; background: rgba(255, 255, 255, .6); font-size: 12px; }
+  #quest .qfold { position: static; flex: none; width: 22px; height: 22px; border-radius: 7px; background: rgba(255, 255, 255, .45); font-size: 10px; }
+  .rpg .giftBox { margin: 10px 0 4px; padding: 7px 10px; border: 2px solid #e2b84a; border-radius: 6px; background: #fff8e0; font-size: 12px; }
+  #questList .rpg li b { font-size: 13px; } #questList .rpg li small { font-size: 11px; } #questList .rpg li { padding-top: 3px; padding-bottom: 3px; } #questList .rpg h4 { font-size: 13px !important; margin: 8px 0 2px; }
+  .rpg .giftBox > p { margin: 4px 0 8px; }
+  .rpg .bondInfo { margin: 8px 0; padding: 8px 10px; border: 2px dashed #f0a3b8; border-radius: 6px; background: #fff3f6; font-size: 12px; text-align: left; }
+  .rpg .bondInfo ul { list-style: none; margin: 4px 0 0; padding: 0; }
+  .rpg .bondInfo li { display: flex; gap: 6px; padding: 2px 0; line-height: 1.5; }
+  .rpg .bondInfo li > span:first-child { flex: none; width: 18px; text-align: center; }
+  .rpg .giftBox .bondInfo { margin: 0; background: #fff; }
+  #questList .rpg li.now { background: #e8f0fc; border-radius: 4px; }
+  #questList .rpg li.now > span:first-child::before { content: "▶"; position: absolute; margin-left: -14px; font-size: 10px; margin-top: 3px; color: #4a74b0; animation: rpgNext 1s steps(2) infinite; }
+  #questList .rpg li { position: relative; padding-left: 14px; }
+  #questList .rpg h4 { color: #4a74b0; font-size: 14px; }
+  #bondPick .rpg .grid button { border-radius: 6px; background: #fff; border: 2px solid #c9cbd8; }
+  #bondPick .rpg .grid button.sel { outline: none; border-color: #ff6f93; background: #ffe3ec; }
   #dexNew { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 70px); transform: translateX(-50%); z-index: 6; width: 200px; background: var(--card); border: 2px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 10px 12px 12px; text-align: center; cursor: pointer; animation: dexIn .35s ease-out; }
   #dexNew.out { opacity: 0; transition: opacity .4s; }
   @keyframes dexIn { from { opacity: 0; transform: translate(-50%, -16px) scale(.85); } }
@@ -391,10 +423,10 @@
 <div id="order" class="hidden"><span id="orderText"></span><button id="orderCancel">취소</button></div>
 <div id="where" class="hud"></div>
 <pre id="debug" class="hidden"></pre>
-<div id="quest" class="hud hidden" role="button" aria-label="첫걸음 퀘스트"><button class="qfold" type="button" aria-label="퀘스트 접기">▴</button><div class="qh"></div><div class="qt"></div><div class="qd"></div><button class="qgo" type="button"></button></div>
-<div id="questList" class="modal hidden"><div class="sheet" role="dialog" aria-modal="true"><header><span>🌱 첫걸음 퀘스트 <small id="questCount"></small></span><button id="questListClose" aria-label="닫기">✕</button></header><div class="qlist"></div><div class="qfoot"><small>노란 ! 표시와 반짝이는 버튼을 따라가 보세요</small></div></div></div>
-<div id="questDone" class="modal hidden"><div class="sheet" role="dialog" aria-modal="true"><div class="big">🎉</div><h2>공원 주민이 됐어요!</h2><p>첫걸음 퀘스트를 모두 마쳤어요.</p><p>🎁 보상: <b>💝 1일 단짝권</b><br>원하는 동물 친구와 하루(24시간) 동안 <b>단짝(♥5)</b>이 돼요.<br>단짝이면 도감에서 이름도 지어 줄 수 있어요 🐾<br><small>하루가 지나면 원래 사이로 돌아가고, 단짝권으로 지은 이름도 원래대로 돌아가요</small></p><button class="go" id="questDoneUse">💝 단짝권 쓰기</button><button class="later" id="questDoneLater">나중에 쓸게요 (위의 💝 버튼)</button></div></div>
-<div id="bondPick" class="modal hidden"><div class="sheet" role="dialog" aria-modal="true"><header><span>💝 1일 단짝권</span><button id="bondPickClose" aria-label="닫기">✕</button></header><p>하루 동안 단짝이 될 친구를 골라요. 도감에서 만난 친구 중에서 고를 수 있고, 한 번만 쓸 수 있어요.</p><div class="grid" id="bondGrid"></div><button class="go" id="bondGo" disabled>친구를 골라요</button></div></div>
+<div id="quest" class="hud hidden" role="button" aria-label="첫걸음 퀘스트 (다 하면 선물)"><span class="qh"></span><span class="qt"></span><button class="qgo" type="button"></button><button class="qfold" type="button" aria-label="퀘스트 접기">▴</button></div>
+<div id="questList" class="modal hidden"><div class="sheet rpg" role="dialog" aria-modal="true"><header><span>🌱 첫걸음 퀘스트 <small id="questCount"></small></span><button id="questListClose" aria-label="닫기">✕</button></header><div class="giftBox">🎁 14개를 모두 마치면 <b>선물</b>이 있어요!</div><div class="qlist"></div><div class="qfoot"><small>노란 ! 표시와 반짝이는 버튼을 따라가 보세요</small></div></div></div>
+<div id="questDone" class="modal hidden"><div class="sheet rpg" role="dialog" aria-modal="true"><div class="big">🎉</div><h2>공원 주민이 됐어요!</h2><p>첫걸음 퀘스트를 모두 마쳤어요.</p><p>🎁 선물: <b>💝 1일 단짝권</b><br>원하는 동물 친구와 하루(24시간) 동안 <b>단짝</b>이 돼요</p><div class="bondInfo"><b>💝 단짝(♥♥♥♥♥)이 되면</b><ul><li><span>✏️</span><span>이름을 지어 줄 수 있어요. 이름을 지어 준 사람이 그 친구의 <b>주인</b>이 돼요</span></li><li><span>🐾</span><span>주인이 공원 어디에 있든 달려와서 졸졸 따라다녀요</span></li><li><span>💤</span><span>주인이 벤치에 앉으면 곁에 와서 쉬다가 잠들어요</span></li><li><span>🛷</span><span>주인이 썰매를 타는 동안에는 호숫가에서 기다려요</span></li></ul></div><p><small>하루가 지나면 원래 사이로 돌아가고, 단짝권으로 지은 이름도 원래대로 돌아가요</small></p><button class="go" id="questDoneUse">💝 단짝권 쓰기</button><button class="later" id="questDoneLater">나중에 쓸게요 (위의 💝 버튼)</button></div></div>
+<div id="bondPick" class="modal hidden"><div class="sheet rpg" role="dialog" aria-modal="true"><header><span>💝 1일 단짝권</span><button id="bondPickClose" aria-label="닫기">✕</button></header><p>하루 동안 단짝이 될 친구를 골라요. 도감에서 만난 친구 중에서 고를 수 있고, 한 번만 쓸 수 있어요.</p><div class="bondInfo"><b>💝 단짝(♥♥♥♥♥)이 되면</b><ul><li><span>✏️</span><span>이름을 지어 줄 수 있어요. 이름을 지어 준 사람이 그 친구의 <b>주인</b>이 돼요</span></li><li><span>🐾</span><span>주인이 공원 어디에 있든 달려와서 졸졸 따라다녀요</span></li><li><span>💤</span><span>주인이 벤치에 앉으면 곁에 와서 쉬다가 잠들어요</span></li><li><span>🛷</span><span>주인이 썰매를 타는 동안에는 호숫가에서 기다려요</span></li></ul></div><div class="grid" id="bondGrid"></div><button class="go" id="bondGo" disabled>친구를 골라요</button></div></div>
 <div id="toast" class="off"></div>
 <div id="tag" class="tag">나</div>
 <button id="raceGo" class="raceGo hidden">🏁 시작</button>
@@ -419,13 +451,14 @@
 </div>
 <div id="handMenu" class="modal hidden"><div class="sheet"><header><span id="handTitle"></span><button id="handClose" aria-label="닫기">✕</button></header><div class="foods" id="handList" style="grid-template-columns: 1fr"></div></div></div>
 <div id="menu" class="modal hidden"><div class="sheet"><header><span id="menuTitle"></span><button id="menuClose" aria-label="닫기">✕</button></header><div class="foods" id="foods"></div></div></div>
-<div id="help" class="modal hidden"><div class="sheet"><header><span>모두의 쉼터 둘러보기</span><button id="helpClose" aria-label="닫기">✕</button></header>
+<div id="help" class="modal hidden"><div class="sheet rpg"><header><span>모두의 쉼터 둘러보기</span><button id="helpClose" aria-label="닫기">✕</button></header>
 <ul><li><span>👆</span><span>바닥을 누르면 그곳으로 걸어가요</span></li>
 <li><span>🍢</span><span>트럭·벤치·동물을 누르면 주문하고, 앉고, 쓰다듬어요</span></li>
 <li class="new"><span>🐾</span><span>쓰다듬은 친구는 위의 <b class="chip dex">📖 도감</b> 에 모여요. 자주 만나 ♥ 를 채우면 단짝이 돼요</span></li>
 <li class="new"><span>🛷</span><span><b class="chip">지도·도구 ▾</b> 의 지도에서 <b class="chip ice">썰매 대여소</b> 를 찾아가면 얼음 호수에서 썰매를 탈 수 있어요</span></li>
 <li><span>❄️</span><span>맨 위 Play ground 에서는 눈을 뭉쳐 던지고 눈사람을 만들어요</span></li>
 <li><span>👋</span><span>같은 채널 친구들이 보여요. 왼쪽 위에서 채널을 바꿔요</span></li>
+<li class="new"><span>🌱</span><span>왼쪽 위 <b class="chip">🌱</b> 첫걸음 퀘스트를 따라 노란 ! 를 찾아가 보세요. 다 마치면 🎁 선물이 있어요</span></li>
 <li><span>❓</span><span>오른쪽 위 ? 를 누르면 이 안내를 다시 볼 수 있어요</span></li></ul>
 <div id="helpKeys" class="hidden"><h4>⌨️ 키보드</h4><dl>
 <dt>WASD · 클릭</dt><dd>걷기</dd><dt>Space</dt><dd>주문</dd><dt>Q</dt><dd>먹기 (내 캐릭터 클릭: 고르기)</dd><dt>E · 자리 클릭</dt><dd>앉기 / 일어나기</dd>
@@ -468,7 +501,7 @@
 <!-- 처음 쓰다듬은 친구: 그림자였던 그림이 색으로 바뀌며 도감에 들어간다 (누르면 도감) -->
 <div id="dexNew" class="hidden" role="status"><header id="dexNewTitle"></header><div class="dexPic"><img alt=""></div><div class="nm" id="dexNewName"></div></div>
 <div id="credits" class="modal hidden"><div class="sheet"><header><span id="creditsTitle"></span><button id="creditsClose" aria-label="닫기">✕</button></header>
-<h3 id="creditsMusic"></h3><ul id="creditsList"></ul><p class="note" id="creditsNote"></p><button class="go" id="creditsGo"></button></div></div>
+<h3 id="creditsMusic"></h3><ul id="creditsList"></ul><h3>글꼴</h3><ul><li><b>갈무리 (Galmuri11)</b> · 이민서 (quiple)<br><a href="/fonts/galmuri-OFL.txt" target="_blank" rel="noopener">SIL Open Font License 1.1</a> · <a href="https://github.com/quiple/galmuri" target="_blank" rel="noopener">원본</a> · 자주 쓰는 한글만 남겨 줄임</li></ul><p class="note" id="creditsNote"></p><button class="go" id="creditsGo"></button></div></div>
 <div id="pick" class="hidden"><div class="ptitle">누구로 놀러 갈까요?</div>
 <form class="sheet" id="lobbyForm" novalidate>
 <div id="genderTabs" role="radiogroup" aria-label="캐릭터"><button type="button" role="radio" data-i="0">마루</button><button type="button" role="radio" data-i="1">하늘</button><button type="button" role="radio" data-i="2">펭귄</button><button type="button" role="radio" data-i="3">알파카</button><button type="button" role="radio" data-i="4">엄지</button><button type="button" role="radio" data-i="5">호두</button><button type="button" role="radio" data-i="6">포근</button></div>

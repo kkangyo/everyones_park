@@ -77,10 +77,10 @@ export function createQuests(o) {
     const hint = (o.hintOf?.(q) ?? q.hint) || q.hint;
     if (q.id === shownId && hint === shownHint) return;
     shownId = q.id; shownHint = hint;
-    const ch = QUEST_CHAPTERS.find((c) => c.n === q.ch);
-    card.querySelector(".qh").textContent = `🌱 첫걸음 ${st.done.size}/${QUESTS.length} · ${ch.n}장 ${ch.title}`;
-    card.querySelector(".qt").textContent = `${q.icon} ${q.title}`;
-    card.querySelector(".qd").textContent = hint;
+    // 카드는 한 줄(이모지는 📍 하나만): 몇 번째인지 · 지금 할 일 · 📍 가기/열기. 자세한 안내는 눌러서 여는 목록에
+    card.querySelector(".qh").textContent = `${st.done.size}/${QUESTS.length}`;
+    card.querySelector(".qt").textContent = q.title;
+    card.title = hint;
     card.querySelector(".qgo").textContent = `📍 ${q.goLabel}`;
   }
   function renderList() {
