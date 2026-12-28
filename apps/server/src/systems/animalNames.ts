@@ -86,6 +86,14 @@ export class AnimalNames {
     return { ok: true, row };
   }
 
+  /** 1일 단짝권이 끝나 단짝권으로 지은 이름을 되돌림: 그 전 이름(없었으면 지움)으로 */
+  restore(animal: string, prev: AnimalNameRow | null): void {
+    if (prev) { this.rows.set(animal, { ...prev }); this.repo?.save({ ...prev }).catch((err) => log.error(`save ${animal}: ${String(err)}`)); }
+    else { this.rows.delete(animal); this.repo?.remove(animal).catch((err) => log.error(`remove ${animal}: ${String(err)}`)); }
+    log.info(`${animal} restored → ${prev ? prev.name : "(이름 없음)"}`);
+    for (const fn of this.listeners) fn(animal, prev ?? undefined);
+  }
+
   /** 개발 서버 시험 도구: 보호 기간 끝내기(expire, 이름·주인은 그대로, 다른 단짝이 새로 지을 수 있게) 또는 이름 지우기(remove). 이름이 없으면 false */
   devEdit(animal: string, op: "expire" | "remove"): boolean {
     const old = this.rows.get(animal);

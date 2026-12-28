@@ -221,6 +221,8 @@ export function favoriteTreat(animalId: string): string {
  * 주인은 언제든 이름을 고칠 수 있다 (보호 기간 안이면 기간은 늘지 않음)
  */
 export const ANIMAL_NAME = { holdDays: 3 } as const;
+/** 첫걸음 퀘스트 보상 1일 단짝권: 고른 동물과 hours 시간 동안 단짝(♥5, 이름 짓기까지). 끝나면 원래 애정도, 단짝권으로 지은 이름은 원래대로 */
+export const BOND_TICKET = { hours: 24 } as const;
 
 export const AFFECTION_LEVELS = [0, 10, 25, 45, 70, 100] as const;
 export function affectionLevel(points: number): number {

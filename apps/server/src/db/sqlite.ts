@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import BetterSqlite3 from "better-sqlite3";
 import { DEFAULT_APPEARANCE, readAppearance } from "@park/shared";
 import { createLogger } from "../logger";
-import { type AffectionRepo, type AnimalNameRepo, type Database, type DexRepo, type NewUser, type RaceRepo, type StatsRepo, type User, type UserRepo } from "./types";
+import { type AffectionRepo, type AnimalNameRepo, type AnimalNameRow, type BondRepo, type BondRow, type Database, type DexRepo, type NewUser, type RaceRepo, type StatsRepo, type User, type UserRepo } from "./types";
 
 const log = createLogger("db");
 
@@ -99,6 +99,16 @@ const MIGRATIONS: readonly string[] = [
   // 10: 애정도에 마지막으로 만난 시각 (A-5c 줄어들기·다시 만나기). 있던 줄은 마지막으로 오른 시각으로
   `ALTER TABLE animal_affection ADD COLUMN seen_at INTEGER NOT NULL DEFAULT 0;
    UPDATE animal_affection SET seen_at = updated_at`,
+  // 11: 1일 단짝권 (첫걸음 퀘스트 보상, 계정마다 한 번). prev_name = 단짝권으로 이름을 짓기 직전의 이름 JSON (없었으면 'null')
+  `CREATE TABLE bond_tickets (
+     user_id     INTEGER PRIMARY KEY,
+     animal      TEXT    NOT NULL,
+     granted_at  INTEGER NOT NULL,
+     until       INTEGER NOT NULL,
+     named       INTEGER NOT NULL DEFAULT 0,
+     prev_name   TEXT,
+     done        INTEGER NOT NULL DEFAULT 0
+   ) STRICT`,
 ];
 
 interface UserRow {
@@ -286,6 +296,20 @@ export function openSqlite(path: string): Database {
     },
   };
 
+  type BondDbRow = { user_id: number; animal: string; granted_at: number; until: number; named: number; prev_name: string | null; done: number };
+  const toBond = (r: BondDbRow): BondRow => ({ userId: r.user_id, animal: r.animal, grantedAt: r.granted_at, until: r.until, named: !!r.named, prevName: r.prev_name ? (JSON.parse(r.prev_name) as AnimalNameRow | null) : null, done: !!r.done });
+  const getBond = db.prepare<[number], BondDbRow>("SELECT * FROM bond_tickets WHERE user_id = ?");
+  const activeBonds = db.prepare<[], BondDbRow>("SELECT * FROM bond_tickets WHERE done = 0");
+  const insertBond = db.prepare<[number, string, number, number]>("INSERT OR IGNORE INTO bond_tickets (user_id, animal, granted_at, until) VALUES (?, ?, ?, ?)");
+  const putBond = db.prepare<[string, number, number, number, string | null, number, number]>("UPDATE bond_tickets SET animal = ?, granted_at = ?, until = ?, named = ?, prev_name = ?, done = ? WHERE user_id = ?");
+  const bonds: BondRepo = {
+    async get(userId) { const r = getBond.get(userId); return r ? toBond(r) : undefined; },
+    async active() { return activeBonds.all().map(toBond); },
+    async create(row) { return insertBond.run(row.userId, row.animal, row.grantedAt, row.until).changes > 0; },
+    async remove(userId) { db.prepare("DELETE FROM bond_tickets WHERE user_id = ?").run(userId); },
+    async save(row) { putBond.run(row.animal, row.grantedAt, row.until, row.named ? 1 : 0, row.named ? JSON.stringify(row.prevName) : null, row.done ? 1 : 0, row.userId); },
+  };
+
   return {
     users,
     stats,
@@ -293,6 +317,7 @@ export function openSqlite(path: string): Database {
     dex,
     affection,
     names,
+    bonds,
     async close() {
       db.close();
     },

@@ -25,6 +25,7 @@ import {
   type AnnounceMessage,
   type DexMessage,
   type NameAnimalResult,
+  type BondMessage,
   type AuthUser,
   type Axis,
   type Facing,
@@ -38,6 +39,7 @@ import { createLogger } from "../logger";
 import type { AffectionRepo, AnimalNameRow, DexRepo, RaceRepo } from "../db";
 import { AffectionSystem } from "../systems/affection";
 import type { AnimalNames } from "../systems/animalNames";
+import type { BondTickets } from "../systems/bondTickets";
 import type { ParkMap } from "../map";
 import { ParkState, PlayerState } from "../schema/ParkState";
 import { DogSystem } from "../systems/dogs";
@@ -50,6 +52,9 @@ import { SeatSystem } from "../systems/seats";
 import { SnowSystem } from "../systems/snow";
 import { SledSystem } from "../systems/sleds";
 import { TruckSystem } from "../systems/truck";
+import { NpcSystem } from "../systems/npcs";
+import { randomNickname } from "../nickname/random";
+import { isBannedNickname } from "../nickname/filter";
 
 const log = createLogger("room");
 
@@ -74,6 +79,8 @@ const MAX_INPUTS_PER_TICK = 3;
 const MAX_CATCHUP_TICKS = 8;
 /** 입장 위치를 입구 주변으로 흩뿌리는 범위 (타일). 한 점에 겹쳐 서지 않게 */
 const SPAWN_SPREAD_TILES = 3;
+/** 임시 손님 수를 실제 손님 수에 맞추는 간격 (틱) */
+const TICK_RATE_NPC = 40;
 
 type ParkClient = Client<{ auth: AuthUser }>;
 
@@ -139,6 +146,8 @@ export function renamePlayer(userId: number, nickname: string): void {
 /** 지금 접속한 사람(다시 연결을 기다리는 사람 포함) 중 이 닉네임 키를 쓰는 계정. 없으면 undefined */
 export function onlineNicknameOwner(key: string): number | undefined {
   for (const [userId, client] of activeByUser) if (client.auth && nicknameKey(client.auth.nickname) === key) return userId;
+  // 임시 손님 이름도 접속한 사람 이름처럼 비워 둔다 (계정이 없어서 -1)
+  for (const room of openRooms) if (room.hasNpcNickname(key)) return -1;
   return undefined;
 }
 
@@ -160,6 +169,8 @@ function takeChannelNumber(): number {
 /** 채널 목록(GET /api/channels)이 읽는 매치메이킹 정보 */
 export interface ParkRoomMetadata {
   channel: number;
+  /** 이 채널의 임시 손님 수 (채널 목록 인원에 더한다) */
+  npcs?: number;
 }
 
 /** 공원 채널 하나. 정원이 차면 매치메이킹이 새 방(채널)을 만든다 */
@@ -180,6 +191,10 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private affection!: AffectionSystem;
   private names?: AnimalNames;
   private unsubscribeNames?: () => void;
+  private bonds?: BondTickets;
+  private unsubscribeBonds?: () => void;
+  /** 임시 손님 (채널 1 에만) */
+  private npcs?: NpcSystem;
   /** 요청 횟수 제한 (7-1). 넘치면 버리고 로그 */
   private readonly limiter = new RateLimiter((sessionId, type, count) => {
     const nickname = this.state.players.get(sessionId)?.nickname ?? "?";
@@ -193,7 +208,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   private tickAccMs = 0;
   private lastAdvanceAt = performance.now();
 
-  onCreate(options: { map: ParkMap; stats: StatsService; races: RaceRepo; dex?: DexRepo; affection?: AffectionRepo; names?: AnimalNames }): void {
+  onCreate(options: { map: ParkMap; stats: StatsService; races: RaceRepo; dex?: DexRepo; affection?: AffectionRepo; names?: AnimalNames; bonds?: BondTickets; nicknameTaken?: (key: string) => Promise<boolean> }): void {
     this.map = options.map;
     this.stats = options.stats;
     this.races = options.races;
@@ -217,7 +232,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       this.map.trucks,
       this.hands,
       (sessionId, msg) => this.notify(sessionId, msg),
-      (item) => this.stats.snack(item),
+      (item, sessionId) => { if (!this.npcs?.isBot(sessionId)) this.stats.snack(item); },
     );
     this.on(MSG.order, (client, message) => this.trucks.order(client.sessionId, message));
     this.on(MSG.cancelOrder, (client) => this.trucks.cancel(client.sessionId));
@@ -277,6 +292,12 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       this.unsubscribeNames = this.names.subscribe(show);
     }
     this.on(MSG.nameAnimal, (client, message) => this.nameAnimal(client, message));
+    // 1일 단짝권 (첫걸음 퀘스트 보상): 쓰기 요청, 끝나면 그 사람 화면을 원래 애정도로
+    this.bonds = options.bonds;
+    this.on(MSG.bond, (client, message) => void this.claimBond(client, message));
+    if (this.bonds) this.unsubscribeBonds = this.bonds.subscribe((row) => {
+      for (const c of this.clients) if (c.auth?.userId === row.userId) { this.affection.setBond(c.sessionId, null); c.send(MSG.bond, { used: true, ended: row.animal } satisfies BondMessage); }
+    });
     // 개발 서버 시험 도구 (운영에서는 등록하지 않는다)
     if (!config.isProduction) this.on(MSG.devAnimal, (client, message) => this.devAnimal(client, message));
 
@@ -299,6 +320,24 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       const look = typeof message === "object" && message !== null ? (message as Record<string, unknown>).look : undefined;
       if (player && isLookKey(look)) player.look = look;
     });
+
+    // 임시 손님 (사람이 적을 때): 채널 1 에만. 실제 손님과 같은 처리로 움직인다
+    if (options.nicknameTaken && config.npcCount > 0 && this.state.channel === 1) {
+      const taken = options.nicknameTaken;
+      this.npcs = new NpcSystem(this.state, this.map.grid, this.map.entrance, this.map.trucks, this.map.seats, {
+        move: (id, x, y) => { const p = this.state.players.get(id); if (p) this.applyInput(id, p, { seq: p.seq + 1, x, y, l: 0, r: 0, b: 0 }); },
+        order: (id, truck, item) => this.trucks.order(id, { truck, item }),
+        cancelOrder: (id) => this.trucks.cancel(id),
+        sit: (id, seat) => this.seats.sit(id, seat),
+        stand: (id) => { const p = this.state.players.get(id); if (p) this.seats.stand(p); },
+        eat: (id) => { const p = this.state.players.get(id); if (p) this.hands.startEating(p, this.state.tick); },
+        emote: (id, emote) => void this.emotes.emote(id, { emote }),
+        nickname: () => randomNickname(async (key) => onlineNicknameOwner(key) !== undefined || isBannedNickname(key) || (await taken(key))),
+        add: (id, nickname, look, at) => { const p = this.newPlayer(nickname, look, at); p.facing = "down"; this.state.players.set(id, p); return p; },
+        remove: (id) => this.removePlayer(id),
+      }, config.npcCount);
+      void this.npcs.fill().then(() => this.syncNpcMetadata());
+    }
 
     // 고정 틱 누산기: 타이머는 틱 간격의 절반마다 깨어나서, 실제로 흐른 시간만큼 틱을 돌린다.
     // (setInterval 만 믿으면 타이머가 밀릴 때 틱 수가 줄어 모두가 느려진다)
@@ -333,14 +372,45 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     if (!this.names || !auth || !this.state.animals.has(animal)) return reply({ ok: false, error: "NAME_UNKNOWN" });
     const best = affectionLevel(this.affection.pointsOf(client.sessionId, animal)) >= AFFECTION_LEVELS.length - 1;
     const user = { id: auth.userId, nickname: auth.nickname };
+    if (best && m.keep !== true) this.bonds?.beforeRename(auth.userId, animal);
     const r = m.keep === true ? this.names.keep(animal, user, best) : this.names.rename(animal, typeof m.name === "string" ? m.name : "", user, best);
     reply(r.ok ? { ok: true, name: r.row.name } : { ok: false, error: r.error, ...(r.daysLeft !== undefined && { daysLeft: r.daysLeft }) });
+  }
+
+  /** 1일 단짝권 쓰기 (BondRequest): 계정마다 한 번, 이미 진짜 단짝인 동물은 안 됨 */
+  private async claimBond(client: ParkClient, message: unknown): Promise<void> {
+    const auth = client.auth, m = (typeof message === "object" && message !== null ? message : {}) as Record<string, unknown>;
+    const animal = typeof m.animal === "string" ? m.animal : "";
+    if (!this.bonds || !auth) return;
+    if (!this.state.animals.has(animal)) { client.send(MSG.bond, { used: await this.bonds.used(auth.userId), ok: false, error: "BOND_UNKNOWN" } satisfies BondMessage); return; }
+    const alreadyBest = affectionLevel(this.affection.realPointsOf(client.sessionId, animal)) >= AFFECTION_LEVELS.length - 1;
+    const r = await this.bonds.claim(auth.userId, animal, alreadyBest);
+    if (!r.ok) { client.send(MSG.bond, { used: await this.bonds.used(auth.userId), ok: false, error: r.error } satisfies BondMessage); return; }
+    this.meetAnimal(client, animal);
+    this.affection.setBond(client.sessionId, { animal, until: r.row.until });
+    client.send(MSG.bond, { used: true, animal, until: r.row.until, ok: true } satisfies BondMessage);
+  }
+
+  /** 들어올 때: 단짝권을 썼는지, 쓰는 중이면 그 동물 */
+  private sendBond(client: ParkClient, userId: number): void {
+    if (!this.bonds) return;
+    const bonds = this.bonds;
+    void bonds.ready.then(async () => {
+      const active = bonds.activeOf(userId), used = active ? true : await bonds.used(userId);
+      if (active) this.affection.setBond(client.sessionId, { animal: active.animal, until: active.until });
+      client.send(MSG.bond, { used, ...(active && { animal: active.animal, until: active.until }) } satisfies BondMessage);
+    }).catch((err) => log.error(`bond #${userId}: ${String(err)}`));
   }
 
   /** 개발 서버 시험 도구 (DevAnimalRequest): 내 애정도 정하기(도감에도 넣음)·오늘 오른 양 0·주인 기한 끝내기·이름 지우기 */
   private devAnimal(client: ParkClient, message: unknown): void {
     const m = (typeof message === "object" && message !== null ? message : {}) as Record<string, unknown>;
     const animal = typeof m.animal === "string" ? m.animal : "";
+    if ((m.op === "bondEnd" || m.op === "bondReset") && client.auth && this.bonds) {
+      const userId = client.auth.userId;
+      void this.bonds.devEdit(userId, m.op === "bondEnd" ? "end" : "reset").then(() => { if (m.op === "bondReset") { this.affection.setBond(client.sessionId, null); client.send(MSG.bond, { used: false } satisfies BondMessage); } });
+      return;
+    }
     if (!this.state.animals.has(animal)) return;
     if (m.op === "love" && typeof m.points === "number" && Number.isFinite(m.points)) { this.affection.devSet(client.sessionId, animal, { points: m.points }); this.meetAnimal(client, animal); }
     else if (m.op === "today0") this.affection.devSet(client.sessionId, animal, { resetToday: true });
@@ -365,16 +435,29 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     }
     activeByUser.set(auth.userId, client);
 
-    const player = new PlayerState();
-    const spawn = this.pickSpawn();
-    player.nickname = auth.nickname;
+    const look = typeof options === "object" && options !== null ? (options as Record<string, unknown>).look : undefined;
+    const player = this.newPlayer(auth.nickname, isLookKey(look) ? look : "", this.pickSpawn());
     player.gender = auth.gender;
     player.face = auth.face;
     player.outfit = auth.outfit;
-    const look = typeof options === "object" && options !== null ? (options as Record<string, unknown>).look : undefined;
-    player.look = isLookKey(look) ? look : "";
-    player.x = spawn.x;
-    player.y = spawn.y;
+    this.state.players.set(client.sessionId, player);
+    this.inputQueues.set(client.sessionId, []);
+    this.inputCredits.set(client.sessionId, 0);
+    this.stats.join(auth.userId);
+    this.affection.join(client.sessionId, auth.userId);
+    this.sendDex(client, auth.userId);
+    this.sendBond(client, auth.userId);
+    if (lastAnnouncement && Date.now() - lastAnnouncement.at < ANNOUNCE_REPLAY_MS) client.send(MSG.announce, { text: lastAnnouncement.text } satisfies AnnounceMessage);
+    log.info(`join  ${this.roomId} ${client.sessionId} "${player.nickname}" (${this.clients.length}/${this.maxClients})`);
+  }
+
+  /** 입장한 캐릭터 기본값 (손님·임시 손님 같이) */
+  private newPlayer(nickname: string, look: string, at: Vec2): PlayerState {
+    const player = new PlayerState();
+    player.nickname = nickname;
+    player.look = look;
+    player.x = at.x;
+    player.y = at.y;
     player.facing = ENTRANCE_FACING;
     player.moving = false;
     player.seq = 0;
@@ -390,14 +473,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     player.race = "";
     player.raceTick = 0;
     player.raceTime = 0;
-    this.state.players.set(client.sessionId, player);
-    this.inputQueues.set(client.sessionId, []);
-    this.inputCredits.set(client.sessionId, 0);
-    this.stats.join(auth.userId);
-    this.affection.join(client.sessionId, auth.userId);
-    this.sendDex(client, auth.userId);
-    if (lastAnnouncement && Date.now() - lastAnnouncement.at < ANNOUNCE_REPLAY_MS) client.send(MSG.announce, { text: lastAnnouncement.text } satisfies AnnounceMessage);
-    log.info(`join  ${this.roomId} ${client.sessionId} "${player.nickname}" (${this.clients.length}/${this.maxClients})`);
+    return player;
   }
 
   async onDrop(client: ParkClient, code?: number): Promise<void> {
@@ -424,7 +500,7 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
   onReconnect(client: ParkClient): void {
     if (client.auth) activeByUser.set(client.auth.userId, client);
     // 새로고침하면 클라이언트는 새 페이지로 같은 자리에 다시 들어온다 (onJoin 이 다시 불리지 않는다): 도감·애정도를 다시 보낸다
-    if (client.auth) { this.sendDex(client, client.auth.userId); this.affection.resend(client.sessionId); }
+    if (client.auth) { this.sendDex(client, client.auth.userId); this.affection.resend(client.sessionId); this.sendBond(client, client.auth.userId); }
     log.info(`reconnect ${this.roomId} ${client.sessionId}`);
   }
 
@@ -442,21 +518,39 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     if (userId !== undefined && activeByUser.get(userId) === client) activeByUser.delete(userId);
     if (userId !== undefined) this.stats.leave(userId);
     this.limiter.forget(client.sessionId);
-    this.trucks.cancel(client.sessionId);
-    this.cats.onLeave(client.sessionId);
-    this.dogs.onLeave(client.sessionId);
     this.affection.leave(client.sessionId);
-    this.snow.onLeave(client.sessionId);
-    this.sleds.leave(client.sessionId);
-    const player = this.state.players.get(client.sessionId);
-    this.state.players.delete(client.sessionId);
-    this.inputQueues.delete(client.sessionId);
-    this.inputCredits.delete(client.sessionId);
+    const player = this.removePlayer(client.sessionId);
     log.info(`leave ${this.roomId} ${client.sessionId} "${player?.nickname ?? "?"}" (${this.clients.length}/${this.maxClients})`);
+  }
+
+  /** 캐릭터를 공원에서 뺀다 (손님이 나감·임시 손님이 나감) */
+  private removePlayer(sessionId: string): PlayerState | undefined {
+    this.trucks.cancel(sessionId);
+    this.cats.onLeave(sessionId);
+    this.dogs.onLeave(sessionId);
+    this.snow.onLeave(sessionId);
+    this.sleds.leave(sessionId);
+    const player = this.state.players.get(sessionId);
+    this.state.players.delete(sessionId);
+    this.inputQueues.delete(sessionId);
+    this.inputCredits.delete(sessionId);
+    return player;
+  }
+
+  /** 이 닉네임 키를 쓰는 임시 손님이 있는지 */
+  hasNpcNickname(key: string): boolean {
+    return this.npcs?.hasNickname(nicknameKey, key) ?? false;
+  }
+
+  /** 채널 목록 인원에 임시 손님을 더하도록 */
+  private syncNpcMetadata(): void {
+    const n = this.npcs?.count ?? 0;
+    if ((this.metadata?.npcs ?? 0) !== n) void this.setMetadata({ channel: this.state.channel, npcs: n });
   }
 
   onDispose(): void {
     this.unsubscribeNames?.();
+    this.unsubscribeBonds?.();
     usedChannelNumbers.delete(this.state.channel);
     openRooms.delete(this);
     log.info(`channel ${this.state.channel} (${this.roomId}) disposed (dropped inputs: ${this.droppedInputs})`);
@@ -515,6 +609,10 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
     this.affection.tick(this.state.tick);
     this.snow.tick(this.state.tick);
     this.sleds.tick(this.state.tick);
+    if (this.npcs) {
+      this.npcs.tick();
+      if (this.state.tick % TICK_RATE_NPC === 0) { this.npcs.balance(onlineCount(), config.npcLeaveAt, config.npcBackAt); this.syncNpcMetadata(); }
+    }
   }
 
   /** 얼음썰매 레이스 완주 기록을 계정의 랭킹 기록으로 (8-19). 손님 계정이 없으면(테스트) 버린다 */

@@ -36,7 +36,7 @@ export class TruckSystem {
     private readonly hands: HandsSystem,
     private readonly notify: (sessionId: string, msg: NoticeMessage) => void,
     /** 간식을 손님에게 건넴 (통계 7-3) */
-    private readonly onServed: (item: string) => void = () => {},
+    private readonly onServed: (item: string, sessionId: string) => void = () => {},
   ) {
     for (const placement of placements) {
       const truckState = new TruckState();
@@ -110,7 +110,7 @@ export class TruckSystem {
     truck.state.cookingItem = "";
     this.updateQueue(truck);
     this.notify(sessionId, { code: served ? "ORDER_READY" : "HANDS_FULL", item });
-    if (served) this.onServed(item);
+    if (served) this.onServed(item, sessionId);
   }
 
   /** 대기 순서·대기 인원 다시 계산 */

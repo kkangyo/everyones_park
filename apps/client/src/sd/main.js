@@ -134,6 +134,7 @@ import { ServerClock, SnapshotBuffer } from "../net/Interpolation";
 import { LagSim } from "../net/LagSim";
 import { Prediction } from "../net/Prediction";
 import { loadProfile, saveProfile } from "../profile";
+import { createQuests, QUESTS } from "./quests.js";
 import { getSettings, hidePlayer, isHidden, unhidePlayer, updateSettings } from "../settings";
 
 main().catch((err) => {
@@ -1246,6 +1247,7 @@ function attachRoom(room) {
   cb.onRemove("players", (_p, id) => net.lag.run(() => mine() && removeRemote(id)));
   room.onMessage(MSG.notice, (n) => net.lag.run(() => mine() && onNotice(n)));
   room.onMessage(MSG.dex, (m) => mine() && onDex(m));
+  room.onMessage(MSG.bond, (m) => mine() && onBond(m));
   room.onMessage(MSG.affection, (m) => net.lag.run(() => mine() && onAffection(m)));
   room.onMessage(MSG.nameAnimal, (m) => mine() && onNameAnimal(m));
   room.onMessage(MSG.announce, (m) => mine() && typeof m?.text === "string" && showAnnouncement(m.text));
@@ -2444,7 +2446,7 @@ function tapAt(x, y) {
 let steer = null, orbit = null;
 const touches = new Map();
 const clampPitch = (p) => Math.max(PITCH[0], Math.min(PITCH[1], p));
-function rotateView(dYaw, dPitch) { view.yawT += dYaw; view.pitchT = clampPitch(view.pitchT + dPitch); saveView(); }
+function rotateView(dYaw, dPitch) { if (state.mode === "play") questFlags.rotated = true; view.yawT += dYaw; view.pitchT = clampPitch(view.pitchT + dPitch); saveView(); }
 function zoomBy(f) {
   // 레이스 중에는 레이스 시점 거리만 바꾼다 (다음 레이스에도 그대로, 평소 시점은 그대로)
   if (racingView()) { RACE_CAM.dist = Math.max(DIST[0], Math.min(DIST[1], RACE_CAM.dist * f)); return; }
@@ -2591,7 +2593,7 @@ function drawMap() {
   g.fillStyle = "#e2584f"; g.strokeStyle = "#fff"; g.lineWidth = 3; g.beginPath(); g.arc(state.pos.x * MS, state.pos.z * MS, 7, 0, 7); g.fill(); g.stroke();
   g.fillStyle = "#3a3550"; g.font = '14px Jua, sans-serif'; g.fillText("나", state.pos.x * MS, state.pos.z * MS - 16);
 }
-function openMap() { drawMap(); $("mapModal").classList.remove("hidden"); }
+function openMap() { if (state.mode === "play") questFlags.map = true; drawMap(); $("mapModal").classList.remove("hidden"); }
 function closeMap() { $("mapModal").classList.add("hidden"); }
 mapCv.addEventListener("click", (e) => {
   const r = mapCv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * MW, z = (e.clientY - r.top) / r.height * MH;
@@ -2732,6 +2734,7 @@ function onRaceRecordNotice(n) {
 /** 랭킹 게시판 창 (8-20): 상위 10명과 내 기록·순위. 열 때마다 서버에서 새로 받는다 */
 let rankingReq = 0;
 async function openRanking() {
+  if (state.mode === "play") quests.mark("rank");
   const req = ++rankingReq, list = $("rankingList");
   setText("rankingTitle", t("race.rankingTitle")); list.replaceChildren(...rankingSlots()); $("rankingMe").replaceChildren(); $("rankingNote").textContent = t("race.rankingLoading");
   $("ranking").classList.remove("hidden"); keys.clear();
@@ -3043,7 +3046,7 @@ function placePetTag(a, showName) {
   if (ok) { a.petTag.style.left = x + "px"; a.petTag.style.top = y + "px"; }
 }
 function openDex() {
-  closeDexNew();
+  closeDexNew(); if (state.mode === "play") quests.mark("dex");
   setText("dexTitle", t("dex.title")); setText("dexCount", t("dex.count", { met: dex.met.size, total: DEX.length }));
   $("dexBar").firstChild.style.width = `${DEX.length ? dex.met.size / DEX.length * 100 : 0}%`;
   $("dexGrid").replaceChildren(...DEX.map(dexCard));
@@ -3095,6 +3098,7 @@ function renderDexInfo(a) {
   const fav = MENU.get(favoriteTreat(a.id));
   const favOpen = fav && (lv >= FAVORITE_TREAT.revealLevel || dex.favKnown.has(a.id));
   body.push(row(t("dex.favorite"), favOpen ? t(dex.favKnown.has(a.id) ? "dex.favoriteFound" : "dex.favoriteIs", { item: localized(fav.name), bonus: AFFECTION.favorite }) : t("dex.favoriteHidden", { lv: FAVORITE_TREAT.revealLevel })));
+  if (bondActive() && bond.animal === a.id) { const left = Math.max(0, bond.until - Date.now()), hh = Math.floor(left / 3_600_000), mm = Math.floor(left / 60_000) % 60; body.push(row("💝 1일 단짝", `${hh}시간 ${mm}분 남음 · 끝나면 원래 사이로 (단짝권으로 지은 이름도)`)); }
   body.push(row(t("dex.name"), pet.name ? `🐾 ${pet.name} · ${pet.days > 0 ? t("petName.heldBy", { by: pet.by, days: pet.days }) : t("petName.free", { by: pet.by })}` : t("dex.noName")));
   // 내가 주인인데 보호 기간이 끝났으면: 지금 이름 그대로 다시 보호 (다른 단짝이 먼저 새로 지으면 그 사람이 주인)
   if (pet.mine && pet.days === 0) {
@@ -3121,6 +3125,10 @@ function devAnimalBox(a, points, pet) {
   // 못 만난 것으로 (줄어들기·다시 만나기 시험): 그 친구에게 가까이 가면 크게 반긴다 (♥3 이상, 2일 넘게)
   btn("1일 못 만남", { op: "away", days: 1 }); btn("3일 못 만남", { op: "away", days: 3 }); btn("10일 못 만남", { op: "away", days: 10 });
   if (pet.name) { btn("보호 기간 끝내기", { op: "expire" }, true); btn("이름 지우기", { op: "unname" }, true); }
+  // 첫걸음 퀘스트·1일 단짝권 시험
+  btn("단짝권 끝내기", { op: "bondEnd" }, true); btn("단짝권 다시 받기", { op: "bondReset" }, true);
+  const qb = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = fn; row.append(b); };
+  qb("퀘스트 다 하기", () => { closeDexInfo(); closeDex(); for (const q of QUESTS) quests.mark(q.id); }); qb("퀘스트 처음부터", () => quests.reset());
   return box;
 }
 $("dexInfoClose").onclick = closeDexInfo;
@@ -3187,6 +3195,8 @@ function onAffection(m) {
     sound.play("ready", 0.5);
   }
   if (typeof m.todayUntil === "number") dex.todayUntil = m.todayUntil;
+  // 1일 단짝권 (퀘스트 보상): 들어올 때·바뀔 때·끝날 때
+  if (m.bond !== undefined) Object.assign(bond, m.bond ? { animal: m.bond.animal, until: m.bond.until } : { animal: "", until: 0 });
   const g = m.gain, before = g ? dex.love.get(g.animal) ?? 0 : 0;
   for (const [id, points] of Object.entries(m.points)) if (typeof points === "number") dex.love.set(id, points);
   if (g) {
@@ -3208,7 +3218,7 @@ $("dexNew").onclick = openDex;
 $("helpKeys").classList.toggle("hidden", !FINE);
 
 document.body.style.setProperty("--emotes", `url(${SPR.emotes})`); document.body.style.setProperty("--emote-btn", `url(${SPR["emote-button"]})`);
-$("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button><button id="dexBtn" aria-label="동물 도감">📖 <span class="lbl">${t("dex.button")}</span><b></b></button>`;
+$("top").innerHTML = `<button id="helpBtn" aria-label="조작 안내">?</button><button id="dexBtn" aria-label="동물 도감">📖 <span class="lbl">${t("dex.button")}</span><b></b></button><button id="questBtn" class="hidden" aria-label="첫걸음 퀘스트">🌱 <span class="qlbl"></span></button>`;
 $("dexBtn").onclick = openDex; updateDexButton();
 const openHelp = () => $("help").classList.remove("hidden"), closeHelp = () => {
   const was = !$("help").classList.contains("hidden");
@@ -3314,6 +3324,251 @@ function startPlay() {
   updateCamera(0); renderer.shadowMap.needsUpdate = true;
   player.hop = 0.45; sound.start();
 }
+// ───────── 첫걸음 퀘스트: 처음 온 사람이 놀거리를 한 번씩 해 보게. 기록은 이 브라우저에 (quests.js) ─────────
+// 안내는 화면 속 노란 ! 표시(동물·트럭·벤치·놀이마당·집게·대여소·게시판)와 반짝이는 버튼, 완료하면 그 자리에서 ✨ 효과.
+// 완료는 서버 상태(내 PlayerState·동물·눈덩이·눈오리·눈사람)와 화면 동작(지도·도감·랭킹 열기)으로 판정
+const questFlags = { rotated: false, map: false };
+const qHasFood = () => treatIndex(Array.from(myView()?.hands ?? [])) >= 0;
+/** 1일 단짝권 (퀘스트 보상, 서버 BondMessage): used = 이 계정이 이미 씀, animal·until = 쓰는 중 */
+const bond = { used: null, animal: "", until: 0, busy: false, pick: "" };
+const bondActive = () => !!bond.animal && Date.now() < bond.until;
+const quests = createQuests({
+  $, toast, sound: () => sound.play("ready", 0.6), go: questGo, fx: questFx,
+  ticketReady: () => bond.used === false, openTicket: openBondPick,
+  hintOf(q) {
+    const v = myView(), hands = Array.from(v?.hands ?? []);
+    if (q.id === "seatEat") return !hands.length ? "! 가 있는 간식 트럭에서 아무거나 주문해요" : !v.seatId ? "간식을 들고 ! 가 있는 벤치나 의자에 앉아요" : "앉은 채로 먹기 — 반짝이는 먹기 버튼이나 Q";
+    if (q.id === "treat" && !qHasFood()) return "먼저 ! 가 있는 트럭에서 붕어빵·호떡처럼 먹을 간식을 사 와요 (마실 것은 못 줘요)";
+    return q.hint;
+  },
+});
+const qDist = (p) => Math.hypot(p.x - sim.cur.x, p.y - sim.cur.y);
+const qNearest = (list, at = (x) => x) => list.reduce((best, x) => (!best || qDist(at(x)) < qDist(at(best)) ? x : best), null);
+/** 그 지점이 막혀 있으면 둘레의 빈칸으로 걸어간다 */
+function qWalkNear(p) {
+  if (walkTo(p)) return true;
+  const c = tileOf(p, TILE_SIZE);
+  for (let r = 1; r <= 5; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || isBlockedTile(myGrid(), c.col + dx, c.row + dy)) continue;
+    if (walkTo(tileCenter({ col: c.col + dx, row: c.row + dy }, TILE_SIZE))) return true;
+  }
+  return false;
+}
+function qGoTruck(foodOnly) { const tr = qNearest(trucks.filter((x) => x.place && (!foodOnly || x.place.def.menu.some((id) => MENU.get(id)?.kind === "food"))), (x) => truckFrontPoint(x.place)); if (tr) { interactTruck(tr, true); toast("📍 가까운 간식 트럭으로 가요", 1800); } }
+function qGoAnimal(kind) {
+  const ids = [...animals.keys()].filter((id) => !kind || (DEX.find((q) => q.id === id)?.kind === kind && !dex.met.has(id)));
+  const id = qNearest(ids, (i) => animals.get(i).px); if (id) { petAnimal(id); toast("📍 가까운 동물 친구에게 가요", 1800); } else toast("근처에 동물 친구가 없어요", 1800);
+}
+function questGo(go) {
+  if (state.mode !== "play" || !online()) return;
+  if (go === "emote") return openEmotes();
+  if (go === "map") return openMap();
+  if (go === "dex") return openDex();
+  if (sim.body) return toast("썰매에서 먼저 내려요 (B · 썰매 내리기)", 2200);
+  const v = myView();
+  if (go === "seatEat") {
+    if (!v?.hands?.length) return qGoTruck();
+    if (v.seatId) return eat();
+    const def = qNearest(SEAT_LIST, (d) => ({ x: (d.box.left + d.box.right) / 2, y: (d.box.top + d.box.bottom) / 2 }));
+    if (def) { goSit(def, { x: (def.box.left + def.box.right) / 2, y: (def.box.top + def.box.bottom) / 2 }); toast("📍 가까운 벤치로 가요", 1800); }
+    return;
+  }
+  if (sim.seated) { requestStand(); qw.goAfterStand = go; return; }
+  let ok = true;
+  if (go === "animal") return qGoAnimal();
+  if (go === "treat") return qHasFood() ? qGoAnimal() : qGoTruck(true);
+  if (go === "catdog") {
+    const metKind = (k) => DEX.some((a) => a.kind === k && dex.met.has(a.id));
+    return qGoAnimal(!metKind("cat") ? "cat" : !metKind("dog") ? "dog" : undefined);
+  }
+  if (go === "snow" || go === "tongs") {
+    const free = [];
+    if (go === "tongs") net.room?.state?.tongs?.forEach((t) => { if (!t.holder) free.push({ x: t.x, y: t.y }); });
+    const p = qNearest(free) ?? (SNOW_PLAY && { x: SNOW_PLAY.cx, y: SNOW_PLAY.cy });
+    if (p) { ok = qWalkNear(p); if (ok) toast(free.length ? "📍 가까운 눈오리 집게로 가요" : "📍 설원 놀이마당으로 가요", 1800); }
+  } else if (go === "rental") {
+    const r = qNearest(SLED_RENTALS, (x) => x.access);
+    if (r) { ok = qWalkNear(r.access); if (ok) toast("📍 가까운 썰매 대여소로 가요", 1800); }
+  } else if (go === "rank") {
+    const b = qNearest(rankBoardSpots());
+    if (b) { ok = qWalkNear(b); if (ok) toast("📍 랭킹 게시판으로 가요", 1800); }
+  }
+  if (!ok) toast("길을 찾지 못했어요. 지도(M)에서 찾아가 봐요", 2200);
+}
+const qw = { intro: false, goAfterStand: "", sid: "", emoteTick: 0, sledAt: null, sledDist: 0, duckAt: 0, ducks: null, manAt: 0, men: null };
+function watchQuests(nowMs) {
+  const v = myView(), rs = net.room?.state, me = net.room?.sessionId;
+  quests.setActive(state.mode === "play" && !!v && $("help").classList.contains("hidden") && ctrlGuide.classList.contains("hidden"));
+  // 처음 한 번: ! 표시 안내
+  if (quests.active && !qw.intro) { qw.intro = true; let seen = false; try { seen = !!localStorage.getItem("parkQuestIntro"); localStorage.setItem("parkQuestIntro", "1"); } catch {} if (!seen) setTimeout(() => toast("🌱 노란 ! 를 따라 공원을 둘러봐요", 4000), 1500); }
+  if (!v || !rs || !me) return;
+  if (qw.sid !== me) Object.assign(qw, { sid: me, emoteTick: v.emoteTick, sledAt: null, sledDist: 0, duckAt: 0, manAt: 0 });
+  const mark = quests.mark;
+  if (v.emoteTick !== qw.emoteTick) mark("emote");
+  if (questFlags.map) mark("look");
+  if (v.seatId && Array.from(v.hands).some((h) => h.eating)) mark("seatEat");
+  if (dex.met.size) mark("pet");
+  if (DEX.some((a) => a.kind === "cat" && dex.met.has(a.id)) && DEX.some((a) => a.kind === "dog" && dex.met.has(a.id))) mark("catdog");
+  rs.animals.forEach((a) => { if (a.feeder === me && a.treatTick) mark("treat"); });
+  if (v.snow === "ball") mark("scoop");
+  rs.snowballs.forEach((b) => { if (b.owner === me) mark("throw"); });
+  // 눈오리·눈사람은 누가 만들었는지 상태에 없어서: 찍기·들기를 하던 중(또는 막 끝낸 뒤) 내 곁에 새로 생기면 내 것
+  const near = (o, r) => Math.hypot(o.x - sim.cur.x, o.y - sim.cur.y) < r;
+  if (v.snow === "stamp") { if (!qw.ducks) { qw.ducks = new Set(); rs.ducks.forEach((_, id) => qw.ducks.add(id)); } qw.duckAt = nowMs; }
+  if (qw.ducks) { rs.ducks.forEach((d, id) => { if (!qw.ducks.has(id) && near(d, 96)) mark("duck"); }); if (nowMs - qw.duckAt > 4000) qw.ducks = null; }
+  if (v.snow === "carry") { if (!qw.men) { qw.men = new Set(); rs.snowmen.forEach((_, id) => qw.men.add(id)); } qw.manAt = nowMs; }
+  if (qw.men) { rs.snowmen.forEach((m, id) => { if (!qw.men.has(id) && near(m, 128)) mark("snowman"); }); if (nowMs - qw.manAt > 4000) qw.men = null; }
+  if (v.sled) {
+    if (qw.sledAt) qw.sledDist += Math.hypot(v.x - qw.sledAt.x, v.y - qw.sledAt.y);
+    qw.sledAt = { x: v.x, y: v.y };
+    if (qw.sledDist >= 6 * TILE_SIZE) mark("sled");
+  } else { qw.sledAt = null; qw.sledDist = 0; }
+  if (v.race === "finish") mark("race");
+  // 앉아 있을 때 📍 를 누르면 일어난 뒤에 이어서 간다
+  if (qw.goAfterStand && !sim.seated && !v.seatId) { const go = qw.goAfterStand; qw.goAfterStand = ""; questGo(go); }
+  quests.refresh(); quests.checkGraduate();
+}
+// ── 퀘스트 ! 표시: 아직 안 한 퀘스트의 대상 위에 통통 튀는 노란 ! (DOM, 매 프레임 화면 위치로). 버튼 대상은 반짝임 ──
+const qMarkPool = [];
+/** 퀘스트 ! : 금빛 그라데이션에 진한 테두리·하이라이트 (뒤에 빛 번짐, 아래 그림자는 CSS) */
+const Q_MARK_SVG = `<span class="glow"></span><svg viewBox="0 0 40 72" aria-hidden="true"><defs><linearGradient id="qmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7c2"/><stop offset=".45" stop-color="#ffd23f"/><stop offset="1" stop-color="#f08a12"/></linearGradient></defs>
+<g stroke="#4a2608" stroke-width="3.2" stroke-linejoin="round" fill="url(#qmg)"><path d="M9 6 Q20 0 31 6 L26 43 Q20 47 14 43 Z"/><circle cx="20" cy="59" r="7.5"/></g>
+<path d="M13.5 9 Q16 7 18 7 L16.5 36" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".75"/><circle cx="17.3" cy="56.5" r="2.2" fill="#fff" opacity=".8"/></svg><span class="shadow"></span>`;
+const pxPoint = (x, y) => new THREE.Vector3(x / 32, heightAt(x / 32, y / 32), y / 32);
+let qStatic = null, qWorldReady = false;
+world.modelsReady?.then(() => { qStatic = null; setTimeout(() => { qWorldReady = true; }, 600); }, () => { qWorldReady = true; });
+/** 움직이지 않는 대상의 3D 위치 (처음 한 번) */
+function questStatics() {
+  if (qStatic) return qStatic;
+  const center = (b) => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
+  // 가게는 실제 3D 모델의 지붕 위 가운데 (모델을 다 읽으면 다시 잰다)
+  const truckPts = trucks.filter((tr) => tr.place).map((tr) => {
+    const px = center(tr.place.box), q = { key: `truck:${tr.id}`, size: "shop", food: tr.place.def.menu.some((id) => MENU.get(id)?.kind === "food"), px, h: 3.1 };
+    const box = tr.group && new THREE.Box3().setFromObject(tr.group);
+    // 주문 창 앞, 차양 위 높이 (지붕 꼭대기는 6~7m 라 평소 시점에서는 화면 밖)
+    if (box && !box.isEmpty()) { const f = tr.front ?? box.getCenter(new THREE.Vector3()), g = heightAt(f.x, f.z); q.p = new THREE.Vector3(f.x, g, f.z); q.h = Math.min(box.max.y - g, 3.1); }
+    return q;
+  });
+  const seatPts = SEAT_LIST.map((d) => ({ key: `seat:${d.id}`, px: center(d.box), h: 1.3 }));
+  const signPts = !SNOW_PLAY ? [] : [Math.PI / 2 + 0.12, Math.PI, 0].map((ang, i) => ({ key: `sign:${i}`, size: "small", px: { x: SNOW_PLAY.cx + Math.cos(ang) * SNOW_PLAY.rx * 1.03, y: SNOW_PLAY.cy + Math.sin(ang) * SNOW_PLAY.ry * 1.03 }, h: 2.0 }));
+  const rentalPts = SLED_RENTALS.map((r) => ({ key: `rental:${r.id}`, size: "place", px: { x: r.x, y: r.y }, h: 3.6 }));
+  for (const list of [truckPts, seatPts, signPts, rentalPts]) for (const q of list) q.p ??= pxPoint(q.px.x, q.px.y);
+  return (qStatic = { truckPts, seatPts, signPts, rentalPts });
+}
+/** 지금 보여 줄 ! 대상들과 반짝일 버튼들 */
+function questTargets() {
+  const out = new Map(), glow = new Set(), P = new Set(quests.pending());
+  if (!P.size || !quests.active) return { out, glow };
+  const v = myView(), hands = Array.from(v?.hands ?? []), S = questStatics(), snow = v?.snow ?? "";
+  const add = (key, p, h, size = "small") => out.set(key, { p, h, size });
+  const addAnimals = (kind) => { for (const [id, a] of animals) if (a.pos && a.model && (!kind || DEX.find((q) => q.id === id)?.kind === kind)) add(`animal:${id}`, a.pos, a.kind === "dog" ? 1.25 : 1.0); };
+  const addTrucks = (foodOnly) => { const q = qNearest(S.truckPts.filter((x) => !foodOnly || x.food), (x) => x.px); if (q) add(q.key, q.p, q.h, "shop"); }; // 가장 가까운 가게 하나만 (여럿이 겹쳐 보이지 않게)
+  if (P.has("emote")) glow.add("btnEmote");
+  if (P.has("look")) glow.add($("side").classList.contains("collapsed") ? "sideToggle" : "mini");
+  if (P.has("dex")) glow.add("dexBtn");
+  if (P.has("seatEat") && !sim.body) {
+    if (!hands.length) addTrucks(false);
+    else if (!v.seatId) { glow.add("btnSit"); S.seatPts.filter((q) => qDist(q.px) < 30 * 32).sort((x, y) => qDist(x.px) - qDist(y.px)).slice(0, 4).forEach((q) => add(q.key, q.p, q.h)); }
+    else glow.add("btnEat");
+  }
+  if (P.has("pet")) addAnimals();
+  else if (P.has("catdog")) { const met = (k) => DEX.some((a) => a.kind === k && dex.met.has(a.id)); addAnimals(!met("cat") ? "cat" : !met("dog") ? "dog" : undefined); }
+  if (P.has("treat")) { if (qHasFood()) { addAnimals(); glow.add("btnPet"); } else if (!P.has("seatEat") || hands.length) addTrucks(true); }
+  const snowLeft = ["scoop", "throw", "duck", "snowman"].filter((id) => P.has(id));
+  if (snowLeft.length && !sim.body) {
+    if (!inSnowPlay()) for (const q of S.signPts) add(q.key, q.p, q.h);
+    else {
+      if (P.has("scoop") || P.has("throw") || (P.has("duck") && holdsTongs(snow))) glow.add("btnSnow");
+      if (P.has("duck") && !holdsTongs(snow)) { glow.add("btnTongs"); net.room?.state?.tongs?.forEach((t, id) => { if (!t.holder) add(`tongs:${id}`, pxPoint(t.x, t.y), 0.9); }); }
+      if (P.has("snowman")) { glow.add("btnRoll"); glow.add("btnCarry"); }
+    }
+  }
+  if (P.has("sled") || P.has("race")) {
+    if (!v?.sled) for (const q of S.rentalPts) add(q.key, q.p, q.h, "place");
+    if (P.has("sled")) glow.add("btnSled");
+    if (P.has("race")) glow.add("btnRace");
+  }
+  if (P.has("rank")) { rankBoardSpots().forEach((b, i) => add(`board:${i}`, pxPoint(b.x, b.y), 2.4)); glow.add("btnRanking"); }
+  return { out, glow };
+}
+let qGlowing = new Set();
+function placeQuestMarks() {
+  const { out, glow } = state.mode === "play" ? questTargets() : { out: new Map(), glow: new Set() };
+  let i = 0;
+  // 지도(가게 모델)를 다 읽기 전에는 ! 를 띄우지 않는다 (빈 화면에 ! 만 보이지 않게)
+  if (!qWorldReady) out.clear();
+  for (const { p, h, size } of out.values()) {
+    const [x, y, ok] = project(p, h);
+    if (!ok) continue;
+    let el = qMarkPool[i];
+    if (!el) { el = document.createElement("div"); el.innerHTML = Q_MARK_SVG; document.body.append(el); qMarkPool.push(el); }
+    // 크기는 대상에 맞게 (가게 > 대여소 > 동물·벤치·집게·팻말), 멀어지면 조금 작아짐
+    const d = camera.position.distanceTo(p), k = Math.max(0.65, Math.min(1.1, 11 / d));
+    el.className = `qmark ${size}`;
+    el.style.display = ""; el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.setProperty("--k", k.toFixed(2));
+    i++;
+  }
+  for (; i < qMarkPool.length; i++) qMarkPool[i].style.display = "none";
+  for (const id of qGlowing) if (!glow.has(id)) $(id)?.classList.remove("qglow");
+  for (const id of glow) if (!qGlowing.has(id)) $(id)?.classList.add("qglow");
+  qGlowing = glow;
+}
+/** 완료 효과: 버튼 퀘스트는 그 버튼에서, 동물 퀘스트는 그 동물에서, 나머지는 내 머리 위에서 ✨ + 퀘스트 완료! */
+function questBurst(x, y) {
+  const el = document.createElement("div"); el.className = "qburst"; el.style.left = `${x}px`; el.style.top = `${y}px`;
+  el.innerHTML = '<span class="ring"></span><span class="msg">퀘스트 완료!</span>';
+  for (let k = 0; k < 9; k++) { const b = document.createElement("b"), a = k / 9 * Math.PI * 2; b.textContent = k % 3 ? "✨" : "⭐"; b.style.setProperty("--dx", `${Math.cos(a) * 58}px`); b.style.setProperty("--dy", `${Math.sin(a) * 58}px`); el.append(b); }
+  document.body.append(el); setTimeout(() => el.remove(), 1700);
+}
+function questFx(id) {
+  const btnOf = { emote: "btnEmote", look: $("side").classList.contains("collapsed") ? "sideToggle" : "mini", dex: "dexBtn" }[id];
+  const el = btnOf && $(btnOf);
+  if (el && el.offsetParent) { const r = el.getBoundingClientRect(); questBurst(r.left + r.width / 2, r.top + r.height / 2); return; }
+  let at = player.pos, h = 1.7;
+  if (id === "pet" || id === "catdog" || id === "treat") { const near = animalNear(4 * 32); const a = near && animals.get(near); if (a?.pos) { at = a.pos; h = a.kind === "dog" ? 1.25 : 1.0; } }
+  const [x, y] = project(at, h); questBurst(x, y);
+}
+
+// ── 1일 단짝권 (퀘스트 보상): 도감에서 만난 친구 중 하나를 골라 24시간 단짝 (서버 BondTickets) ──
+const BOND_ERRORS = { BOND_USED: "이미 단짝권을 썼어요 (한 계정에 한 번)", BOND_UNKNOWN: "지금 공원에 없는 친구예요", BOND_ALREADY_BEST: "이미 단짝인 친구예요. 다른 친구를 골라요", BOND_BUSY: "잠시 뒤에 다시 눌러 주세요" };
+const nameOfAnimal = (id) => petOf(id).name || (DEX.find((q) => q.id === id)?.name ?? "");
+function onBond(m) {
+  if (!m || typeof m.used !== "boolean") return;
+  bond.used = m.used; bond.busy = false;
+  if (typeof m.animal === "string" && typeof m.until === "number") Object.assign(bond, { animal: m.animal, until: m.until });
+  else if (m.ended || m.ok === undefined) Object.assign(bond, { animal: "", until: 0 });
+  if (m.ok === true) {
+    $("bondPick").classList.add("hidden");
+    const nm = nameOfAnimal(m.animal), a = animals.get(m.animal);
+    toast(`💝 ${withWa(nm)} 하루 단짝! 도감에서 이름도 지어요`, 4500); sound.play("ready", 0.7);
+    if (a) { popAt("💝 단짝!", a.pos, 1.45, "heart love fav"); setTimeout(() => popAt("💗💗💗", a.pos, 1.2, "heart love", 0.4), 300); }
+  } else if (m.ok === false) { toast(BOND_ERRORS[m.error] ?? "단짝권을 쓰지 못했어요", 3000); renderBondPick(); }
+  if (m.ended) toast(`💝 ${withWa(nameOfAnimal(m.ended))}의 1일 단짝이 끝났어요. 원래 사이로 돌아가요`, 4500);
+  refreshDex(); quests.refresh();
+}
+function renderBondPick() {
+  const grid = $("bondGrid"); grid.replaceChildren();
+  const list = DEX.filter((a) => dex.met.has(a.id));
+  for (const a of list) {
+    const b = document.createElement("button"), img = document.createElement("img"), nm = document.createElement("span");
+    b.type = "button"; img.alt = ""; img.src = dexPicture(a); nm.textContent = nameOfAnimal(a.id);
+    const best = (dex.love.get(a.id) ?? 0) >= AFFECTION.max;
+    b.disabled = best || bond.busy; if (best) nm.textContent += " (이미 단짝)";
+    b.classList.toggle("sel", bond.pick === a.id);
+    b.append(img, nm); b.onclick = () => { bond.pick = a.id; renderBondPick(); };
+    grid.append(b);
+  }
+  if (!list.length) grid.textContent = "아직 만난 친구가 없어요. 동물 친구를 쓰다듬으면 도감에 들어와요";
+  const go = $("bondGo"), ok = !!bond.pick && dex.met.has(bond.pick) && !bond.busy;
+  go.disabled = !ok; go.textContent = bond.busy ? "잠시만요…" : ok ? `💝 ${withWa(nameOfAnimal(bond.pick))} 하루 단짝 되기` : "친구를 골라요";
+}
+function openBondPick() {
+  if (bond.used !== false) return toast(bond.used ? BOND_ERRORS.BOND_USED : "잠시 뒤에 다시 눌러 주세요", 2500);
+  bond.pick = ""; renderBondPick(); $("bondPick").classList.remove("hidden"); keys.clear();
+}
+$("bondGo").onclick = () => { if (!bond.pick || bond.busy) return; bond.busy = true; renderBondPick(); send(MSG.bond, { animal: bond.pick }); setTimeout(() => { if (bond.busy) { bond.busy = false; renderBondPick(); } }, 5000); };
+$("bondPickClose").onclick = () => $("bondPick").classList.add("hidden");
+$("bondPick").addEventListener("click", (e) => { if (e.target.id === "bondPick") $("bondPick").classList.add("hidden"); });
 $("muteBtn").onclick = () => { updateSettings({ muted: !getSettings().muted }); applySound(); };
 applySound(); void refreshToday(); setInterval(() => void refreshToday(), 60_000);
 for (const b of $("genderTabs").children) b.onclick = () => choosePreset(Number(b.dataset.i));
@@ -3440,12 +3695,12 @@ function update(dt, now, nowMs) {
   Object.assign(player, { facing: sim.facing, moving: sim.moving });
   player.walkT = sim.moving ? player.walkT + dt * mySpeed() / WALK_SPEED : 0; player.hop = Math.max(0, player.hop - dt);
   foodFx(player, dt, syncHands(player, myView()?.hands)); updateSnowballs(nowMs, dt); updateSnowmen(dt); updateBigBalls(dt); updateTongs(now); updateDucks(dt); updateAim(); updateDizzy(nowMs); syncSnow(player, myView(), dt); updateEmoteOf(player, dt);
-  renderOthers(nowMs, dt); updateTreats(dt); updatePets(dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
+  watchQuests(nowMs); renderOthers(nowMs, dt); updateTreats(dt); updatePets(dt); updateTrucks(dt); updateUI(); updateSound(dt); updatePlayZone(nowMs);
   dest.visible = follower.active && state.mode === "play" && !destHidden; // 개발용 __park.setDestRing(false) 로 끌 수 있다
   if ((miniT -= dt) <= 0) { miniT = 0.1; drawMini(now); redrawOpenMap(now); }
   for (const p of puffs) { if (!p.alive) continue; p.t += dt; const k = p.t / p.life; if (k >= 1) { p.alive = false; p.m.visible = false; continue; } p.m.position.x += p.dx * dt; p.m.position.z += p.dz * dt; p.m.position.y += p.rise * dt; p.m.scale.setScalar(p.size * (0.6 + k)); p.m.material.opacity = p.op * (1 - k); }
   snow.uTime.value = now; snow.uCenter.value.set(camTarget.x, camTarget.y - 1, camTarget.z);
-  updateCamera(dt);
+  updateCamera(dt); placeQuestMarks();
   // 썰매를 탄 채 다리 밑에 있거나 다리가 카메라와 나 사이를 가리면 다리를 반투명하게 (다리 위를 걸을 땐 그대로)
   world.setBridgeSeeThrough(!!player.sled && (world.bridgeBox.containsPoint(camTarget) || bridgeRay.set(camTarget, tmp.subVectors(camera.position, camTarget).normalize()).intersectBox(world.bridgeBox, bridgeHit) !== null && bridgeHit.distanceTo(camTarget) < camera.position.distanceTo(camTarget)));
   posePerson(player, dt, now);
@@ -3482,7 +3737,7 @@ requestAnimationFrame(frame);
 // 첫 그림이 나온 뒤 불러오는 화면을 걷는다
 requestAnimationFrame(() => { $("boot").classList.add("done"); setTimeout(() => $("boot").remove(), 500); });
 // 개발 서버에서만: 콘솔·자동 시험에서 상태를 볼 수 있게
-if (import.meta.env.DEV) window.__park = { advance: (sec) => { for (let i = 0; i < sec / 0.05; i++) update(0.05, clock.elapsedTime, performance.now()); }, project, state, sim, net, player, dressPlayer, remotes, animals, trucks, SEATS, heightAt, view, walkTo, enterPark, choosePreset, openPick, switchChannel, myView,
+if (import.meta.env.DEV) window.__park = { quests, questFlags, advance: (sec) => { for (let i = 0; i < sec / 0.05; i++) update(0.05, clock.elapsedTime, performance.now()); }, project, state, sim, net, player, dressPlayer, remotes, animals, trucks, SEATS, heightAt, view, walkTo, enterPark, choosePreset, openPick, switchChannel, myView,
   // 자동 시험·녹화 스크립트가 쓰는 동작: 트럭까지 걸어가 메뉴 열기, 먹기, 이모트
   interactTruck, eat, sendEmote, truckFrontPoint,
   // 모델 확인 스크립트가 원하는 카메라로 따로 그릴 때 (예: SD 고양이 동작 여러 시점)

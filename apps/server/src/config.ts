@@ -68,6 +68,11 @@ export const config = {
   tokenTtlSec: readInt("TOKEN_TTL_SEC", 12 * 60 * 60),
   /** 관리자 키 (7-2). 비어 있으면 관리자 API 를 끈다 */
   adminKey: readAdminKey(),
+  /** 임시 손님 수 (사람이 적을 때 공원을 돌아다니는 캐릭터, 채널 1 에만). 0 이면 끈다 */
+  npcCount: readInt("NPC_COUNT", 10),
+  /** 실제 손님이 이만큼 이상이면 임시 손님이 하나씩 나가고, NPC_BACK_AT 이하로 줄면 다시 들어온다 */
+  npcLeaveAt: readInt("NPC_LEAVE_AT", 20),
+  npcBackAt: readInt("NPC_BACK_AT", 17),
   /** 통계 날짜를 나누는 시간대 (7-3) */
   statsTimeZone: process.env.STATS_TZ || "Asia/Seoul",
 } as const;

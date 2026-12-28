@@ -23,6 +23,8 @@ interface Member {
   seen: Set<string>;
   /** 오랜만에 다시 만날 동물 → 못 본 날수 (들어올 때 정하고, 이번 접속 내내 그 동물의 첫 인사가 커진다) */
   reunion: Map<string, number>;
+  /** 1일 단짝권: until 까지 이 동물은 단짝(AFFECTION.max)으로 친다 (DB 점수는 그대로) */
+  bond: { animal: string; until: number } | null;
 }
 
 /**
@@ -38,12 +40,31 @@ export class AffectionSystem {
   constructor(
     private readonly state: ParkState,
     private readonly repo: AffectionRepo | undefined,
-    private readonly send: (sessionId: string, msg: AffectionMessage) => void,
+    private readonly sendRaw: (sessionId: string, msg: AffectionMessage) => void,
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** 보내기 전에 단짝권 동물은 단짝 점수로 */
+  private send(sessionId: string, msg: AffectionMessage): void {
+    const b = this.bondOf(this.members.get(sessionId));
+    if (b && msg.points[b.animal] !== undefined) msg.points[b.animal] = Math.max(msg.points[b.animal]!, AFFECTION.max);
+    this.sendRaw(sessionId, msg);
+  }
+
+  private bondOf(m: Member | undefined): Member["bond"] {
+    return m?.bond && this.now() < m.bond.until ? m.bond : null;
+  }
+
+  /** 1일 단짝권을 쓰거나(bond) 끝남(null): 전부 다시 보낸다 */
+  setBond(sessionId: string, bond: { animal: string; until: number } | null): void {
+    const m = this.members.get(sessionId);
+    if (!m) return;
+    m.bond = bond;
+    if (m.rows) this.send(sessionId, this.everything(m));
+  }
+
   join(sessionId: string, userId: number): void {
-    const member: Member = { userId, rows: null, near: new Map(), petTick: new Map(), seeing: new Map(), seen: new Set(), reunion: new Map() };
+    const member: Member = { userId, rows: null, near: new Map(), petTick: new Map(), seeing: new Map(), seen: new Set(), reunion: new Map(), bond: null };
     this.members.set(sessionId, member);
     if (!this.repo) { member.rows = new Map(); return; }
     this.repo.list(userId).then(
@@ -128,7 +149,10 @@ export class AffectionSystem {
     const at = this.now(), day = dayOf(at), rows = [...m.rows!.values()];
     const today = Object.fromEntries(rows.filter((r) => r.day === day && r.today > 0).map((r) => [r.animal, r.today]));
     const seen = Object.fromEntries(rows.filter((r) => r.seenAt > 0).map((r) => [r.animal, r.seenAt]));
-    return { points: Object.fromEntries(rows.map((r) => [r.animal, r.points])), today, todayUntil: this.todayUntil(at), seen };
+    const points: Record<string, number> = Object.fromEntries(rows.map((r) => [r.animal, r.points]));
+    const bond = this.bondOf(m);
+    if (bond) points[bond.animal] = Math.max(points[bond.animal] ?? 0, AFFECTION.max);
+    return { points, today, todayUntil: this.todayUntil(at), seen, bond: bond ? { ...bond } : null };
   }
 
   /** at 이 속한 날(서버 시간대 dayOf)이 끝나는 시각: 15분씩 넘겨 보다가 1분씩 */
@@ -144,6 +168,12 @@ export class AffectionSystem {
 
   /** 지금 애정도 (아직 못 읽었으면 0) */
   pointsOf(sessionId: string, animal: string): number {
+    const m = this.members.get(sessionId), real = m?.rows?.get(animal)?.points ?? 0;
+    return this.bondOf(m)?.animal === animal ? AFFECTION.max : real;
+  }
+
+  /** DB 에 있는 진짜 애정도 (단짝권 빼고) */
+  realPointsOf(sessionId: string, animal: string): number {
     return this.members.get(sessionId)?.rows?.get(animal)?.points ?? 0;
   }
 
@@ -166,6 +196,8 @@ export class AffectionSystem {
   tick(tick: number): void {
     if (tick % TICK_RATE !== 0) return;
     for (const [sessionId, m] of this.members) {
+      // 단짝권 시간이 지나면 원래 애정도로 (이름 되돌리기는 BondTickets.sweep)
+      if (m.bond && this.now() >= m.bond.until) this.setBond(sessionId, null);
       const p = this.state.players.get(sessionId);
       if (!p || !m.rows) continue;
       for (const [id, a] of this.state.animals) {

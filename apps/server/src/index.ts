@@ -14,6 +14,7 @@ import { loadParkMap } from "./map";
 import { ParkRoom } from "./rooms/ParkRoom";
 import { StatsService } from "./systems/stats";
 import { AnimalNames } from "./systems/animalNames";
+import { BondTickets } from "./systems/bondTickets";
 
 const log = createLogger("server");
 
@@ -47,7 +48,12 @@ const server = new Server({
 
 // 동물 이름은 모든 채널이 같이 쓴다 (서버 하나에 하나)
 const names = new AnimalNames(db.names);
-server.define(ROOM_NAME, ParkRoom, { map, stats, races: db.races, dex: db.dex, affection: db.affection, names });
+// 1일 단짝권: 30초마다 끝난 것 정리 (단짝권으로 지은 이름 되돌리기)
+const bonds = new BondTickets(db.bonds, names);
+setInterval(() => bonds.sweep(), 30_000).unref();
+// 임시 손님 이름: 저장된 계정 이름과 겹치지 않게
+const nicknameTaken = async (key: string) => (await db.users.findByNicknameKey(key)) !== undefined;
+server.define(ROOM_NAME, ParkRoom, { map, stats, races: db.races, dex: db.dex, affection: db.affection, names, bonds, nicknameTaken });
 
 // Ctrl+C / SIGTERM 은 Colyseus 가 받아서 방을 정리한 뒤 종료한다
 server.onShutdown(async () => {

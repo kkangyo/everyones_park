@@ -23,7 +23,7 @@ const ticks=(n:number)=>{for(let i=0;i<n;i++){state.tick++;aff.tick(state.tick);
 try {
   assert.deepEqual(affectionLevel(0),0);assert.equal(affectionLevel(9),0);assert.equal(affectionLevel(10),1);assert.equal(affectionLevel(99),4);assert.equal(affectionLevel(100),5);
   aff.join('s1',7);await delay(20);
-  assert.deepEqual(got.shift(),{points:{},today:{},todayUntil:END,seen:{}},'처음엔 빈 애정도, 오늘이 끝나는 시각');
+  assert.deepEqual(got.shift(),{points:{},today:{},todayUntil:END,seen:{},bond:null},'처음엔 빈 애정도, 오늘이 끝나는 시각');
 
   aff.fed('s1','cat-cheese');
   assert.deepEqual(got.shift(),{points:{'cat-cheese':AFFECTION.feed},gain:{animal:'cat-cheese',amount:AFFECTION.feed,reason:'feed',capped:false},today:{'cat-cheese':AFFECTION.feed},todayUntil:END});
@@ -97,7 +97,7 @@ try {
   assert.deepEqual([got.at(-1)?.today,got.at(-1)?.todayUntil],[{'cat-cheese':AFFECTION.feed},END+86_400_000]);
   // 다시 들어오면 오늘 오른 양도 같이 (전날 오른 양은 빼고)
   aff.leave('s1');aff=sys();got.length=0;aff.join('s1',7);await delay(20);
-  assert.deepEqual(got.shift(),{points:{'cat-cheese':AFFECTION.dailyCap+AFFECTION.feed},today:{'cat-cheese':AFFECTION.feed},todayUntil:END+86_400_000,seen:{'cat-cheese':now}});
+  assert.deepEqual(got.shift(),{points:{'cat-cheese':AFFECTION.dailyCap+AFFECTION.feed},today:{'cat-cheese':AFFECTION.feed},todayUntil:END+86_400_000,seen:{'cat-cheese':now},bond:null});
   now+=86_400_000;aff.leave('s1');aff=sys();aff.join('s1',7);await delay(20);
   assert.deepEqual(got.shift()?.today,{},'날이 바뀌면 오늘 오른 양 없음');
   // 다음 날이면 다시 오르고, max 에서 멈춤

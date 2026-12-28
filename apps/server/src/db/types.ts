@@ -104,6 +104,28 @@ export interface AnimalNameRepo {
   remove(animal: string): Promise<void>;
 }
 
+/** 1일 단짝권 (첫걸음 퀘스트 보상). 계정마다 한 번. prevName = 단짝권으로 처음 이름을 짓기 직전의 이름 (named 일 때만, 없었으면 null) */
+export interface BondRow {
+  userId: number;
+  animal: string;
+  grantedAt: number;
+  until: number;
+  named: boolean;
+  prevName: AnimalNameRow | null;
+  /** 끝난 뒤 정리(이름 되돌리기)까지 마침 */
+  done: boolean;
+}
+export interface BondRepo {
+  get(userId: number): Promise<BondRow | undefined>;
+  /** 아직 정리 안 된 것 전부 */
+  active(): Promise<BondRow[]>;
+  /** 새로 쓰기. 이미 쓴 계정이면 false */
+  create(row: BondRow): Promise<boolean>;
+  save(row: BondRow): Promise<void>;
+  /** 지우기 (개발 서버 시험 도구: 다시 쓸 수 있게) */
+  remove(userId: number): Promise<void>;
+}
+
 export interface Database {
   users: UserRepo;
   stats: StatsRepo;
@@ -111,5 +133,6 @@ export interface Database {
   dex: DexRepo;
   affection: AffectionRepo;
   names: AnimalNameRepo;
+  bonds: BondRepo;
   close(): Promise<void>;
 }

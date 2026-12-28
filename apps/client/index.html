@@ -76,7 +76,7 @@
   #renameMsg.bad { color: #b3261e; background: #fdecea; border: 1.5px solid #f1b0a8; border-radius: 10px; padding: 8px 10px; }
   #settings .credits { width: 100%; margin-top: 10px; background: var(--chip); border-radius: 10px; padding: 7px 12px; font-size: 14px; }
   /* 캐릭터 고르기 · 닉네임 */
-  body.picking .hud, body.picking #dexNew, body.picking #tag, body.picking #status, body.picking #order, body.picking .panel { display: none !important; }
+  body.picking .hud, body.picking #dexNew, body.picking #quest, body.picking #tag, body.picking #status, body.picking #order, body.picking .panel { display: none !important; }
   @media (max-width: 440px) { #top .lbl { display: none; } #top button, #top a { padding: 8px 8px; } }
   #pick { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
   #pick > * { pointer-events: auto; }
@@ -303,6 +303,60 @@
   .dexCard.fresh .dexPic::after, #dexNew .dexPic::after { content: ""; position: absolute; inset: 8%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 230, 140, .85), rgba(255, 230, 140, 0) 70%); opacity: 0; animation: dexShine 1.4s ease-out .2s; pointer-events: none; }
   @keyframes dexShine { 30% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.4); } }
   #dex .note { font-size: 12px; opacity: .7; margin: 10px 0 2px; text-align: center; flex: none; }
+  /* 첫걸음 퀘스트: 왼쪽 위 카드 하나 (지금 할 일) + 누르면 전체 목록 */
+  #quest { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 112px); width: 224px; background: var(--card); border: 2px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 8px 10px; cursor: pointer; }
+  #quest .qh { font-size: 11px; color: var(--on-ink); opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #quest .qt { font-size: 15px; margin: 3px 0 2px; font-weight: bold; }
+  #quest .qd { font-size: 12px; opacity: .8; line-height: 1.35; }
+  #quest .qgo { margin-top: 6px; padding: 5px 10px; border-radius: 10px; background: var(--chip); font-size: 13px; }
+  #quest .qfold { position: absolute; right: 4px; top: 3px; width: 30px; height: 26px; border-radius: 8px; background: var(--chip); font-size: 13px; line-height: 1; }
+  #quest .qh { padding-right: 30px; }
+  /* 퀘스트 ! 표시 (화면 속 동물·트럭·벤치·대여소…) · 반짝이는 버튼 · 완료 효과 */
+  .qmark { position: absolute; z-index: 2; pointer-events: none; --k: 1; --w: 15px; transform: translate(-50%, -100%) scale(var(--k)); transform-origin: 50% 100%; display: flex; flex-direction: column; align-items: center; opacity: .92; }
+  .qmark.place { --w: 20px; } .qmark.shop { --w: 26px; }
+  .qmark svg { position: relative; width: var(--w); height: calc(var(--w) * 1.8); filter: drop-shadow(0 2px 2px rgba(40, 20, 0, .35)); animation: qbob 2.4s ease-in-out infinite; }
+  .qmark .glow { position: absolute; left: 50%; top: 42%; width: calc(var(--w) * 1.9); height: calc(var(--w) * 1.9); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(255, 228, 130, .4) 0%, rgba(255, 200, 70, .12) 45%, rgba(255, 190, 40, 0) 70%); }
+  .qmark .shadow { width: calc(var(--w) * .7); height: calc(var(--w) * .18); margin-top: 2px; border-radius: 50%; background: rgba(30, 20, 0, .18); }
+  @keyframes qbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+  .qglow { animation: qglow 2s ease-in-out infinite !important; }
+  @keyframes qglow { 0%, 100% { box-shadow: var(--shadow), 0 0 0 0 rgba(255, 210, 63, .0); } 50% { box-shadow: var(--shadow), 0 0 0 5px rgba(255, 210, 63, .7), 0 0 10px 3px rgba(255, 210, 63, .4); } }
+  .qglow::before { content: "!"; position: absolute; right: -6px; top: -8px; z-index: 2; width: 18px; height: 18px; border-radius: 50%; background: #ffd23f; border: 2px solid #3a3550; color: #3a3550; font: 900 13px/15px sans-serif; text-align: center; pointer-events: none; }
+  #btnEmote.qglow, #side #mini.qglow, #sideToggle.qglow, #dexBtn.qglow, #actions .act.qglow { position: relative; }
+  .qburst { position: absolute; z-index: 9; pointer-events: none; transform: translate(-50%, -50%); }
+  .qburst b { position: absolute; left: 0; top: 0; font-size: 18px; transform: translate(-50%, -50%); animation: qspark .9s ease-out forwards; }
+  @keyframes qspark { 0% { opacity: 1; transform: translate(-50%, -50%) scale(.4); } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1); } }
+  .qburst .ring { position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; border: 4px solid #ffd23f; transform: translate(-50%, -50%); animation: qring .7s ease-out forwards; }
+  @keyframes qring { 0% { opacity: 1; width: 16px; height: 16px; } 100% { opacity: 0; width: 120px; height: 120px; } }
+  .qburst .msg { position: absolute; left: 0; top: -26px; transform: translate(-50%, -50%); white-space: nowrap; font-size: 17px; font-weight: 800; color: #2e8a46; text-shadow: 2px 0 #fff, -2px 0 #fff, 0 2px #fff, 0 -2px #fff; animation: qmsg 1.6s ease-out forwards; }
+  @keyframes qmsg { 0% { opacity: 0; margin-top: 8px; } 15% { opacity: 1; margin-top: 0; } 75% { opacity: 1; } 100% { opacity: 0; margin-top: -22px; } }
+  #questBtn.open { background: #e6f4e2; } #questBtn.ticket { background: #ffe3ec; animation: qglow 1.2s ease-in-out infinite; }
+  #bondPick .sheet { max-height: 80vh; overflow-y: auto; }
+  #bondPick .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  #bondPick .grid button { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 12px; background: var(--chip); font-size: 13px; }
+  #bondPick .grid button.sel { outline: 3px solid #ff6f93; background: #ffe3ec; }
+  #bondPick .grid button:disabled { opacity: .45; }
+  #bondPick .grid img { width: 72px; height: 72px; object-fit: contain; }
+  #bondPick p { margin: 4px 0 10px; font-size: 13px; line-height: 1.5; opacity: .85; }
+  #bondPick .go { width: 100%; height: 46px; margin-top: 12px; border-radius: 14px; background: #ff6f93; color: #fff; font-size: 17px; }
+  #bondPick .go:disabled { opacity: .5; }
+  #questDone .later { width: 100%; height: 38px; margin-top: 6px; border-radius: 12px; background: var(--chip); font-size: 14px; }
+  #quest.flash { animation: questFlash .9s ease-out; }
+  @keyframes questFlash { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(120, 200, 120, .9); } 30% { transform: scale(1.06); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(120, 200, 120, 0); } }
+  @media (max-width: 560px) { #quest { top: calc(env(safe-area-inset-top) + 150px); } }
+  @media (max-width: 440px) { #quest { width: 190px; padding: 6px 8px; } #quest .qt { font-size: 14px; } #quest .qd { font-size: 11px; } }
+  #questList .sheet { max-height: 80vh; overflow-y: auto; }
+  #questList h4 { margin: 10px 0 4px; font-size: 15px; }
+  #questList ul { list-style: none; margin: 0; padding: 0; }
+  #questList li { display: flex; gap: 8px; align-items: flex-start; padding: 5px 4px; border-radius: 10px; }
+  #questList li > span:first-child { width: 24px; text-align: center; }
+  #questList li small { display: block; font-size: 12px; opacity: .7; }
+  #questList li.done { opacity: .55; } #questList li.now { background: var(--chip); }
+  #questList .qfoot { display: flex; justify-content: flex-end; margin-top: 10px; }
+  #questList .qfoot small { font-size: 12px; opacity: .7; }
+  #questDone .sheet { text-align: center; }
+  #questDone .big { font-size: 46px; margin: 4px 0; }
+  #questDone p { margin: 6px 0; line-height: 1.5; }
+  #questDone .go { width: 100%; height: 46px; margin-top: 10px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 17px; }
   #dexNew { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 70px); transform: translateX(-50%); z-index: 6; width: 200px; background: var(--card); border: 2px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 10px 12px 12px; text-align: center; cursor: pointer; animation: dexIn .35s ease-out; }
   #dexNew.out { opacity: 0; transition: opacity .4s; }
   @keyframes dexIn { from { opacity: 0; transform: translate(-50%, -16px) scale(.85); } }
@@ -337,6 +391,10 @@
 <div id="order" class="hidden"><span id="orderText"></span><button id="orderCancel">취소</button></div>
 <div id="where" class="hud"></div>
 <pre id="debug" class="hidden"></pre>
+<div id="quest" class="hud hidden" role="button" aria-label="첫걸음 퀘스트"><button class="qfold" type="button" aria-label="퀘스트 접기">▴</button><div class="qh"></div><div class="qt"></div><div class="qd"></div><button class="qgo" type="button"></button></div>
+<div id="questList" class="modal hidden"><div class="sheet" role="dialog" aria-modal="true"><header><span>🌱 첫걸음 퀘스트 <small id="questCount"></small></span><button id="questListClose" aria-label="닫기">✕</button></header><div class="qlist"></div><div class="qfoot"><small>노란 ! 표시와 반짝이는 버튼을 따라가 보세요</small></div></div></div>
+<div id="questDone" class="modal hidden"><div class="sheet" role="dialog" aria-modal="true"><div class="big">🎉</div><h2>공원 주민이 됐어요!</h2><p>첫걸음 퀘스트를 모두 마쳤어요.</p><p>🎁 보상: <b>💝 1일 단짝권</b><br>원하는 동물 친구와 하루(24시간) 동안 <b>단짝(♥5)</b>이 돼요.<br>단짝이면 도감에서 이름도 지어 줄 수 있어요 🐾<br><small>하루가 지나면 원래 사이로 돌아가고, 단짝권으로 지은 이름도 원래대로 돌아가요</small></p><button class="go" id="questDoneUse">💝 단짝권 쓰기</button><button class="later" id="questDoneLater">나중에 쓸게요 (위의 💝 버튼)</button></div></div>
+<div id="bondPick" class="modal hidden"><div class="sheet" role="dialog" aria-modal="true"><header><span>💝 1일 단짝권</span><button id="bondPickClose" aria-label="닫기">✕</button></header><p>하루 동안 단짝이 될 친구를 골라요. 도감에서 만난 친구 중에서 고를 수 있고, 한 번만 쓸 수 있어요.</p><div class="grid" id="bondGrid"></div><button class="go" id="bondGo" disabled>친구를 골라요</button></div></div>
 <div id="toast" class="off"></div>
 <div id="tag" class="tag">나</div>
 <button id="raceGo" class="raceGo hidden">🏁 시작</button>

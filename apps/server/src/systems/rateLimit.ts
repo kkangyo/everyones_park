@@ -26,6 +26,7 @@ export const RATE_RULES: Readonly<Record<string, RateRule>> = {
   [MSG.sled]: { perSec: 3, burst: 5 },
   // 이름 짓기: 사람이 입력해서 누르는 속도
   [MSG.nameAnimal]: { perSec: 1, burst: 3 },
+  [MSG.bond]: { perSec: 1, burst: 3 },
   [MSG.devAnimal]: { perSec: 5, burst: 10 },
 };
 

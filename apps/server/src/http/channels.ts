@@ -12,7 +12,7 @@ channelsRouter.get(API.channels, async (_req, res) => {
     .map((room) => ({
       id: room.roomId,
       channel: (room.metadata as ParkRoomMetadata | undefined)?.channel ?? 0,
-      players: room.clients,
+      players: room.clients + ((room.metadata as ParkRoomMetadata | undefined)?.npcs ?? 0),
       max: room.maxClients,
     }))
     .sort((a, b) => a.channel - b.channel);

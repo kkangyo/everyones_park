@@ -44,13 +44,32 @@ export const MSG = {
   nameAnimal: "nameAnimal",
   /** 클라 → 서버: 개발 서버 전용 동물 시험 도구 (DevAnimalRequest). 운영(NODE_ENV=production)에서는 받지 않는다 */
   devAnimal: "devAnimal",
+  /** 클라 → 서버: 첫걸음 퀘스트 보상 1일 단짝권 쓰기 (BondRequest). 서버 → 그 사람: 단짝권 상태 (BondMessage). 들어올 때도 보낸다 */
+  bond: "bond",
 } as const;
+
+/** 1일 단짝권 쓰기: 고른 동물 id */
+export interface BondRequest {
+  animal: string;
+}
+export type BondError = "BOND_USED" | "BOND_UNKNOWN" | "BOND_ALREADY_BEST" | "BOND_BUSY";
+/** 단짝권 상태. used = 이 계정이 이미 썼음 (한 계정에 한 번), animal·until = 쓰는 중인 동물과 끝나는 시각 (ms, 지나면 없음) */
+export interface BondMessage {
+  used: boolean;
+  animal?: string;
+  until?: number;
+  /** 방금 쓴 결과 (요청에 대한 답일 때만) */
+  ok?: boolean;
+  error?: BondError;
+  /** 방금 끝남 */
+  ended?: string;
+}
 
 /** 이름 짓기 요청: 동물 id 와 지을 이름 (닉네임 규칙) */
 /** 개발 서버 시험 도구: love = 내 애정도를 points 로(도감에도 넣음), today0 = 오늘 오른 양 0, expire = 보호 기간 끝내기, unname = 이름 지우기, away = days 일 동안 못 만난 것으로 (줄어들기·다시 만나기 시험) */
 export interface DevAnimalRequest {
   animal: string;
-  op: "love" | "today0" | "expire" | "unname" | "away";
+  op: "love" | "today0" | "expire" | "unname" | "away" | "bondEnd" | "bondReset";
   points?: number;
   days?: number;
 }
@@ -90,6 +109,8 @@ export interface AffectionMessage {
   decayed?: Record<string, number>;
   /** 오랜만에 다시 만남 (♥3 이상을 2일 넘게 못 보다가): 크게 반긴다 */
   reunion?: { animal: string; days: number };
+  /** 1일 단짝권 (BondMessage): 이 동물은 until 까지 points 가 단짝(최대)으로 온다. 들어올 때·바뀔 때 (끝나면 null) */
+  bond?: { animal: string; until: number } | null;
 }
 
 export interface DexMessage {
