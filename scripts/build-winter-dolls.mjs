@@ -1,12 +1,13 @@
-// 겨울 캐릭터 부엉이(호두)·친칠라 쥐(포근) Meshy GLB(output/meshy-winter-models-v1/*-animated.glb)를 게임용 인형 GLB 로 굽는다.
+// 겨울 캐릭터 부엉이(호두)·친칠라 쥐(포근) Meshy GLB(output/meshy-winter-models-v1/*-animated.glb)와
+// 담요 유령(포옥, output/po-ok-meshy-v1/pook-animated.glb)을 게임용 인형 GLB 로 굽는다.
 // 원본은 Meshy 리깅(뼈 24개, 키 1m, 발 = 원점, +z) + 동작 idle · walk · run · sit(Chair Sit Idle, 11초 반복) · wave 이고,
-// 머리 가중치 보정·안녕 팔 보정은 이미 되어 있다 (output/meshy-winter-models-v1/README.md).
+// 머리 가중치 보정·안녕 팔 보정은 이미 되어 있다 (output/meshy-winter-models-v1/README.md · output/po-ok-meshy-v1/README.md).
 // 1. 뼈 이름을 다른 인형(mixamorig 이름)에 맞춘다: Spine01 → Spine1 · Spine02 → Spine2 · neck → Neck · head_end → HeadTop_End
 //    (게임은 Spine1·Spine2 로 허리를 숙이고, 앉기 보정(seated-pose.js)은 Spine·Hips 를 찾는다)
 // 2. 게임이 쓰지 않는 run 은 버린다. sit(Chair Sit Idle)도 버린다: 무릎이 좌판 앞으로 처지고 엉덩이가 좌판에 묻혀서,
 //    게임은 뼈 이름이 같은 마루(곱슬머리)의 앉기 자세를 빌린다 (main.js DOLL_KINDS sitFrom). SIT=1 이면 앉아서 숨 쉬는 동작의 한 장면(SIT_T 초)을 남긴다
 // 3. 게임 인형은 색 텍스처만 쓰므로(툰 재질) 노멀·거칠기는 버리고 색은 1024 WebP. meshopt 압축
-// node scripts/build-winter-dolls.mjs owl|mouse [입력.glb] [출력.glb]
+// node scripts/build-winter-dolls.mjs owl|mouse|ghost [입력.glb] [출력.glb]
 // 필요한 패키지는 저장소 의존성에 없다. /tmp/onepark-model-tools 처럼 따로 설치한 폴더에 복사해 저장소 루트에서 실행한다:
 //   npm i --no-save @gltf-transform/core@4 @gltf-transform/functions@4 @gltf-transform/extensions@4 meshoptimizer sharp
 import { NodeIO } from "@gltf-transform/core";
@@ -16,9 +17,10 @@ import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
 import sharp from "sharp";
 import fs from "node:fs";
 
-const NAMES = { owl: "owl", mouse: "mouse" };
-const [KIND, IN = `output/meshy-winter-models-v1/${KIND}-animated.glb`, OUT = `assets/models/meshy-${KIND}.glb`] = process.argv.slice(2);
-if (!NAMES[KIND]) throw new Error("사용법: build-winter-dolls.mjs owl|mouse [입력] [출력]");
+// 종류별 원본
+const SOURCES = { owl: "output/meshy-winter-models-v1/owl-animated.glb", mouse: "output/meshy-winter-models-v1/mouse-animated.glb", ghost: "output/po-ok-meshy-v1/pook-animated.glb" };
+const [KIND, IN = SOURCES[KIND], OUT = `assets/models/meshy-${KIND}.glb`] = process.argv.slice(2);
+if (!SOURCES[KIND]) throw new Error("사용법: build-winter-dolls.mjs owl|mouse|ghost [입력] [출력]");
 // 앉기에서 남길 장면 (초): 숨 쉬기 동작의 처음 — 몸을 세우고 두 손을 무릎에 얹은 자세
 const SIT_T = Number(process.env.SIT_T ?? 0);
 const BONES = { Spine01: "Spine1", Spine02: "Spine2", neck: "Neck", head_end: "HeadTop_End" };
@@ -34,6 +36,18 @@ for (const n of root.listNodes()) if (BONES[n.getName()]) n.setName(BONES[n.getN
 // 꼬리 뼈(Tail, Hips 아래)를 새로 만들어 꼬리만 거기에 붙인다. 게임은 앉을 때 이 뼈를 돌려 꼬리를 좌판 위 몸 뒤로 눕힌다 (main.js DOLL_KINDS.mouse.sitFix).
 // 꼬리 = 몸 뒤 아래(TAIL_BOX)에서 회색 털(안쪽은 분홍빛 회색) 색인 꼭짓점 중, 꼬리 끝(가장 뒤)에서 삼각형으로 이어진 것. 꼬리는 꼬리 뼈에만 붙인다
 const TAIL_BOX = { maxY: 0.33, maxZ: -0.08 };
+const inv4 = (m) => { // 4x4 역행렬 (열 우선)
+  const a = m, b = new Array(16);
+  const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = a;
+  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+  const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+  const d = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06);
+  b[0] = (a11 * b11 - a12 * b10 + a13 * b09) * d; b[1] = (a02 * b10 - a01 * b11 - a03 * b09) * d; b[2] = (a31 * b05 - a32 * b04 + a33 * b03) * d; b[3] = (a22 * b04 - a21 * b05 - a23 * b03) * d;
+  b[4] = (a12 * b08 - a10 * b11 - a13 * b07) * d; b[5] = (a00 * b11 - a02 * b08 + a03 * b07) * d; b[6] = (a32 * b02 - a30 * b05 - a33 * b01) * d; b[7] = (a20 * b05 - a22 * b02 + a23 * b01) * d;
+  b[8] = (a10 * b10 - a11 * b08 + a13 * b06) * d; b[9] = (a01 * b08 - a00 * b10 - a03 * b06) * d; b[10] = (a30 * b04 - a31 * b02 + a33 * b00) * d; b[11] = (a21 * b02 - a20 * b04 - a23 * b00) * d;
+  b[12] = (a11 * b07 - a10 * b09 - a12 * b06) * d; b[13] = (a00 * b09 - a01 * b07 + a02 * b06) * d; b[14] = (a31 * b01 - a30 * b03 - a32 * b00) * d; b[15] = (a20 * b03 - a21 * b01 + a22 * b00) * d;
+  return b; };
+const mulP = (m, p) => [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
 let tailInfo = null;
 if (KIND === "mouse" && !process.env.NO_TAIL) {
   const skin = root.listSkins()[0], prim = root.listMeshes()[0].listPrimitives()[0];
@@ -56,18 +70,6 @@ if (KIND === "mouse" && !process.env.NO_TAIL) {
   const base = [0, 1, 2].map((k) => near.reduce((s, i) => s + pos[i][k], 0) / near.length);
   // 꼬리 뼈: Hips 의 자식. 월드(스킨 바인드) 기준 위치 base, 방향은 Hips 와 같게
   const hips = root.listNodes().find((x) => x.getName() === "Hips"), Hw = hips.getWorldMatrix();
-  const inv4 = (m) => { // 4x4 역행렬 (열 우선)
-    const a = m, b = new Array(16);
-    const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = a;
-    const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
-    const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
-    const d = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06);
-    b[0] = (a11 * b11 - a12 * b10 + a13 * b09) * d; b[1] = (a02 * b10 - a01 * b11 - a03 * b09) * d; b[2] = (a31 * b05 - a32 * b04 + a33 * b03) * d; b[3] = (a22 * b04 - a21 * b05 - a23 * b03) * d;
-    b[4] = (a12 * b08 - a10 * b11 - a13 * b07) * d; b[5] = (a00 * b11 - a02 * b08 + a03 * b07) * d; b[6] = (a32 * b02 - a30 * b05 - a33 * b01) * d; b[7] = (a20 * b05 - a22 * b02 + a23 * b01) * d;
-    b[8] = (a10 * b10 - a11 * b08 + a13 * b06) * d; b[9] = (a01 * b08 - a00 * b10 - a03 * b06) * d; b[10] = (a30 * b04 - a31 * b02 + a33 * b00) * d; b[11] = (a21 * b02 - a20 * b04 - a23 * b00) * d;
-    b[12] = (a11 * b07 - a10 * b09 - a12 * b06) * d; b[13] = (a00 * b09 - a01 * b07 + a02 * b06) * d; b[14] = (a31 * b01 - a30 * b03 - a32 * b00) * d; b[15] = (a20 * b03 - a21 * b01 + a22 * b00) * d;
-    return b; };
-  const mulP = (m, p) => [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
   // 스킨 메시의 꼭짓점 좌표 = 바인드 공간. 뼈 월드 행렬도 같은 공간(메시 노드가 원점·단위)이라 그대로 쓴다
   const hipIbm = skin.getInverseBindMatrices().getElement(skin.listJoints().indexOf(hips), []), hipInv = inv4(Hw);
   if (hipIbm.some((v, i) => Math.abs(v - hipInv[i]) > 1e-3 * Math.max(1, Math.abs(v)))) throw new Error("Hips 바인드 행렬이 월드 행렬의 역과 다르다: 메시 노드가 원점이 아님");
@@ -127,6 +129,45 @@ if (KIND === "mouse" && !process.env.NO_TAIL) {
   }
 }
 
+// ───────── 1-2. 담요 밑단 뼈: 담요 유령은 허리 아래 담요가 다리 중간까지 딱딱한 통처럼 내려와, 앉으면 밑단이 좌판을 뚫거나(엉덩이를 좌판에 대면) 엉덩이가 뜬다(밑단을 좌판에 대면).
+// 허벅지 아래면 높이(HEM_Y) 아래 담요를 새 뼈 Hem(Hips 아래, 바인드 때 월드 축과 나란)에 서서히 옮겨 붙인다. 게임은 앉을 때 이 뼈를 세로로 눌러 담요를 좌판 위에 퍼지게 한다 (main.js DOLL_KINDS.ghost.hem)
+// 서 있을 때 Hem 은 Hips 와 똑같이 움직이므로 다른 동작의 모양은 그대로다
+const HEM_Y = 0.21, HEM_FADE = 0.04;
+let hemInfo = null;
+if (KIND === "ghost") {
+  const skin = root.listSkins()[0], prim = root.listMeshes()[0].listPrimitives()[0];
+  const P = prim.getAttribute("POSITION"), JS = prim.getAttribute("JOINTS_0"), WS = prim.getAttribute("WEIGHTS_0");
+  const hips = root.listNodes().find((x) => x.getName() === "Hips"), Hw = hips.getWorldMatrix(), joints = skin.listJoints();
+  const hp = [Hw[12], Hw[13], Hw[14]], origin = [hp[0], HEM_Y, hp[2]];
+  // Hem 월드 = 평행이동(origin) 만 → Hips 기준 지역 변환 = Hips⁻¹ · T(origin)
+  const L = inv4(Hw); const T = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...origin, 1];
+  const mul = (A, B) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = A[r] * B[c * 4] + A[4 + r] * B[c * 4 + 1] + A[8 + r] * B[c * 4 + 2] + A[12 + r] * B[c * 4 + 3]; return o; };
+  const M = mul(L, T), sx = Math.hypot(M[0], M[1], M[2]), sy = Math.hypot(M[4], M[5], M[6]), sz = Math.hypot(M[8], M[9], M[10]);
+  const m00 = M[0] / sx, m10 = M[1] / sx, m20 = M[2] / sx, m01 = M[4] / sy, m11 = M[5] / sy, m21 = M[6] / sy, m02 = M[8] / sz, m12 = M[9] / sz, m22 = M[10] / sz, tr = m00 + m11 + m22;
+  let q;
+  if (tr > 0) { const k = 0.5 / Math.sqrt(tr + 1); q = [(m21 - m12) * k, (m02 - m20) * k, (m10 - m01) * k, 0.25 / k]; }
+  else if (m00 > m11 && m00 > m22) { const k = 2 * Math.sqrt(1 + m00 - m11 - m22); q = [0.25 * k, (m01 + m10) / k, (m02 + m20) / k, (m21 - m12) / k]; }
+  else if (m11 > m22) { const k = 2 * Math.sqrt(1 + m11 - m00 - m22); q = [(m01 + m10) / k, 0.25 * k, (m12 + m21) / k, (m02 - m20) / k]; }
+  else { const k = 2 * Math.sqrt(1 + m22 - m00 - m11); q = [(m02 + m20) / k, (m12 + m21) / k, 0.25 * k, (m10 - m01) / k]; }
+  const hem = doc.createNode("Hem").setTranslation([M[12], M[13], M[14]]).setRotation(q).setScale([sx, sy, sz]);
+  hips.addChild(hem);
+  const ibm = skin.getInverseBindMatrices(), old = ibm.getArray(), arr = new Float32Array(old.length + 16);
+  arr.set(old); arr.set(inv4(hem.getWorldMatrix()), old.length);
+  skin.setInverseBindMatrices(doc.createAccessor().setType("MAT4").setArray(arr).setBuffer(buf));
+  skin.addJoint(hem);
+  const hi = skin.listJoints().indexOf(hem), body = new Set(["Hips", "Spine", "Spine1", "Spine2"].map((n) => joints.findIndex((j) => j.getName() === n)).filter((k) => k >= 0));
+  let moved = 0;
+  for (let i = 0; i < P.getCount(); i++) {
+    const y = P.getElement(i, [])[1]; if (y >= HEM_Y) continue;
+    const t = Math.min(1, (HEM_Y - y) / HEM_FADE), f = t * t * (3 - 2 * t), j = JS.getElement(i, []), w = WS.getElement(i, []);
+    let take = 0; j.forEach((k, s) => { if (body.has(k) && w[s] > 0) { take += w[s] * f; w[s] *= 1 - f; } });
+    if (!take) continue;
+    let slot = w.findIndex((v) => v === 0); if (slot < 0) { slot = w.indexOf(Math.min(...w)); take += w[slot]; }
+    j[slot] = hi; w[slot] = take; JS.setElement(i, j); WS.setElement(i, w); moved++;
+  }
+  hemInfo = { y: HEM_Y, vertices: moved, restScale: [sx, sy, sz].map((v) => +v.toFixed(3)) };
+}
+
 // ───────── 2. 동작 ─────────
 /** 시각 t 의 값 (선형 보간, 회전은 nlerp) */
 function sampleAt(s, t) {
@@ -159,4 +200,4 @@ await doc.transform(
   meshopt({ encoder: MeshoptEncoder, level: "high" }),
 );
 await io.write(OUT, doc);
-console.log(JSON.stringify({ input: IN, output: OUT, sitT: SIT_T, clips: kept, tail: tailInfo, bytes: { before: fs.statSync(IN).size, after: fs.statSync(OUT).size } }));
+console.log(JSON.stringify({ input: IN, output: OUT, sitT: SIT_T, clips: kept, tail: tailInfo, hem: hemInfo, bytes: { before: fs.statSync(IN).size, after: fs.statSync(OUT).size } }));

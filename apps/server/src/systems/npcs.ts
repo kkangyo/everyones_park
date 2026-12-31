@@ -49,7 +49,7 @@ const GROUPS: readonly Group[] = [
 ];
 
 /** 꾸미기 값 (shared isLookKey). 인형은 머리 모양 칸으로 정해진다: 한 무리 안에서는 서로 다른 인형 */
-const DOLLS = ["curly", "long", "penguin", "alpaca", "sheep", "owl", "mouse"] as const;
+const DOLLS = ["curly", "long", "penguin", "alpaca", "sheep", "owl", "mouse", "ghost"] as const;
 const OUTFIT_COLORS = ["mint", "red", "cream", "navy", "pink"];
 const lookOf = (hair: string, i: number) => `${hair}.coat.milk.${OUTFIT_COLORS[i % OUTFIT_COLORS.length]}.pompom.red.cream.wrap.knit`;
 

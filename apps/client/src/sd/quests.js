@@ -44,8 +44,8 @@ const KEY = "parkQuests";
  */
 export function createQuests(o) {
   const { $ } = o;
-  // folded: 카드를 접음 (화면에는 ! 표시와 반짝이는 버튼만). 저장된 값이 없으면 좁은 화면(휴대폰)은 접어서 시작
-  const st = { done: new Set(), folded: matchMedia("(max-width: 560px)").matches, graduated: false };
+  // folded: 카드를 접음 (화면에는 ! 표시와 반짝이는 버튼만). 카드가 채널 표시만 한 한 줄이라 휴대폰도 펼쳐서 시작
+  const st = { done: new Set(), folded: false, graduated: false };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && Array.isArray(s.done)) for (const id of s.done) if (QUESTS.some((q) => q.id === id)) st.done.add(id);

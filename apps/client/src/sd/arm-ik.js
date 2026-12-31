@@ -6,6 +6,8 @@ export function createArmIK(THREE, root, upper, lower, grip, side) {
   const bend = new THREE.Vector3(), desiredElbow = new THREE.Vector3();
   const from = new THREE.Vector3(), to = new THREE.Vector3();
   const delta = new THREE.Quaternion(), parent = new THREE.Quaternion(), inverseParent = new THREE.Quaternion();
+  const hand = grip.parent;
+  const lowerRest = lower.position.clone(), handRest = hand.position.clone();
   function aim(bone, point, destination) {
     bone.getWorldPosition(from);
     to.copy(destination).sub(from).normalize();
@@ -17,14 +19,33 @@ export function createArmIK(THREE, root, upper, lower, grip, side) {
     bone.quaternion.premultiply(delta).normalize();
     grip.updateWorldMatrix(true, false);
   }
-  return function solve(localTarget, weight, holding = false) {
+  return function solve(localTarget, weight, holding = false, eatingReach = 0) {
+    lower.position.copy(lowerRest); hand.position.copy(handRest);
     if (weight < 0.001) return;
     grip.updateWorldMatrix(true, false);
     grip.getWorldPosition(end);
     target.copy(localTarget); root.localToWorld(target);
     target.lerpVectors(end, target, weight);
+    // Short cartoon arms must still bring the grip to the lips. Extend the two
+    // arm segments only during a bite/sip, then restore their resting lengths.
+    // Food remains attached to the hand rather than floating toward the face.
+    if (eatingReach > 0) {
+      upper.getWorldPosition(shoulder); lower.getWorldPosition(elbow);
+      const distance = shoulder.distanceTo(target) + 0.003;
+      let stretch = 1;
+      for (let pass = 0; pass < 4; pass++) {
+        lower.getWorldPosition(elbow); grip.getWorldPosition(end);
+        const length = shoulder.distanceTo(elbow) + elbow.distanceTo(end);
+        if (length >= distance) break;
+        stretch = Math.min(1.8, stretch * distance / length);
+        const amount = 1 + (stretch - 1) * eatingReach;
+        lower.position.copy(lowerRest).multiplyScalar(amount);
+        hand.position.copy(handRest).multiplyScalar(amount);
+        grip.updateWorldMatrix(true, false);
+      }
+    }
     // A second pass compensates for the dolls' slightly nonuniform scale.
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < (eatingReach > 0 ? 4 : 2); pass++) {
       upper.getWorldPosition(shoulder); lower.getWorldPosition(elbow); grip.getWorldPosition(end);
       const a = shoulder.distanceTo(elbow), b = elbow.distanceTo(end);
       const distance = Math.max(Math.abs(a - b) + 0.0001, Math.min(a + b - 0.0001, shoulder.distanceTo(target)));
