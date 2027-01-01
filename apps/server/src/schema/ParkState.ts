@@ -117,6 +117,8 @@ export const AnimalState = schema(
     petUntil: t.number().default(0),
     /** 올라가 앉은 벤치 id (A-4b, 주인 옆 빈칸). 바닥이면 "". 클라이언트는 좌판 높이로 올려 그린다 */
     seat: t.string().default(""),
+    /** 들어가 자고 있는 동물 쉼터 방 "집id:방id" (shared petHouses). 밖이면 "". 클라이언트는 문 앞에서 걸어 들어가 수면 자리에 눕힌다 */
+    house: t.string().default(""),
   },
   "AnimalState",
 );

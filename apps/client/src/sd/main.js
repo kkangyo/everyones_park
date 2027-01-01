@@ -120,7 +120,8 @@ import { buildRaceCourse } from "./race-course.js";
 import { startEditor } from "./editor.js";
 import { parkDaylight } from "./daylight.js";
 import { loadDogs } from "./dog.js";
-import { loadLonghairCats } from "./longhair-cat.js";
+import { loadCats } from "./cat.js";
+import { createPetHouses } from "./pet-houses.js";
 import { DEBUG, DEV_KEYS, LAG_MS } from "../debug";
 import { localized, t, translate } from "../i18n";
 import { PathFollower } from "../input/pathFollower";
@@ -224,6 +225,9 @@ let inside = world.inside;
 // 눈덩이 높이(snowflight.ts)는 지도 높이(editHeightAt) 기준이라, 화면 땅의 잔물결(바닥 높이)만 더해 그린다
 const snowBaseAt = (x, z) => world.heightAt(x, z) - world.editHeightAt(x, z);
 const heightAt = (x, z) => world.heightAt(x, z), SEATS = [...world.SEATS], trucks = [...world.trucks];
+// 동물 쉼터 6채 (pet-houses.js): 근처 고양이·강아지가 잘 때 들어가 잔다
+const petHouses = createPetHouses(THREE, scene, MAP, heightAt);
+petHouses.ready.catch((error) => console.error("Failed to load pet houses", error));
 /** 발밑 높이: 썰매를 탔으면 얼음 표면 (얼음은 물가 땅보다 낮다) */
 const standY = (x, z, sled) => (sled ? world.iceHeightAt(x, z) : heightAt(x, z));
 function rebuildWorld() {
@@ -892,11 +896,11 @@ function updateSnowBall(c, m, scoop, holdBall) {
 }
 const buildFood = await loadFoodSprites(THREE, MENU);
 const drinkSteam = createDrinkSteam(THREE);
-const [LONGHAIR_CATS, DOGS] = await Promise.all([loadLonghairCats(THREE), loadDogs(THREE)]);
+const [CAT_MODELS, DOGS] = await Promise.all([loadCats(THREE), loadDogs(THREE)]);
 /** 털색·무늬·장모를 조합한 고양이 SD 인형 (발 = 원점, +z 를 본다) */
 function buildCat(coat = "tabby") {
   const style = Object.hasOwn(CAT_COATS, coat) ? CAT_COATS[coat] : CAT_COATS.tabby;
-  if (LONGHAIR_CATS.has(coat)) return LONGHAIR_CATS.create(coat);
+  if (CAT_MODELS.has(coat)) return CAT_MODELS.create(coat);
   const root = new THREE.Group(), C = style.body, D = style.marking, W = style.bib;
   root.userData.coat = coat;
   const body = pivot(0, .2, 0, root);
@@ -1052,7 +1056,7 @@ function poseCat(c, dt, now) {
   // 애정 동작(A-3b)이 아직 없는 모델은 가장 가까운 기본 동작으로
   const action = catActionFor(c.action, (name) => (m.gltf ? m.clips.includes(name) : name in CAT_POSE));
   if (m.gltf) {
-    c.yaw = turn(c.yaw, yawOf(c.facing), dt * 10);
+    c.yaw = c.yawLock ?? turn(c.yaw, yawOf(c.facing), dt * 10);
     m.root.position.copy(c.pos); m.root.rotation.y = c.yaw;
     m.update(action, dt); return;
   }
@@ -1169,7 +1173,7 @@ function dropModel(model) {
 }
 function removeRemote(id) { const r = remotes.get(id); if (!r) return; if (r.model) dropModel(r.model); scene.remove(r.shadow); r.tag.remove(); r.bubble.remove(); remotes.delete(id); }
 function addAnimal(id, a) {
-  const c = { id, name: a.name, kind: a.kind, model: a.kind === "dog" ? DOGS.create(a.coat) : buildCat(a.coat), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
+  const c = { id, name: a.name, kind: a.kind, coat: a.coat, model: a.kind === "dog" ? DOGS.create(a.coat) : buildCat(a.coat), pos: new THREE.Vector3(a.x / 32, heightAt(a.x / 32, a.y / 32), a.y / 32), px: { x: a.x, y: a.y }, facing: toFacing(a.facing), yaw: 0, pp: { ...CP_SIT }, action: "sit", animT: 0, zzz: 0, shadow: makeShadow(0.7),
     buffer: new SnapshotBuffer((s) => s), shownFx: a.fxTick, shownTreat: a.treatTick, shownPet: a.petTick };
   scene.add(c.model.root); animals.set(id, c); return c;
 }
@@ -1257,7 +1261,7 @@ function attachRoom(room) {
   cb.onAdd("animals", (a, id) => {
     if (!mine()) return;
     const c = addAnimal(id, a);
-    const push = () => { const snap = { t: room.state.tick * TICK_MS, x: a.x, y: a.y, facing: toFacing(a.facing), action: toCatAction(a.action), fx: a.fx, fxTick: a.fxTick, treat: a.treat, feeder: a.feeder, treatTick: a.treatTick, petter: a.petter, petTick: a.petTick, seat: a.seat || "" }; net.lag.run(() => c.buffer.push(snap)); };
+    const push = () => { const snap = { t: room.state.tick * TICK_MS, x: a.x, y: a.y, facing: toFacing(a.facing), action: toCatAction(a.action), fx: a.fx, fxTick: a.fxTick, treat: a.treat, feeder: a.feeder, treatTick: a.treatTick, petter: a.petter, petTick: a.petTick, seat: a.seat || "", house: a.house || "" }; net.lag.run(() => c.buffer.push(snap)); };
     push(); cb.onChange(a, push);
   });
   cb.onRemove("animals", (_a, id) => net.lag.run(() => mine() && removeAnimal(id)));
@@ -1586,11 +1590,13 @@ function goSit(def, click) {
 }
 
 // ───────── 공원 동물: 행동은 서버, 화면은 보간해서 인형으로. 가까우면 쓰다듬고, 멀면 걸어간다 ─────────
-function animalNear(range) { let best = null, bd = range; for (const [id, a] of animals) { const d = Math.hypot(a.px.x - sim.cur.x, a.px.y - sim.cur.y); if (d <= bd) { bd = d; best = id; } } return best; }
+function animalNear(range) { let best = null, bd = range; for (const [id, a] of animals) { if (a.house) continue; const d = Math.hypot(a.px.x - sim.cur.x, a.px.y - sim.cur.y); if (d <= bd) { bd = d; best = id; } } return best; }
 function petNearby() { const id = animalNear(PET_RANGE_PX); if (id) send(MSG.pet, { animal: id }); }
 function petAnimal(id) {
   const a = animals.get(id); if (!a) return;
   closeHandMenu(); pending = null;
+  // 동물 쉼터 안에서 자는 중이면 깨우러 들어가지 않는다 (서버도 받지 않는다)
+  if (a.house) { popText("쿨쿨…", a.pos, 0.9); return; }
   if (Math.hypot(a.px.x - sim.cur.x, a.px.y - sim.cur.y) <= PET_RANGE_PX) { follower.cancel(); send(MSG.pet, { animal: id }); return; }
   if (sim.seated) return;
   if (walkTo(a.px)) pending = { kind: "animal", id };
@@ -2940,11 +2946,11 @@ function openPlayerMenu(nickname, x, y) {
 $("pmHide").onclick = () => { if (!menuNick) return; hidePlayer(menuNick); toast(t("player.hidden", { nickname: menuNick }), 3000); closePanels(); };
 function closePanels() { for (const id of ["channels", "settings", "playerMenu"]) $(id).classList.add("hidden"); clearInterval(channelTimer); }
 // ───────── 동물 도감: 쓰다듬어 준 친구가 계정마다 서버(animal_dex)에 남는다. 못 만난 친구는 그림자, 처음 쓰다듬으면 색이 돌아오며 들어온다 ─────────
-// 목록·순서는 지도의 animals 레이어 그대로. 그림은 그 동물 3D 인형을 앉혀서 한 장씩 찍어 둔다 (처음 필요할 때)
+// 목록·순서는 지도의 animals 레이어 그대로. 그림은 그 동물 3D 인형을 한 장씩 찍어 둔다 (처음 필요할 때)
 const DEX = (() => { try { return animalsFromTiled(MAP, "animals", TILE_SIZE); } catch { return []; } })();
 const dex = { met: new Set(), fresh: new Set(), pics: new Map(), newTimer: 0, love: new Map(), metAt: new Map(), seenAt: new Map(), favKnown: new Set(), today: new Map(), todayUntil: 0, info: null };
 const dexBreed = (a) => (a.kind === "dog" ? DOG_COATS : CAT_COATS)[a.coat]?.label ?? t(`dex.${a.kind}`);
-// 초상화: 앉은 인형을 앞쪽 비스듬히 위에서. 2배로 찍어 줄여서 가장자리를 부드럽게
+// 초상화: 앉기 클립이 있으면 앉히고, 없으면 선 인형을 앞쪽 비스듬히 위에서. 2배로 찍어 가장자리를 부드럽게
 const DEX_PIC = { px: 160, ss: 2, fov: 30, yaw: -0.55, tilt: 0.32, pad: 1.12 };
 const dexShot = (() => {
   const S = DEX_PIC.px * DEX_PIC.ss, sc = new THREE.Scene(), key = new THREE.DirectionalLight(0xfff4e6, 0.75);
@@ -2967,7 +2973,7 @@ function dexPicture(a) {
   let url = "";
   try {
     const R = dexShot, model = a.kind === "dog" ? DOGS.create(a.coat) : buildCat(a.coat);
-    const c = { model, pos: new THREE.Vector3(), facing: "down", yaw: 0, action: "sit", pp: { ...CP_SIT }, animT: 0 };
+    const c = { model, pos: new THREE.Vector3(), facing: "down", yaw: 0, action: model.gltf && !model.clips.includes("sit") ? "stand" : "sit", pp: { ...CP_SIT }, animT: 0 };
     poseCat(c, 1, 0); model.root.rotation.y = DEX_PIC.yaw; R.scene.add(model.root); model.root.updateMatrixWorld(true);
     const box = dexBounds(model.root), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
     const d = Math.max(size.x, size.y, size.z) * DEX_PIC.pad / (2 * Math.tan(DEX_PIC.fov * Math.PI / 360)) + size.z / 2;
@@ -3664,15 +3670,21 @@ function renderOthers(now, dt) {
   for (const a of animals.values()) {
     const s = at === null ? null : a.buffer.sample(at);
     if (s) {
-      a.px = { x: s.x, y: s.y }; a.facing = s.facing; a.seat = s.seat;
-      if (s.action !== a.action) { a.action = s.action; a.animT = 0; }
+      a.px = { x: s.x, y: s.y }; a.facing = s.facing; a.seat = s.seat; a.house = s.house; a.srvAction = s.action;
       if (s.fxTick > a.shownFx) { a.shownFx = s.fxTick; if ([...CAT_FX, ...DOG_FX].includes(s.fx)) catFx(a, s.fx); }
       if (s.treatTick > a.shownTreat) { a.shownTreat = s.treatTick; startTreat(a, s); }
       if (s.petTick > a.shownPet) { a.shownPet = s.petTick; startPet(a, s); }
     }
     // 벤치에 올라간 고양이(A-4b): 눈 덮인 좌판 높이로 폴짝 (천천히 오르내린다)
     a.lift = (a.lift ?? 0) + ((a.seat ? BENCH_TOP : 0) - (a.lift ?? 0)) * Math.min(1, dt * 10);
-    a.pos.set(a.px.x / 32, heightAt(a.px.x / 32, a.px.y / 32) + a.lift, a.px.y / 32); a.animT += dt;
+    a.pos.set(a.px.x / 32, heightAt(a.px.x / 32, a.px.y / 32) + a.lift, a.px.y / 32);
+    // 동물 쉼터: 걸어 들어가고 나오는 동안은 그 길과 걷기·폴짝, 안에서는 수면 자리에 누운 방향 그대로
+    const den = petHouses.place(a, a.house || "", dt);
+    if (den) a.pos.copy(den.pos);
+    a.yawLock = den ? den.yaw : undefined;
+    const act = den?.action ?? a.srvAction ?? a.action;
+    if (act !== a.action) { a.action = act; a.animT = 0; }
+    a.animT += dt;
     if (a.action === "sleep" && (a.zzz -= dt) <= 0) { a.zzz = 1.4; animalFeedback.emit(a.id, "sleep"); }
   }
   animalFeedback.update();

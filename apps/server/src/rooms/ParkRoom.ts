@@ -44,6 +44,7 @@ import type { ParkMap } from "../map";
 import { ParkState, PlayerState } from "../schema/ParkState";
 import { DogSystem } from "../systems/dogs";
 import { CatSystem } from "../systems/cats";
+import { PetHouseRooms } from "../systems/petHouses";
 import { EmoteSystem } from "../systems/emotes";
 import { HandsSystem } from "../systems/hands";
 import { RateLimiter } from "../systems/rateLimit";
@@ -268,8 +269,10 @@ export class ParkRoom extends Room<{ state: ParkState; client: ParkClient; metad
       return undefined;
     };
     const reunionOf = (sessionId: string, animal: string) => this.affection.isReunion(sessionId, animal);
-    this.cats = new CatSystem(this.state, this.map.animals, this.map.grid, (sessionId) => this.clients.get(sessionId)?.auth?.userId, levelOf, ownerOf, this.map.seats, reunionOf);
-    this.dogs = new DogSystem(this.state, this.map.animals, this.map.grid, levelOf, ownerOf, reunionOf);
+    // 동물 쉼터 방은 고양이·강아지가 함께 나눠 쓴다 (한 방에 한 마리)
+    const houses = new PetHouseRooms(this.map.petHouses ?? [], this.map.grid.tileSize);
+    this.cats = new CatSystem(this.state, this.map.animals, this.map.grid, (sessionId) => this.clients.get(sessionId)?.auth?.userId, levelOf, ownerOf, this.map.seats, reunionOf, houses);
+    this.dogs = new DogSystem(this.state, this.map.animals, this.map.grid, levelOf, ownerOf, reunionOf, houses);
     this.on(MSG.pet, (client, message) => {
       if (typeof message === "object" && message !== null) {
         const animal = (message as Record<string, unknown>).animal;

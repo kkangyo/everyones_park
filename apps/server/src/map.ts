@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { animalsFromTiled, collisionGridFromTiled, iceRaceFieldFromTiled, type IceRaceField, seatsFromTiled, sledGridFromTiled, sledRentalsFromTiled, snowPlayZoneFromTiled, snowTerrainFromTiled, truckPlacementsFromTiled, type AnimalPlacement, type CollisionGrid, type Seat, type SledRental, type SnowPlayZone, type SnowTerrain, type TruckPlacement, type Vec2 } from "@park/shared";
+import { animalsFromTiled, petHousesFromTiled, type PetHouse, collisionGridFromTiled, iceRaceFieldFromTiled, type IceRaceField, seatsFromTiled, sledGridFromTiled, sledRentalsFromTiled, snowPlayZoneFromTiled, snowTerrainFromTiled, truckPlacementsFromTiled, type AnimalPlacement, type CollisionGrid, type Seat, type SledRental, type SnowPlayZone, type SnowTerrain, type TruckPlacement, type Vec2 } from "@park/shared";
 import { config } from "./config";
 
 // 클라이언트(apps/client/src/sd/main.js · park3d/world.js)와 같은 파일·레이어 이름
@@ -29,6 +29,8 @@ export interface ParkMap {
   sledGrids: Map<string, CollisionGrid>;
   /** 얼음썰매 레이스 코스 (8-16~) */
   iceRace: IceRaceField;
+  /** 동물 쉼터 (pet-houses 레이어, scripts/add-pet-houses.ts) */
+  petHouses: PetHouse[];
 }
 
 interface TiledMap {
@@ -65,5 +67,6 @@ export function loadParkMap(): ParkMap {
     sledRentals,
     sledGrids: new Map(sledRentals.map((r) => [r.id, sledGridFromTiled(raw, r)])),
     iceRace: iceRaceFieldFromTiled(raw),
+    petHouses: petHousesFromTiled(raw),
   };
 }

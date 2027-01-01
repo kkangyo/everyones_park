@@ -96,10 +96,13 @@ function solveLeg(pose, leg, [sole, z, tilt]) {
     hinge(pose, leg.u, (w) => sub(w.get(leg.m).p, w.get(leg.u).p), () => [0, ey, ez]);
     hinge(pose, leg.m, (w) => sub(w.get(leg.l).p, w.get(leg.m).p), (w) => sub(T, w.get(leg.m).p));
     hinge(pose, leg.l, (w) => sub(w.get(leg.n).p, w.get(leg.l).p), () => [0, -Math.cos(tilt), Math.sin(tilt)]);
-    y += FLOOR + sole - lowestToe(fk(pose), leg);
+    y += FLOOR + sole - (tilt < -Math.PI / 2 ? lowestSole(fk(pose), leg) : lowestToe(fk(pose), leg));
   }
 }
 const lowestToe = (w, leg) => Math.min(...leg.toes.map((b) => w.get(b).p[1]));
+/** 발을 뒤로 꺾어 접으면(식빵 앞발, tilt < -π/2) 발끝보다 손목이 낮다. 손목 관절은 살 두께(WRIST_R)만큼 아래가 바닥에 닿는다 */
+const WRIST_R = Number(process.env.WRIST_R ?? 0.04);
+const lowestSole = (w, leg) => Math.min(lowestToe(w, leg), w.get(leg.l).p[1] - WRIST_R);
 
 // ───────── 자세 정의 ─────────
 // spec: body{pitch(+ = 앞이 숙임) roll yaw y z}(엉덩이 기준), back[20,19,18] 등 굽힘, neck(목 숙임) neckYaw, head[숙임, 돌림, 갸웃], jaw, ears[뒤로, 바깥으로],
@@ -124,7 +127,14 @@ function build(spec) {
   const [back, out] = spec.ears;
   p.q.set(B(54), rot(-back, 0, -out)); p.q.set(B(60), rot(-back, 0, out));
   const tl = spec.tail;
-  [27, 26, 25, 24, 23, 22].forEach((i, k) => p.q.set(B(i), rot(k === 0 ? tl.lift : tl.curl, k === 0 ? tl.sway : tl.swayCurl, 0)));
+  const TAIL = [27, 26, 25, 24, 23, 22];
+  TAIL.forEach((i, k) => p.q.set(B(i), rot(k === 0 ? tl.lift : tl.curl, k === 0 ? tl.sway : tl.swayCurl, 0)));
+  // 앉아서 꼬리를 바닥에 감을 때 흔들림(swayCurl)으로 꼬리 끝이 바닥 밑으로 10cm 까지 들어가던 것: 꼬리 관절이 바닥(+살 두께) 아래면 뿌리를 조금씩 든다
+  for (let lift = tl.lift, n = 0; n < 30; n++) {
+    const w = fk(p), low = Math.min(...TAIL.map((i) => w.get(B(i)).p[1]));
+    if (low >= FLOOR + TAIL_R) break;
+    lift += 0.03; p.q.set(B(27), rot(lift, tl.sway, 0));
+  }
   for (const [key, leg] of Object.entries(LEGS)) solveLeg(p, leg, spec.legs[key]);
   // 다리가 닿지 않을 만큼 몸이 높으면 가장 낮은 발이 땅에 닿게 내린다
   if (spec.snap) { const w = fk(p), low = Math.min(...Object.values(LEGS).map((leg) => lowestToe(w, leg))); if (low > FLOOR + 1e-3) p.rootT = add(p.rootT, [0, FLOOR - low, 0]); }
@@ -153,6 +163,10 @@ const SIT = pose({
   tail: { lift: -1.25, curl: -0.12, sway: 0.9, swayCurl: 0.32 },
   legs: { FR: [0, 0.25, 0], FL: [0, 0.27, 0], BR: [0, -0.42, 1.45], BL: [0, -0.42, 1.45] }, snap: false,
 });
+// 기지개에서 가슴을 낮출 때 어깨·팔꿈치가 바닥을 3cm 뚫던 것을 몸을 올려 막는 높이 (2027-01-01 여러 시점 렌더·정점 측정으로 맞춤)
+const STRETCH_UP = Number(process.env.STRETCH_UP ?? 0.04);
+/** 꼬리 관절에서 꼬리 살 아래까지 (원본 단위) */
+const TAIL_R = Number(process.env.TAIL_R ?? 0.03);
 // 식빵: 배를 땅에 붙이고 앞발은 손목을 뒤로 꺾어(-2.4) 가슴 밑으로 접어 넣는다 (앞발이 가슴 앞으로 나와 보이지 않게).
 // 고개는 하늘을 보지 않고 앞을 보게 살짝 숙인다. 앞발을 더 뒤(z 0.45 이하)로 당기면 팔꿈치가 등 위로 솟는다
 const LOAF = pose({
@@ -190,7 +204,7 @@ const CLIPS = {
     legs: { ...SIT.legs, FR: [0.8 + lick * 0.02, 0.58, 2.6] } }; }],
   // 기지개: 앞다리를 쭉 뻗고 가슴을 낮추고 엉덩이를 든다
   stretch: [2.8, (t) => { const k = smooth(Math.min(1, Math.sin(t * Math.PI) * 1.6)); return pose({
-    body: { pitch: 0.32 * k, y: -0.03 * k }, back: [0.08 * k, 0.05 * k, -0.15 * k], neck: NECK - 0.85 * k, head: [HEAD - 0.4 * k, 0, 0], jaw: 0.35 * Math.max(0, Math.sin(t * TAU * 1.5)) * k,
+    body: { pitch: 0.32 * k, y: (STRETCH_UP - 0.03) * k }, back: [0.08 * k, 0.05 * k, -0.15 * k], neck: NECK - 0.85 * k, head: [HEAD - 0.4 * k, 0, 0], jaw: 0.35 * Math.max(0, Math.sin(t * TAU * 1.5)) * k,
     legs: { FR: [0, 0.44 + 0.32 * k, -0.2 - 1.2 * k], FL: [0, 0.5 + 0.32 * k, -0.2 - 1.2 * k] }, tail: { lift: 0.25 * k, curl: -0.08 * k } }); }],
   meow: [1.2, (t) => { const m = Math.max(0, Math.sin(t * TAU * 1.5)); return { ...SIT, neck: 0.3, head: [-0.2, 0, 0], jaw: 0.5 * m }; }],
   hop: [0.42, (t) => { const air = Math.sin(t * Math.PI), tuck = Math.sin(t * TAU); return pose({

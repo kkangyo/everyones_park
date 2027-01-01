@@ -1,11 +1,12 @@
-import { DOG_BEHAVIOR as B, FAVORITE_TREAT, FEED_FOLLOW, FOLLOW_BY_LEVEL, favoriteTreat, PET_RANGE_PX, TICK_RATE, TICK_SEC, facingToward, findPath, tileCenter, tileOf, isBlockedTile, type AnimalPlacement, type CollisionGrid, type DogAction, type Facing, type Vec2 } from "@park/shared";
+import { DOG_BEHAVIOR as B, FAVORITE_TREAT, FEED_FOLLOW, FOLLOW_BY_LEVEL, favoriteTreat, PET_RANGE_PX, TICK_RATE, TICK_SEC, facingToward, findPath, petHouseSize, petHouseToMap, tileCenter, tileOf, isBlockedTile, type AnimalPlacement, type CollisionGrid, type DogAction, type Facing, type PetHouseRoom, type Vec2 } from "@park/shared";
 import { blockedAhead, claimSpot, crowded, shouldStepAside } from "./animalSpots";
+import type { PetHouseRooms } from "./petHouses";
 import { AnimalState, type ParkState } from "../schema/ParkState";
 
 const sec = (n: number) => Math.round(n * TICK_RATE);
 const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
-type Mode = "rest" | "wander" | "approach" | "follow" | "paw" | "petted" | "sniffDog" | "bark" | "bow" | "play" | "cat" | "flee" | "cuddleApproach" | "cuddle";
+type Mode = "den" | "rest" | "wander" | "approach" | "follow" | "paw" | "petted" | "sniffDog" | "bark" | "bow" | "play" | "cat" | "flee" | "cuddleApproach" | "cuddle";
 interface Dog {
   place: AnimalPlacement; state: AnimalState; mode: Mode; until: number; path: Vec2[]; speed: number;
   focus?: string; partner?: Dog; cat?: AnimalState; nextSocial: number; nextMeet: number; nextPath: number; socialUntil: number;
@@ -23,6 +24,10 @@ interface Dog {
   greeted: Map<string, number>;
   /** 주인(A-4b)이 썰매를 타기 전 마지막으로 걷던 자리. 썰매를 타는 동안 여기서 기다린다 */
   ownerSeen?: Vec2;
+  /** 동물 쉼터: 예약한 방(문 앞까지 걷는 동안 mode "den"), 안에 들어갔는지, 안에서 잘 초 */
+  den?: { room: PetHouseRoom; inside: boolean; sleepSec: number };
+  /** 쉼터에서 이 사람 때문에 깼다: 나오자마자 기지개 없이 반기러 달려간다 */
+  denCall?: string;
 }
 
 /**
@@ -31,6 +36,10 @@ interface Dog {
  */
 /** 곁에서 자다 깰 때 기지개 켜는 초 */
 const WAKE_SEC = 1.6;
+/** 동물 쉼터에서 깨어 문 앞으로 걸어 나오는 초 (그다음 기지개) · 잘 때 근처 쉼터에 들어가는 확률 (너무 자주 숨으면 사람들이 못 만난다) */
+const DEN_EXIT_SEC = 2.4, DEN_CHANCE = 0.5;
+/** 쉼터에서 자다가도 이 애정도(♥) 이상인 사람이 알아보는 거리 안에 오면 깨어 나와 달려간다 (같은 사람은 DEN_WAKE_AGAIN_SEC 마다) */
+const DEN_WAKE_LEVEL = 3, DEN_WAKE_AGAIN_SEC = 60;
 const LEVEL_FOLLOW_SEC = [12, 12, 25, 25, 60, 180] as const;
 const levelNotice = (lv: number) => lv >= 3 ? 400 : B.notice;
 /** 애정도가 높을수록 멀리까지 따라온다 (FOLLOW_BY_LEVEL.dog) */
@@ -48,6 +57,8 @@ export class DogSystem {
     private ownerOf: (animalId: string) => string | undefined = () => undefined,
     /** sessionId, 동물 id → 오랜만에 다시 만나는 중 (A-5c, 첫 인사가 커진다) */
     private reunionOf: (sessionId: string, animalId: string) => boolean = () => false,
+    /** 동물 쉼터 방 (고양이와 함께 예약). 없으면 늘 밖에서 잔다 */
+    private houses?: PetHouseRooms,
   ) {
     for (const place of placements.filter(p => p.kind === "dog")) {
       const home = this.openNear(place.home, 0) ?? this.openNear(place.home, 32);
@@ -63,7 +74,7 @@ export class DogSystem {
   untilOf(id: string): number { return this.dogs.find(d => d.place.id === id)?.until ?? 0; }
   pet(id: string, animalId: unknown): boolean {
     const p = this.state.players.get(id), d = this.dogs.find(d => d.place.id === animalId);
-    if (!p || !d || gap(p, d.state) > PET_RANGE_PX + 14 || d.mode === "flee" || !this.clear(d.state, p)) return false;
+    if (!p || !d || d.den?.inside || gap(p, d.state) > PET_RANGE_PX + 14 || d.mode === "flee" || !this.clear(d.state, p)) return false;
     this.release(d); d.cat = undefined; d.focus = id; d.socialUntil = Math.max(this.now + sec(LEVEL_FOLLOW_SEC[this.level(d, id)] ?? 12), this.fedUntil(d, id));
     // ♥4 부터는 가끔 등으로 누워 배를 보인다
     this.set(d, "petted", this.level(d, id) >= 4 && Math.random() < .35 ? "belly" : "petted", 4); this.fx(d, "heart");
@@ -73,7 +84,7 @@ export class DogSystem {
   /** A treat wakes the dog, which waits for the piece, eats it off the ground, then follows the giver for a while. */
   feed(id: string, animalId: unknown, item: string): boolean {
     const p = this.state.players.get(id), d = this.dogs.find(d => d.place.id === animalId);
-    if (!p || !d || gap(p, d.state) > PET_RANGE_PX + 14 || d.mode === "flee" || !this.clear(d.state, p)) return false;
+    if (!p || !d || d.den?.inside || gap(p, d.state) > PET_RANGE_PX + 14 || d.mode === "flee" || !this.clear(d.state, p)) return false;
     const from = Math.max(this.now, this.fedUntil(d, id));
     // 좋아하는 간식(A-5b)이면 더 오래 따라다닌다
     const fav = item === favoriteTreat(d.place.id);
@@ -99,6 +110,15 @@ export class DogSystem {
   tick(tick: number): void {
     this.now = tick;
     for (const d of this.dogs) {
+      // 동물 쉼터: 안에서는 깰 때까지 잔다. 문 앞에 닿으면 들어가고, 가다가 다른 일을 하게 되면 예약을 놓는다
+      if (d.den) {
+        if (d.den.inside) { this.inDen(d); continue; }
+        if (d.mode !== "den") this.leaveDen(d);
+        else if (!d.path.length) {
+          if (gap(d.state, d.den.room.front) <= 12) this.enterDen(d); else { this.leaveDen(d); this.finish(d); }
+          continue;
+        }
+      }
       if (d.mode === "flee") { this.move(d); if (tick >= d.until || !d.path.length) this.finish(d); continue; }
       // After a scare a fed dog goes back to the person who fed it.
       if (!d.focus && d.fedBy && this.fedUntil(d, d.fedBy) > tick) { d.focus = d.fedBy; d.socialUntil = d.fedUntil; d.mode = "follow"; d.nextPath = 0; }
@@ -208,7 +228,7 @@ export class DogSystem {
       for (const [a,b] of [[d,other],[other,d]]) { this.set(a!, "sniffDog", "sniff", 4); a!.partner = b; }
       return;
     }
-    const cat = [...this.state.animals.values()].find(c => c.kind === "cat" && c.action !== "sleep" && gap(c,d.state) < B.meet && this.clear(d.state,c));
+    const cat = [...this.state.animals.values()].find(c => c.kind === "cat" && !c.house && c.action !== "sleep" && gap(c,d.state) < B.meet && this.clear(d.state,c));
     if (cat) { this.set(d,"cat","sniff",6); d.cat = cat; d.nextPath = 0; this.fx(d,"curious"); }
   }
   private pair(d: Dog): void {
@@ -245,6 +265,9 @@ export class DogSystem {
     }
   }
   private decide(d: Dog): void {
+    // 쉼터에서 친한 사람 때문에 깨어 나왔으면 기지개 없이 곧장 반기러 간다
+    const call = d.denCall; d.denCall = undefined;
+    if (call && this.state.players.has(call)) { this.greet(d, call); return; }
     if (d.state.action === "sleep") { this.set(d,"rest","stretch",2); return; }
     if (gap(d.state,d.place.home) > d.place.roamPx * .85) {
       this.set(d,"wander","walk",15); if(this.go(d,d.place.home,B.walk,true)) return;
@@ -254,8 +277,9 @@ export class DogSystem {
     else if (n < .56) this.set(d,"rest","sit",rand(5,10));
     else if (n < .7) this.set(d,"rest","curl",rand(6,12));
     else if (n < .88) {
-      const c=[...this.state.animals.values()].find(c=>c.kind==="cat" && c.action==="sleep" && gap(c,d.state)<200 && this.clear(d.state,c));
-      this.set(d,c ? "cuddleApproach" : "rest",c ? "walk" : "sleep",c ? 16 : rand(20,35)); d.cat=c; d.nextPath=0;
+      const c=[...this.state.animals.values()].find(c=>c.kind==="cat" && !c.house && c.action==="sleep" && gap(c,d.state)<200 && this.clear(d.state,c));
+      if (!c) return this.sleepSomewhere(d, rand(20,35));
+      this.set(d,"cuddleApproach","walk",16); d.cat=c; d.nextPath=0;
     } else if (n < .94) {
       const alone = ![...this.state.players.values()].some(p=>gap(p,d.state)<80)
         && !this.dogs.some(other=>other!==d && gap(other.state,d.state)<B.meet);
@@ -263,6 +287,48 @@ export class DogSystem {
       this.set(d,"rest","bark",howl ? 3 : 1.2); this.fx(d,howl ? "howl" : "bark");
     }
     else this.set(d,"rest","stand",rand(3,6));
+  }
+  // ---- 동물 쉼터 (shared petHouses): 근처 빈 방 예약 → 문 앞까지 걷기 → 안에서 잠 → 깨면 문 앞으로 나와 기지개 ----
+  /** 잘 때: 근처에 빈 쉼터 방이 있으면 거기 가서 자고, 없으면 그 자리에서 잔다 */
+  private sleepSomewhere(d: Dog, seconds: number): void {
+    const room = Math.random() < DEN_CHANCE ? this.houses?.reserve(d.place.id, "dog", d.place.coat, d.state, d.place.home, d.place.roamPx) : undefined;
+    if (room) {
+      this.set(d, "den", "walk", 30);
+      if (this.go(d, room.front, B.walk)) { d.den = { room, inside: false, sleepSec: seconds }; return; }
+      this.houses!.release(d.place.id);
+    }
+    this.set(d, "rest", "sleep", seconds);
+  }
+  private enterDen(d: Dog): void {
+    const den = d.den!, spot = den.room.room.sleep[petHouseSize("dog", d.place.coat)];
+    if (!spot) { this.leaveDen(d); return this.set(d, "rest", "sleep", den.sleepSec); }
+    den.inside = true;
+    this.set(d, "rest", "sleep", den.sleepSec);
+    const at = petHouseToMap(den.room.house, spot.at[0], spot.at[2], this.grid.tileSize);
+    Object.assign(d.state, { x: at.x, y: at.y, house: den.room.key, facing: den.room.house.front });
+  }
+  /** 쉼터 안: 다 자거나, 주인이 들어왔거나, 친한 사람(♥3 이상)·오랜만에 다시 만나는 사람(A-5c)이 근처에 오면 깨어 나온다 */
+  private inDen(d: Dog): void {
+    const owner = this.ownerOf(d.place.id);
+    let wake = this.now >= d.until || (!!owner && this.state.players.has(owner));
+    if (!wake && this.now % sec(1) === 0) {
+      const friend = [...this.state.players].filter(([id, p]) => {
+        const lv = this.level(d, id), last = d.greeted.get(id);
+        const fresh = last === undefined || this.now - last >= sec(DEN_WAKE_AGAIN_SEC);
+        return gap(p, d.state) < levelNotice(lv) && fresh && (lv >= DEN_WAKE_LEVEL || (!d.greeted.has(id) && this.reunionOf(id, d.place.id)));
+      }).sort((a, b) => this.level(d, b[0]) - this.level(d, a[0]) || gap(a[1], d.state) - gap(b[1], d.state))[0];
+      if (friend) { wake = true; d.denCall = friend[0]; this.fx(d, "bark"); }
+    }
+    if (wake) this.leaveDen(d);
+  }
+  /** 예약을 놓는다. 안에 있었으면 문 앞으로 나와(그동안 자는 자세) 기지개를 켠다 */
+  private leaveDen(d: Dog): void {
+    const den = d.den;
+    d.den = undefined;
+    this.houses?.release(d.place.id);
+    if (!den?.inside) return;
+    Object.assign(d.state, { x: den.room.front.x, y: den.room.front.y, house: "", facing: den.room.house.front });
+    this.set(d, "rest", "sleep", DEN_EXIT_SEC);
   }
   /** 주인이 썰매를 타는 동안: 마지막으로 걷던 자리로 달려가 턱 괴고 엎드리거나 앉아서 기다린다 */
   private waitForOwner(d: Dog): void {

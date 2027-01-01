@@ -1,0 +1,1896 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "id": "01-woodland-cabin",
+      "label": "숲속 오두막",
+      "source": "Meshy 7.1 / image-to-3d",
+      "reference": "../meshy-pet-houses-winter/01-woodland-cabin-winter.png",
+      "asset": "/models/pet-house-winter-woodland-cabin.glb",
+      "lod1": "/models/pet-house-winter-woodland-cabin-lod1.glb",
+      "unit": "meter",
+      "forward": "+Z",
+      "origin": "base-center",
+      "bounds": {
+        "min": [
+          -1.2999999523162842,
+          0.0010776616400107741,
+          -1.3691843748092651
+        ],
+        "max": [
+          1.2999999523162842,
+          2.9977221488952637,
+          1.3691843748092651
+        ]
+      },
+      "rooms": [
+        {
+          "id": "main",
+          "species": [
+            "cat",
+            "dog"
+          ],
+          "anchors": {
+            "approach": [
+              0,
+              0,
+              2.0192
+            ],
+            "deck": [
+              0,
+              0.5278,
+              1.4192
+            ],
+            "entry": [
+              0,
+              0.5278,
+              0.76
+            ],
+            "sleep": [
+              0,
+              0.5318248359586684,
+              0
+            ],
+            "staging": [
+              0,
+              0.5318,
+              0.3
+            ]
+          },
+          "floorY": 0.5198,
+          "ceilingY": 2.6048,
+          "innerWalls": {
+            "left": -1.0124,
+            "right": 0.8765,
+            "back": -1.1488
+          },
+          "measuredClearance": {
+            "width": 1.889,
+            "height": 2.085,
+            "depth": 1.909
+          },
+          "traversal": "hop-onto-deck-then-walk",
+          "frontRayReachesRear": true,
+          "sleepingYaw": 1.5707963267948966,
+          "capacity": 1,
+          "route": [],
+          "profiles": [
+            {
+              "id": "cat",
+              "asset": "/models/cat-mackerel-tabby.glb",
+              "scale": 1.1,
+              "sleepAnchor": [
+                0,
+                0.5318248359586684,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.06103762921575553,
+                3.7678872633062355e-8,
+                -0.08220181692817904
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.4670748234915647,
+                  0.5648248359586684,
+                  -0.2600753842034014
+                ],
+                "max": [
+                  0.4670748234915647,
+                  0.9310913561661512,
+                  0.2600753842034014
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0,
+                0.5318,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.35531681684405864,
+                  0.7315373039997027,
+                  0.9562959320433078
+                ],
+                "sleeping": [
+                  0.5001507684068027,
+                  0.3862665202074828,
+                  0.9141496469831294
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "small-dog",
+              "asset": "/models/dog-shiba.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0,
+                0.5318248359586684,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04421036957255434,
+                0.0005456350660327791,
+                0.051350207629464795
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.3099090723112048,
+                  0.5648248359586684,
+                  -0.3691076556644027
+                ],
+                "max": [
+                  0.3099090723112048,
+                  1.0938222936577744,
+                  0.3691076556644027
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0,
+                0.5318,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.4464977739909451,
+                  0.8111314144656598,
+                  0.8395201909001835
+                ],
+                "sleeping": [
+                  0.7182153113288053,
+                  0.5489974576991062,
+                  0.5998181446224096
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "dog",
+              "asset": "/models/dog-retriever.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0,
+                0.5318248359586684,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04248473402307046,
+                0.027944838205575417,
+                0.01896011321420876
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.3249401251860929,
+                  0.5648248359586684,
+                  -0.45243433884570994
+                ],
+                "max": [
+                  0.3249401251860929,
+                  1.0087528716237917,
+                  0.45243433884570994
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0,
+                0.5318,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.6393801431847729,
+                  0.7203800692636382,
+                  1.0345773156710616
+                ],
+                "sleeping": [
+                  0.8848686776914199,
+                  0.4639280356651235,
+                  0.6298802503721858
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            }
+          ],
+          "routePlan": {
+            "status": "animation-integration-required",
+            "steps": [
+              "reserve-room",
+              "approach",
+              "hop-onto-deck-and-over-sill",
+              "walk-to-profile-staging",
+              "turn-and-curl",
+              "sleep"
+            ],
+            "note": "Only entrance corridor and sleeping volume are collision-verified. Jump arcs and pose transitions need runtime tests."
+          }
+        }
+      ],
+      "collision": {
+        "type": "triangle-mesh",
+        "asset": "/models/pet-house-winter-woodland-cabin-collision.glb",
+        "description": "Static concave triangle collision; do not replace with a single convex hull or whole-house box."
+      },
+      "occupancy": {
+        "perRoom": 1,
+        "reserveBeforeApproach": true,
+        "releaseAfterExit": true
+      },
+      "animation": {
+        "enter": "walk",
+        "elevatedEntry": "hop",
+        "settle": [
+          "sit",
+          "curl",
+          "sleep"
+        ],
+        "exit": [
+          "stretch",
+          "walk"
+        ],
+        "note": "Anchors are prepared. Park AI reservation and enter/sleep/exit state transitions are not installed."
+      },
+      "needsUpperRouteCalibration": false,
+      "optimization": {
+        "before": {
+          "bytes": 8632608,
+          "triangles": 38920
+        },
+        "after": {
+          "bytes": 763364,
+          "triangles": 31190
+        },
+        "lod1": {
+          "bytes": 578436,
+          "triangles": 25224
+        },
+        "collision": {
+          "bytes": 95144,
+          "triangles": 9088
+        },
+        "texture": "1024 WebP quality 91 / LOD1 512 WebP",
+        "geometry": "meshopt, 16-bit position",
+        "comparison": [
+          {
+            "room": "main",
+            "floorDelta": 0,
+            "frontRay": true,
+            "originalFrontRay": true
+          }
+        ]
+      },
+      "validation": {
+        "status": "entrance-and-sleep-volume-verified",
+        "profiles": 3,
+        "method": "Conservative animated-pose AABBs against actual mesh triangles; 33 entrance corridor samples at interior floor elevation after a deck/sill hop; .055m foot contact tolerance. Sleep AABBs checked separately. Settling transitions and upper jump route remain unvalidated.",
+        "limitations": [
+          "No exact guarantee of unseen rear surfaces from a single image.",
+          "Jump arcs, turn/curl blends, room reservation, wake and exit are not installed in park AI."
+        ]
+      }
+    },
+    {
+      "id": "02-mushroom-house",
+      "label": "버섯 하우스",
+      "source": "Meshy 7.1 / image-to-3d",
+      "reference": "../meshy-pet-houses-winter/02-mushroom-house-winter.png",
+      "asset": "/models/pet-house-winter-mushroom-house.glb",
+      "lod1": "/models/pet-house-winter-mushroom-house-lod1.glb",
+      "unit": "meter",
+      "forward": "+Z",
+      "origin": "base-center",
+      "bounds": {
+        "min": [
+          -1.5499999523162842,
+          0.000016090796634671278,
+          -1.5551369190216064
+        ],
+        "max": [
+          1.5499999523162842,
+          2.9339842796325684,
+          1.5551369190216064
+        ]
+      },
+      "rooms": [
+        {
+          "id": "main",
+          "species": [
+            "cat",
+            "small-dog"
+          ],
+          "anchors": {
+            "approach": [
+              0.2,
+              0,
+              2.2051
+            ],
+            "deck": [
+              0.2,
+              0.503,
+              1.6051
+            ],
+            "entry": [
+              0.2,
+              0.503,
+              1.12
+            ],
+            "sleep": [
+              0.2,
+              0.5069742108502067,
+              0.62
+            ],
+            "staging": [
+              0.2,
+              0.507,
+              0.9199999999999999
+            ]
+          },
+          "floorY": 0.495,
+          "ceilingY": 1.4783,
+          "innerWalls": {
+            "left": -0.3712,
+            "right": 0.6972,
+            "back": 0.1424
+          },
+          "measuredClearance": {
+            "width": 1.068,
+            "height": 0.983,
+            "depth": 0.978
+          },
+          "traversal": "hop-onto-deck-then-walk",
+          "frontRayReachesRear": true,
+          "sleepingYaw": 1.5707963267948966,
+          "capacity": 1,
+          "route": [],
+          "profiles": [
+            {
+              "id": "cat",
+              "asset": "/models/cat-mackerel-tabby.glb",
+              "scale": 1.1,
+              "sleepAnchor": [
+                0.2,
+                0.5069742108502067,
+                0.62
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.06103762921575553,
+                3.7678872633062355e-8,
+                -0.08220181692817904
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.2670748234915647,
+                  0.5399742108502067,
+                  0.35992461579659857
+                ],
+                "max": [
+                  0.6670748234915647,
+                  0.9062407310576895,
+                  0.8800753842034015
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.2,
+                0.507,
+                0.9199999999999999
+              ],
+              "envelope": {
+                "walking": [
+                  0.35531681684405864,
+                  0.7315373039997027,
+                  0.9562959320433078
+                ],
+                "sleeping": [
+                  0.5001507684068027,
+                  0.3862665202074828,
+                  0.9141496469831294
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "small-dog",
+              "asset": "/models/dog-shiba.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0.2,
+                0.5029968317414901,
+                0.6799999999999999
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04421036957255434,
+                0.0005456350660327791,
+                0.051350207629464795
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.10990907231120477,
+                  0.5359968317414902,
+                  0.31089234433559726
+                ],
+                "max": [
+                  0.5099090723112047,
+                  1.0649942894405964,
+                  1.0491076556644026
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.2,
+                0.507,
+                0.98
+              ],
+              "envelope": {
+                "walking": [
+                  0.4464977739909451,
+                  0.8111314144656598,
+                  0.8395201909001835
+                ],
+                "sleeping": [
+                  0.7182153113288053,
+                  0.5489974576991062,
+                  0.5998181446224096
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            }
+          ],
+          "routePlan": {
+            "status": "animation-integration-required",
+            "steps": [
+              "reserve-room",
+              "approach",
+              "hop-onto-deck-and-over-sill",
+              "walk-to-profile-staging",
+              "turn-and-curl",
+              "sleep"
+            ],
+            "note": "Only entrance corridor and sleeping volume are collision-verified. Jump arcs and pose transitions need runtime tests."
+          }
+        }
+      ],
+      "collision": {
+        "type": "triangle-mesh",
+        "asset": "/models/pet-house-winter-mushroom-house-collision.glb",
+        "description": "Static concave triangle collision; do not replace with a single convex hull or whole-house box."
+      },
+      "occupancy": {
+        "perRoom": 1,
+        "reserveBeforeApproach": true,
+        "releaseAfterExit": true
+      },
+      "animation": {
+        "enter": "walk",
+        "elevatedEntry": "hop",
+        "settle": [
+          "sit",
+          "curl",
+          "sleep"
+        ],
+        "exit": [
+          "stretch",
+          "walk"
+        ],
+        "note": "Anchors are prepared. Park AI reservation and enter/sleep/exit state transitions are not installed."
+      },
+      "needsUpperRouteCalibration": false,
+      "optimization": {
+        "before": {
+          "bytes": 7673312,
+          "triangles": 40000
+        },
+        "after": {
+          "bytes": 396092,
+          "triangles": 24000
+        },
+        "lod1": {
+          "bytes": 166016,
+          "triangles": 9898
+        },
+        "collision": {
+          "bytes": 71676,
+          "triangles": 6816
+        },
+        "texture": "1024 WebP quality 91 / LOD1 512 WebP",
+        "geometry": "meshopt, 16-bit position",
+        "comparison": [
+          {
+            "room": "main",
+            "floorDelta": 0,
+            "frontRay": true,
+            "originalFrontRay": true
+          }
+        ]
+      },
+      "validation": {
+        "status": "entrance-and-sleep-volume-verified",
+        "profiles": 2,
+        "method": "Conservative animated-pose AABBs against actual mesh triangles; 33 entrance corridor samples at interior floor elevation after a deck/sill hop; .055m foot contact tolerance. Sleep AABBs checked separately. Settling transitions and upper jump route remain unvalidated.",
+        "limitations": [
+          "No exact guarantee of unseen rear surfaces from a single image.",
+          "Jump arcs, turn/curl blends, room reservation, wake and exit are not installed in park AI."
+        ]
+      }
+    },
+    {
+      "id": "03-pebble-house",
+      "label": "조약돌 하우스",
+      "source": "Meshy 7.1 / image-to-3d",
+      "reference": "../meshy-pet-houses-winter/03-pebble-house-winter.png",
+      "asset": "/models/pet-house-winter-pebble-house.glb",
+      "lod1": "/models/pet-house-winter-pebble-house-lod1.glb",
+      "unit": "meter",
+      "forward": "+Z",
+      "origin": "base-center",
+      "bounds": {
+        "min": [
+          -1.399999976158142,
+          0.00018635921878740191,
+          -1.048323631286621
+        ],
+        "max": [
+          1.399999976158142,
+          2.537236213684082,
+          1.048323631286621
+        ]
+      },
+      "rooms": [
+        {
+          "id": "main",
+          "species": [
+            "cat",
+            "dog"
+          ],
+          "anchors": {
+            "approach": [
+              0,
+              0,
+              1.6983
+            ],
+            "deck": [
+              0,
+              0.8309,
+              1.0983
+            ],
+            "entry": [
+              0,
+              0.8309,
+              0.78
+            ],
+            "sleep": [
+              0,
+              0.8349436818594538,
+              0.24
+            ],
+            "staging": [
+              0,
+              0.8349,
+              0.54
+            ]
+          },
+          "floorY": 0.8229,
+          "ceilingY": 1.7812,
+          "innerWalls": {
+            "left": -0.9659,
+            "right": 0.7344,
+            "back": -0.4284
+          },
+          "measuredClearance": {
+            "width": 1.7,
+            "height": 0.958,
+            "depth": 1.208
+          },
+          "traversal": "hop-onto-deck-then-walk",
+          "frontRayReachesRear": true,
+          "sleepingYaw": 1.5707963267948966,
+          "capacity": 1,
+          "route": [],
+          "profiles": [
+            {
+              "id": "cat",
+              "asset": "/models/cat-mackerel-tabby.glb",
+              "scale": 1.1,
+              "sleepAnchor": [
+                0,
+                0.8349436818594538,
+                0.24
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.06103762921575553,
+                3.7678872633062355e-8,
+                -0.08220181692817904
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.4670748234915647,
+                  0.8679436818594538,
+                  -0.02007538420340143
+                ],
+                "max": [
+                  0.4670748234915647,
+                  1.2342102020669365,
+                  0.5000753842034014
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0,
+                0.8349,
+                0.54
+              ],
+              "envelope": {
+                "walking": [
+                  0.35531681684405864,
+                  0.7315373039997027,
+                  0.9562959320433078
+                ],
+                "sleeping": [
+                  0.5001507684068027,
+                  0.3862665202074828,
+                  0.9141496469831294
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "small-dog",
+              "asset": "/models/dog-shiba.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0,
+                0.8349436818594538,
+                0.24
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04421036957255434,
+                0.0005456350660327791,
+                0.051350207629464795
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.3099090723112048,
+                  0.8679436818594538,
+                  -0.1291076556644027
+                ],
+                "max": [
+                  0.3099090723112048,
+                  1.3969411395585598,
+                  0.6091076556644026
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0,
+                0.8349,
+                0.54
+              ],
+              "envelope": {
+                "walking": [
+                  0.4464977739909451,
+                  0.8111314144656598,
+                  0.8395201909001835
+                ],
+                "sleeping": [
+                  0.7182153113288053,
+                  0.5489974576991062,
+                  0.5998181446224096
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "dog",
+              "asset": "/models/dog-retriever.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0,
+                0.8349436818594538,
+                0.24
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04248473402307046,
+                0.027944838205575417,
+                0.01896011321420876
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.3249401251860929,
+                  0.8679436818594538,
+                  -0.21243433884570995
+                ],
+                "max": [
+                  0.3249401251860929,
+                  1.311871717524577,
+                  0.6924343388457099
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0,
+                0.8349,
+                0.54
+              ],
+              "envelope": {
+                "walking": [
+                  0.6393801431847729,
+                  0.7203800692636382,
+                  1.0345773156710616
+                ],
+                "sleeping": [
+                  0.8848686776914199,
+                  0.4639280356651235,
+                  0.6298802503721858
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            }
+          ],
+          "routePlan": {
+            "status": "animation-integration-required",
+            "steps": [
+              "reserve-room",
+              "approach",
+              "hop-onto-deck-and-over-sill",
+              "walk-to-profile-staging",
+              "turn-and-curl",
+              "sleep"
+            ],
+            "note": "Only entrance corridor and sleeping volume are collision-verified. Jump arcs and pose transitions need runtime tests."
+          }
+        }
+      ],
+      "collision": {
+        "type": "triangle-mesh",
+        "asset": "/models/pet-house-winter-pebble-house-collision.glb",
+        "description": "Static concave triangle collision; do not replace with a single convex hull or whole-house box."
+      },
+      "occupancy": {
+        "perRoom": 1,
+        "reserveBeforeApproach": true,
+        "releaseAfterExit": true
+      },
+      "animation": {
+        "enter": "walk",
+        "elevatedEntry": "hop",
+        "settle": [
+          "sit",
+          "curl",
+          "sleep"
+        ],
+        "exit": [
+          "stretch",
+          "walk"
+        ],
+        "note": "Anchors are prepared. Park AI reservation and enter/sleep/exit state transitions are not installed."
+      },
+      "needsUpperRouteCalibration": false,
+      "optimization": {
+        "before": {
+          "bytes": 7312628,
+          "triangles": 40000
+        },
+        "after": {
+          "bytes": 326800,
+          "triangles": 23998
+        },
+        "lod1": {
+          "bytes": 125524,
+          "triangles": 8648
+        },
+        "collision": {
+          "bytes": 64244,
+          "triangles": 6000
+        },
+        "texture": "1024 WebP quality 91 / LOD1 512 WebP",
+        "geometry": "meshopt, 16-bit position",
+        "comparison": [
+          {
+            "room": "main",
+            "floorDelta": 0,
+            "frontRay": true,
+            "originalFrontRay": true
+          }
+        ]
+      },
+      "validation": {
+        "status": "entrance-and-sleep-volume-verified",
+        "profiles": 3,
+        "method": "Conservative animated-pose AABBs against actual mesh triangles; 33 entrance corridor samples at interior floor elevation after a deck/sill hop; .055m foot contact tolerance. Sleep AABBs checked separately. Settling transitions and upper jump route remain unvalidated.",
+        "limitations": [
+          "No exact guarantee of unseen rear surfaces from a single image.",
+          "Jump arcs, turn/curl blends, room reservation, wake and exit are not installed in park AI."
+        ]
+      }
+    },
+    {
+      "id": "04-camper-house",
+      "label": "미니 캠핑카",
+      "source": "Meshy 7.1 / image-to-3d",
+      "reference": "../meshy-pet-houses-winter/04-camper-house-winter.png",
+      "asset": "/models/pet-house-winter-camper-house.glb",
+      "lod1": "/models/pet-house-winter-camper-house-lod1.glb",
+      "unit": "meter",
+      "forward": "+Z",
+      "origin": "base-center",
+      "bounds": {
+        "min": [
+          -1.4494012594223022,
+          0.0001904659002320841,
+          -1.3920100927352905
+        ],
+        "max": [
+          1.4500000476837158,
+          2.7121059894561768,
+          1.3915073871612549
+        ]
+      },
+      "rooms": [
+        {
+          "id": "main",
+          "species": [
+            "cat",
+            "dog"
+          ],
+          "anchors": {
+            "approach": [
+              0.3,
+              0,
+              2.0415
+            ],
+            "deck": [
+              0.3,
+              0.648,
+              1.4415
+            ],
+            "entry": [
+              0.3,
+              0.648,
+              0.64
+            ],
+            "sleep": [
+              0.3,
+              0.6520116601795832,
+              0
+            ],
+            "staging": [
+              0.3,
+              0.652,
+              0.3
+            ]
+          },
+          "floorY": 0.64,
+          "ceilingY": 1.8565,
+          "innerWalls": {
+            "left": -1.2331,
+            "right": 0.9436,
+            "back": -1.1576
+          },
+          "measuredClearance": {
+            "width": 2.177,
+            "height": 1.216,
+            "depth": 1.798
+          },
+          "traversal": "hop-onto-deck-then-walk",
+          "frontRayReachesRear": true,
+          "sleepingYaw": 1.5707963267948966,
+          "capacity": 1,
+          "route": [],
+          "profiles": [
+            {
+              "id": "cat",
+              "asset": "/models/cat-mackerel-tabby.glb",
+              "scale": 1.1,
+              "sleepAnchor": [
+                0.3,
+                0.6520116601795832,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.06103762921575553,
+                3.7678872633062355e-8,
+                -0.08220181692817904
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.16707482349156472,
+                  0.6850116601795833,
+                  -0.2600753842034014
+                ],
+                "max": [
+                  0.7670748234915648,
+                  1.0512781803870659,
+                  0.2600753842034014
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.3,
+                0.652,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.35531681684405864,
+                  0.7315373039997027,
+                  0.9562959320433078
+                ],
+                "sleeping": [
+                  0.5001507684068027,
+                  0.3862665202074828,
+                  0.9141496469831294
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "small-dog",
+              "asset": "/models/dog-shiba.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0.3,
+                0.6520116601795832,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04421036957255434,
+                0.0005456350660327791,
+                0.051350207629464795
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.009909072311204794,
+                  0.6850116601795833,
+                  -0.3691076556644027
+                ],
+                "max": [
+                  0.6099090723112048,
+                  1.2140091178786894,
+                  0.3691076556644027
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.3,
+                0.652,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.4464977739909451,
+                  0.8111314144656598,
+                  0.8395201909001835
+                ],
+                "sleeping": [
+                  0.7182153113288053,
+                  0.5489974576991062,
+                  0.5998181446224096
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "dog",
+              "asset": "/models/dog-retriever.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0.3,
+                0.6520116601795832,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04248473402307046,
+                0.027944838205575417,
+                0.01896011321420876
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.02494012518609289,
+                  0.6850116601795833,
+                  -0.45243433884570994
+                ],
+                "max": [
+                  0.6249401251860929,
+                  1.1289396958447067,
+                  0.45243433884570994
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.3,
+                0.652,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.6393801431847729,
+                  0.7203800692636382,
+                  1.0345773156710616
+                ],
+                "sleeping": [
+                  0.8848686776914199,
+                  0.4639280356651235,
+                  0.6298802503721858
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            }
+          ],
+          "routePlan": {
+            "status": "animation-integration-required",
+            "steps": [
+              "reserve-room",
+              "approach",
+              "hop-onto-deck-and-over-sill",
+              "walk-to-profile-staging",
+              "turn-and-curl",
+              "sleep"
+            ],
+            "note": "Only entrance corridor and sleeping volume are collision-verified. Jump arcs and pose transitions need runtime tests."
+          }
+        }
+      ],
+      "collision": {
+        "type": "triangle-mesh",
+        "asset": "/models/pet-house-winter-camper-house-collision.glb",
+        "description": "Static concave triangle collision; do not replace with a single convex hull or whole-house box."
+      },
+      "occupancy": {
+        "perRoom": 1,
+        "reserveBeforeApproach": true,
+        "releaseAfterExit": true
+      },
+      "animation": {
+        "enter": "walk",
+        "elevatedEntry": "hop",
+        "settle": [
+          "sit",
+          "curl",
+          "sleep"
+        ],
+        "exit": [
+          "stretch",
+          "walk"
+        ],
+        "note": "Anchors are prepared. Park AI reservation and enter/sleep/exit state transitions are not installed."
+      },
+      "needsUpperRouteCalibration": false,
+      "optimization": {
+        "before": {
+          "bytes": 7580188,
+          "triangles": 40000
+        },
+        "after": {
+          "bytes": 410972,
+          "triangles": 24000
+        },
+        "lod1": {
+          "bytes": 215928,
+          "triangles": 14346
+        },
+        "collision": {
+          "bytes": 110476,
+          "triangles": 10684
+        },
+        "texture": "1024 WebP quality 91 / LOD1 512 WebP",
+        "geometry": "meshopt, 16-bit position",
+        "comparison": [
+          {
+            "room": "main",
+            "floorDelta": 0,
+            "frontRay": true,
+            "originalFrontRay": true
+          }
+        ]
+      },
+      "validation": {
+        "status": "entrance-and-sleep-volume-verified",
+        "profiles": 3,
+        "method": "Conservative animated-pose AABBs against actual mesh triangles; 33 entrance corridor samples at interior floor elevation after a deck/sill hop; .055m foot contact tolerance. Sleep AABBs checked separately. Settling transitions and upper jump route remain unvalidated.",
+        "limitations": [
+          "No exact guarantee of unseen rear surfaces from a single image.",
+          "Jump arcs, turn/curl blends, room reservation, wake and exit are not installed in park AI."
+        ]
+      }
+    },
+    {
+      "id": "05-log-house",
+      "label": "통나무 아지트",
+      "source": "Meshy 7.1 / image-to-3d",
+      "reference": "../meshy-pet-houses-winter/05-log-house-winter.png",
+      "asset": "/models/pet-house-winter-log-house.glb",
+      "lod1": "/models/pet-house-winter-log-house-lod1.glb",
+      "unit": "meter",
+      "forward": "+Z",
+      "origin": "base-center",
+      "bounds": {
+        "min": [
+          -1.7000000476837158,
+          0.0007935282774269581,
+          -1.4804770946502686
+        ],
+        "max": [
+          1.7000000476837158,
+          2.822035551071167,
+          1.4804770946502686
+        ]
+      },
+      "rooms": [
+        {
+          "id": "main",
+          "species": [
+            "cat",
+            "small-dog"
+          ],
+          "anchors": {
+            "approach": [
+              -0.53,
+              0,
+              2.1305
+            ],
+            "deck": [
+              -0.53,
+              0.704,
+              1.5305
+            ],
+            "entry": [
+              -0.53,
+              0.704,
+              0.88
+            ],
+            "sleep": [
+              -0.53,
+              0.708000014751446,
+              0.2
+            ],
+            "staging": [
+              -0.53,
+              0.708,
+              0.5
+            ]
+          },
+          "floorY": 0.696,
+          "ceilingY": 1.7673,
+          "innerWalls": {
+            "left": -1.2131,
+            "right": 0.2385,
+            "back": -0.6669
+          },
+          "measuredClearance": {
+            "width": 1.452,
+            "height": 1.071,
+            "depth": 1.547
+          },
+          "traversal": "hop-onto-deck-then-walk",
+          "frontRayReachesRear": true,
+          "sleepingYaw": 1.5707963267948966,
+          "capacity": 1,
+          "route": [],
+          "profiles": [
+            {
+              "id": "cat",
+              "asset": "/models/cat-mackerel-tabby.glb",
+              "scale": 1.1,
+              "sleepAnchor": [
+                -0.53,
+                0.708000014751446,
+                0.2
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.06103762921575553,
+                3.7678872633062355e-8,
+                -0.08220181692817904
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.9970748234915647,
+                  0.7410000147514461,
+                  -0.06007538420340141
+                ],
+                "max": [
+                  -0.06292517650843533,
+                  1.1072665349589288,
+                  0.46007538420340144
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                -0.53,
+                0.708,
+                0.5
+              ],
+              "envelope": {
+                "walking": [
+                  0.35531681684405864,
+                  0.7315373039997027,
+                  0.9562959320433078
+                ],
+                "sleeping": [
+                  0.5001507684068027,
+                  0.3862665202074828,
+                  0.9141496469831294
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "small-dog",
+              "asset": "/models/dog-shiba.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                -0.53,
+                0.708000014751446,
+                0.2
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04421036957255434,
+                0.0005456350660327791,
+                0.051350207629464795
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.8399090723112048,
+                  0.7410000147514461,
+                  -0.16910765566440267
+                ],
+                "max": [
+                  -0.22009092768879523,
+                  1.269997472450552,
+                  0.5691076556644027
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                -0.53,
+                0.708,
+                0.5
+              ],
+              "envelope": {
+                "walking": [
+                  0.4464977739909451,
+                  0.8111314144656598,
+                  0.8395201909001835
+                ],
+                "sleeping": [
+                  0.7182153113288053,
+                  0.5489974576991062,
+                  0.5998181446224096
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            }
+          ],
+          "routePlan": {
+            "status": "animation-integration-required",
+            "steps": [
+              "reserve-room",
+              "approach",
+              "hop-onto-deck-and-over-sill",
+              "walk-to-profile-staging",
+              "turn-and-curl",
+              "sleep"
+            ],
+            "note": "Only entrance corridor and sleeping volume are collision-verified. Jump arcs and pose transitions need runtime tests."
+          }
+        },
+        {
+          "id": "upper",
+          "species": [
+            "cat"
+          ],
+          "anchors": {
+            "approach": [
+              0.93,
+              0,
+              2.1305
+            ],
+            "deck": [
+              0.93,
+              1.6728,
+              1.5305
+            ],
+            "entry": [
+              0.8700000000000001,
+              1.6728,
+              0.12
+            ],
+            "sleep": [
+              0.8700000000000001,
+              1.676464032158093,
+              -0.63
+            ]
+          },
+          "floorY": 1.6648,
+          "ceilingY": 2.3029,
+          "innerWalls": {
+            "left": 0.3469,
+            "right": 1.2728,
+            "back": -1.2333
+          },
+          "measuredClearance": {
+            "width": 0.926,
+            "height": 0.638,
+            "depth": 1.353
+          },
+          "traversal": "jump-via-stump",
+          "frontRayReachesRear": true,
+          "sleepingYaw": 0,
+          "capacity": 1,
+          "route": [],
+          "profiles": [
+            {
+              "id": "cat",
+              "asset": "/models/cat-mackerel-tabby.glb",
+              "scale": 1.1,
+              "sleepAnchor": [
+                0.8700000000000001,
+                1.676464032158093,
+                -0.63
+              ],
+              "sleepYaw": 0,
+              "sleepRootOffset": [
+                0.08220181692817904,
+                3.7678872633062355e-8,
+                -0.061037629215755534
+              ],
+              "sleepBounds": {
+                "min": [
+                  0.6099246157965987,
+                  1.709464032158093,
+                  -1.0970748234915646
+                ],
+                "max": [
+                  1.1300753842034015,
+                  2.0757305523655756,
+                  -0.1629251765084353
+                ]
+              },
+              "entryToStagingVerified": null,
+              "stagingAnchor": null,
+              "envelope": {
+                "walking": [
+                  0.35531681684405864,
+                  0.7315373039997027,
+                  0.9562959320433078
+                ],
+                "sleeping": [
+                  0.5001507684068027,
+                  0.3862665202074828,
+                  0.9141496469831294
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": null,
+                "collisionSleep": true,
+                "collisionEntry": null,
+                "lod1Sleep": true,
+                "lod1Entry": null
+              }
+            }
+          ],
+          "routePlan": {
+            "status": "animation-integration-required",
+            "steps": [
+              "reserve-room",
+              "approach-stump",
+              "jump-to-upper-entry",
+              "crouch",
+              "settle-at-profile-anchor",
+              "sleep"
+            ],
+            "note": "Only entrance corridor and sleeping volume are collision-verified. Jump arcs and pose transitions need runtime tests."
+          }
+        }
+      ],
+      "collision": {
+        "type": "triangle-mesh",
+        "asset": "/models/pet-house-winter-log-house-collision.glb",
+        "description": "Static concave triangle collision; do not replace with a single convex hull or whole-house box."
+      },
+      "occupancy": {
+        "perRoom": 1,
+        "reserveBeforeApproach": true,
+        "releaseAfterExit": true
+      },
+      "animation": {
+        "enter": "walk",
+        "elevatedEntry": "hop",
+        "settle": [
+          "sit",
+          "curl",
+          "sleep"
+        ],
+        "exit": [
+          "stretch",
+          "walk"
+        ],
+        "note": "Anchors are prepared. Park AI reservation and enter/sleep/exit state transitions are not installed."
+      },
+      "needsUpperRouteCalibration": true,
+      "optimization": {
+        "before": {
+          "bytes": 8045308,
+          "triangles": 40000
+        },
+        "after": {
+          "bytes": 508696,
+          "triangles": 27562
+        },
+        "lod1": {
+          "bytes": 240156,
+          "triangles": 16074
+        },
+        "collision": {
+          "bytes": 137048,
+          "triangles": 13174
+        },
+        "texture": "1024 WebP quality 91 / LOD1 512 WebP",
+        "geometry": "meshopt, 16-bit position",
+        "comparison": [
+          {
+            "room": "main",
+            "floorDelta": 0,
+            "frontRay": true,
+            "originalFrontRay": true
+          },
+          {
+            "room": "upper",
+            "floorDelta": 0,
+            "frontRay": true,
+            "originalFrontRay": true
+          }
+        ]
+      },
+      "validation": {
+        "status": "entrance-and-sleep-volume-verified",
+        "profiles": 3,
+        "method": "Conservative animated-pose AABBs against actual mesh triangles; 33 entrance corridor samples at interior floor elevation after a deck/sill hop; .055m foot contact tolerance. Sleep AABBs checked separately. Settling transitions and upper jump route remain unvalidated.",
+        "limitations": [
+          "No exact guarantee of unseen rear surfaces from a single image.",
+          "Jump arcs, turn/curl blends, room reservation, wake and exit are not installed in park AI."
+        ]
+      }
+    },
+    {
+      "id": "06-leaf-house",
+      "label": "나뭇잎 하우스",
+      "source": "Meshy 7.1 / image-to-3d",
+      "reference": "../meshy-pet-houses-winter/06-leaf-house-winter.png",
+      "asset": "/models/pet-house-winter-leaf-house.glb",
+      "lod1": "/models/pet-house-winter-leaf-house-lod1.glb",
+      "unit": "meter",
+      "forward": "+Z",
+      "origin": "base-center",
+      "bounds": {
+        "min": [
+          -1.399999976158142,
+          0.0001026686149998568,
+          -1.3123458623886108
+        ],
+        "max": [
+          1.399999976158142,
+          2.319194793701172,
+          1.3123458623886108
+        ]
+      },
+      "rooms": [
+        {
+          "id": "main",
+          "species": [
+            "cat",
+            "dog"
+          ],
+          "anchors": {
+            "approach": [
+              0.12,
+              0,
+              1.9623
+            ],
+            "deck": [
+              0.12,
+              0.3927,
+              1.3623
+            ],
+            "entry": [
+              0.12,
+              0.3927,
+              0.58
+            ],
+            "sleep": [
+              0.12,
+              0.3967252977427106,
+              0
+            ],
+            "staging": [
+              0.12,
+              0.3967,
+              0.3
+            ]
+          },
+          "floorY": 0.3847,
+          "ceilingY": 1.2994,
+          "innerWalls": {
+            "left": -1.0026,
+            "right": 0.7406,
+            "back": -0.955
+          },
+          "measuredClearance": {
+            "width": 1.743,
+            "height": 0.915,
+            "depth": 1.535
+          },
+          "traversal": "hop-onto-deck-then-walk",
+          "frontRayReachesRear": true,
+          "sleepingYaw": 1.5707963267948966,
+          "capacity": 1,
+          "route": [],
+          "profiles": [
+            {
+              "id": "cat",
+              "asset": "/models/cat-mackerel-tabby.glb",
+              "scale": 1.1,
+              "sleepAnchor": [
+                0.12,
+                0.3967252977427106,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.06103762921575553,
+                3.7678872633062355e-8,
+                -0.08220181692817904
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.3470748234915647,
+                  0.42972529774271057,
+                  -0.2600753842034014
+                ],
+                "max": [
+                  0.5870748234915647,
+                  0.7959918179501934,
+                  0.2600753842034014
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.12,
+                0.3967,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.35531681684405864,
+                  0.7315373039997027,
+                  0.9562959320433078
+                ],
+                "sleeping": [
+                  0.5001507684068027,
+                  0.3862665202074828,
+                  0.9141496469831294
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "small-dog",
+              "asset": "/models/dog-shiba.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0.12,
+                0.3967252977427106,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04421036957255434,
+                0.0005456350660327791,
+                0.051350207629464795
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.1899090723112048,
+                  0.42972529774271057,
+                  -0.3691076556644027
+                ],
+                "max": [
+                  0.4299090723112048,
+                  0.9587227554418168,
+                  0.3691076556644027
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.12,
+                0.3967,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.4464977739909451,
+                  0.8111314144656598,
+                  0.8395201909001835
+                ],
+                "sleeping": [
+                  0.7182153113288053,
+                  0.5489974576991062,
+                  0.5998181446224096
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            },
+            {
+              "id": "dog",
+              "asset": "/models/dog-retriever.glb",
+              "scale": 1.25,
+              "sleepAnchor": [
+                0.12,
+                0.3967252977427106,
+                0
+              ],
+              "sleepYaw": 1.5707963267948966,
+              "sleepRootOffset": [
+                -0.04248473402307046,
+                0.027944838205575417,
+                0.01896011321420876
+              ],
+              "sleepBounds": {
+                "min": [
+                  -0.2049401251860929,
+                  0.42972529774271057,
+                  -0.45243433884570994
+                ],
+                "max": [
+                  0.4449401251860929,
+                  0.8736533334078341,
+                  0.45243433884570994
+                ]
+              },
+              "entryToStagingVerified": true,
+              "stagingAnchor": [
+                0.12,
+                0.3967,
+                0.3
+              ],
+              "envelope": {
+                "walking": [
+                  0.6393801431847729,
+                  0.7203800692636382,
+                  1.0345773156710616
+                ],
+                "sleeping": [
+                  0.8848686776914199,
+                  0.4639280356651235,
+                  0.6298802503721858
+                ]
+              },
+              "verification": {
+                "sleepMesh": true,
+                "entryMesh": true,
+                "collisionSleep": true,
+                "collisionEntry": true,
+                "lod1Sleep": true,
+                "lod1Entry": true
+              }
+            }
+          ],
+          "routePlan": {
+            "status": "animation-integration-required",
+            "steps": [
+              "reserve-room",
+              "approach",
+              "hop-onto-deck-and-over-sill",
+              "walk-to-profile-staging",
+              "turn-and-curl",
+              "sleep"
+            ],
+            "note": "Only entrance corridor and sleeping volume are collision-verified. Jump arcs and pose transitions need runtime tests."
+          }
+        }
+      ],
+      "collision": {
+        "type": "triangle-mesh",
+        "asset": "/models/pet-house-winter-leaf-house-collision.glb",
+        "description": "Static concave triangle collision; do not replace with a single convex hull or whole-house box."
+      },
+      "occupancy": {
+        "perRoom": 1,
+        "reserveBeforeApproach": true,
+        "releaseAfterExit": true
+      },
+      "animation": {
+        "enter": "walk",
+        "elevatedEntry": "hop",
+        "settle": [
+          "sit",
+          "curl",
+          "sleep"
+        ],
+        "exit": [
+          "stretch",
+          "walk"
+        ],
+        "note": "Anchors are prepared. Park AI reservation and enter/sleep/exit state transitions are not installed."
+      },
+      "needsUpperRouteCalibration": false,
+      "optimization": {
+        "before": {
+          "bytes": 7455360,
+          "triangles": 40000
+        },
+        "after": {
+          "bytes": 391672,
+          "triangles": 24000
+        },
+        "lod1": {
+          "bytes": 143984,
+          "triangles": 8000
+        },
+        "collision": {
+          "bytes": 62124,
+          "triangles": 5802
+        },
+        "texture": "1024 WebP quality 91 / LOD1 512 WebP",
+        "geometry": "meshopt, 16-bit position",
+        "comparison": [
+          {
+            "room": "main",
+            "floorDelta": 0,
+            "frontRay": true,
+            "originalFrontRay": true
+          }
+        ]
+      },
+      "validation": {
+        "status": "entrance-and-sleep-volume-verified",
+        "profiles": 3,
+        "method": "Conservative animated-pose AABBs against actual mesh triangles; 33 entrance corridor samples at interior floor elevation after a deck/sill hop; .055m foot contact tolerance. Sleep AABBs checked separately. Settling transitions and upper jump route remain unvalidated.",
+        "limitations": [
+          "No exact guarantee of unseen rear surfaces from a single image.",
+          "Jump arcs, turn/curl blends, room reservation, wake and exit are not installed in park AI."
+        ]
+      }
+    }
+  ]
+}

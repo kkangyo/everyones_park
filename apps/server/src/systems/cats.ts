@@ -10,6 +10,7 @@ import {
   favoriteTreat,
   findPath,
   isBlockedTile,
+  petHouseToMap,
   tileCenter,
   tileOf,
   type AnimalPlacement,
@@ -17,15 +18,23 @@ import {
   type CatFx,
   type CollisionGrid,
   type Facing,
+  type PetHouseRoom,
   type Seat,
   type Vec2,
 } from "@park/shared";
 import { createLogger } from "../logger";
 import { claimSpot, crowded, shouldStepAside } from "./animalSpots";
+import type { PetHouseRooms } from "./petHouses";
 import { AnimalState, type ParkState, type PlayerState } from "../schema/ParkState";
 
 /** 곁에서 자다 깰 때 기지개 켜는 초 (그 뒤에 움직인다) */
 const WAKE_SEC = 1.6;
+/** 동물 쉼터에서 깨어 문 앞으로 걸어 나오는 초 (클라이언트가 그동안 안에서 걸어 나오는 모습을 그린다). 그다음 기지개 */
+const DEN_EXIT_SEC = 2.8;
+/** 쉼터에서 자다가도 이 애정도(♥) 이상인 사람이 FRIEND_NOTICE_PX 안에 오면 깨어 나와 달려간다 (같은 사람은 FRIEND_GREET_SEC 마다) */
+const DEN_WAKE_LEVEL = 3;
+/** 잘 때 근처 쉼터에 들어가 자는 확률 (나머지는 그 자리에서. 너무 자주 숨으면 사람들이 못 만난다) */
+const DEN_CHANCE = 0.6;
 const log = createLogger("cat");
 
 const sec = (s: number) => Math.round(s * TICK_RATE);
@@ -159,6 +168,10 @@ interface Cat {
   wakeUntil?: number;
   /** 자는 동안 곁의 사람이 앉아 있던 자리 (그 사람이 일어나면 깬다) */
   sleepSeat?: string;
+  /** 동물 쉼터: 예약한 방, 안에 들어갔는지, 문 앞에 닿으면 들어가는 할 일 (afterPath 가 이것이 아니게 되면 가던 길을 그만둔 것) */
+  den?: { room: PetHouseRoom; inside: boolean; enter: () => void };
+  /** 쉼터에서 이 사람 때문에 깼다: 나오자마자 기지개 없이 달려간다 */
+  denCall?: string;
 }
 
 /** 벤치 빈칸 하나: 고양이가 앉는 곳(at)과 오르내리는 벤치 앞 바닥(ground) */
@@ -213,6 +226,8 @@ export class CatSystem {
     seats: readonly Seat[] = [],
     /** sessionId, 동물 id → 오랜만에 다시 만나는 중 (A-5c, 첫 인사가 커진다) */
     private readonly reunionOf: (sessionId: string, animalId: string) => boolean = () => false,
+    /** 동물 쉼터 방 (강아지와 함께 예약). 없으면 늘 밖에서 잔다 */
+    private readonly houses?: PetHouseRooms,
   ) {
     for (const seat of seats) this.seats.set(seat.id, seat);
     for (const place of placements) {
@@ -259,6 +274,9 @@ export class CatSystem {
     if (tick % sec(1) === 0) this.noticeOtherCats();
     for (const cat of this.cats) {
       this.perceive(cat);
+      // 동물 쉼터: 가다가 다른 일이 생기면 예약을 놓고, 안에서 자는 동안은 깰 때까지 아무 반응 없이 잔다
+      if (cat.den && !cat.den.inside && cat.afterPath !== cat.den.enter) this.leaveDen(cat);
+      if (cat.den?.inside) { this.inDen(cat); this.applyAction(cat); continue; }
       // 곁에서 자다가 짝꿍이 일어나거나 멀어지면: 💤! 하고 기지개를 켠 뒤에 움직인다 (자는 채로 미끄러져 내려오지 않게)
       if (this.wakeUp(cat)) { this.applyAction(cat); continue; }
       // 벤치 위 고양이는 주인이 그 벤치에 앉아 있는 동안만 (일어나면 앞으로 폴짝 내려온다)
@@ -268,7 +286,7 @@ export class CatSystem {
       if (cat.pose !== "sleep" && !cat.path.length && tick >= (this.dogNotice.get(cat) ?? 0)) {
         // 같은 사람 곁에 함께 있는 강아지에게는 하악질하지 않는다 (A-5c 여럿이 함께 놀기)
         const mine = cat.focus ? this.state.players.get(cat.focus) : undefined;
-        const dog = [...this.state.animals.values()].find(d => d.kind === "dog" && dist(d, cat.state) < 72 && !(mine && dist(d, mine) < 140) && this.clearEncounterSegment(cat, d));
+        const dog = [...this.state.animals.values()].find(d => d.kind === "dog" && !d.house && dist(d, cat.state) < 72 && !(mine && dist(d, mine) < 140) && this.clearEncounterSegment(cat, d));
         if (dog) {
           this.dogNotice.set(cat, tick + sec(18));
           cat.state.facing = facingToward(dog.x - cat.state.x, dog.y - cat.state.y, cat.state.facing as Facing);
@@ -292,7 +310,7 @@ export class CatSystem {
   pet(sessionId: string, animalId: unknown): boolean {
     const player = this.state.players.get(sessionId);
     const cat = this.cats.find((c) => c.place.id === animalId);
-    if (!player || !cat || cat.mode === "flee") return false;
+    if (!player || !cat || cat.mode === "flee" || cat.den?.inside) return false;
     if (dist(player, cat.state) > PET_RANGE_SERVER_PX) return false;
     if (cat.encounter) this.finishEncounter(cat.encounter);
     // 받아 주든 피하든 손은 뻗는다 (피하면 손이 닿기 전에 물러난다)
@@ -327,7 +345,7 @@ export class CatSystem {
   feed(sessionId: string, animalId: unknown, item: string): boolean {
     const player = this.state.players.get(sessionId);
     const cat = this.cats.find((c) => c.place.id === animalId);
-    if (!player || !cat || cat.mode === "flee" || dist(player, cat.state) > PET_RANGE_SERVER_PX) return false;
+    if (!player || !cat || cat.mode === "flee" || cat.den?.inside || dist(player, cat.state) > PET_RANGE_SERVER_PX) return false;
     if (cat.encounter) this.finishEncounter(cat.encounter);
     const from = Math.max(this.tickNow, cat.fedBy === sessionId ? cat.fedUntil : 0), fav = item === favoriteTreat(cat.place.id);
     cat.fedBy = sessionId;
@@ -553,6 +571,10 @@ export class CatSystem {
     }
     if (this.waitForOwner(cat)) return;
     if (this.followFeeder(cat)) return;
+    // 쉼터에서 친한 사람 때문에 깨어 나왔으면 기지개 없이 곧장 달려간다
+    const call = cat.denCall, caller = call ? this.state.players.get(call) : undefined;
+    cat.denCall = undefined;
+    if (call && caller && this.comeToFriend(cat, caller, call)) return;
     const prev = cat.mode;
     const prevPose = cat.pose;
     // 자고 일어나면 기지개. 식빵 자세에서도 자주
@@ -890,12 +912,63 @@ export class CatSystem {
       [12, () => this.setMode(cat, "idle", "stand", sec(rand(2, 4)))],
       [16, () => this.setMode(cat, "rest", "sit", sec(rand(6, 14)))],
       [alert ? 3 : 12, () => this.setMode(cat, "rest", "loaf", sec(rand(12, 25)))],
-      [alert ? 0 : this.quiet(cat) ? 10 : 3, () => this.setMode(cat, "rest", "sleep", sec(rand(25, 50)))],
+      [alert ? 0 : this.quiet(cat) ? 10 : 3, () => this.sleepSomewhere(cat, sec(rand(25, 50)))],
       [10, () => this.setMode(cat, "rest", "groom", sec(rand(3, 6)))],
       [4, () => this.zoom(cat)],
       [4, () => this.setMode(cat, "idle", "meow", sec(1.2))],
     ]);
     pick();
+  }
+
+  // ---- 동물 쉼터 (shared petHouses): 근처 빈 방 예약 → 문 앞까지 걷기 → 안에서 잠 → 깨면 문 앞으로 나와 기지개 ----
+
+  /** 잘 때: 근처에 빈 쉼터 방이 있으면 거기 가서 자고, 없으면 그 자리에서 잔다 */
+  private sleepSomewhere(cat: Cat, ticks: number): void {
+    const room = Math.random() < DEN_CHANCE ? this.houses?.reserve(cat.place.id, "cat", cat.place.coat, cat.state, cat.home, cat.place.roamPx) : undefined;
+    if (room && this.goTo(cat, room.front, CAT_SPEED.walk, "wander")) {
+      const enter = () => this.enterDen(cat, ticks);
+      cat.den = { room, inside: false, enter };
+      cat.afterPath = enter;
+      return;
+    }
+    if (room) this.houses!.release(cat.place.id);
+    this.setMode(cat, "rest", "sleep", ticks);
+  }
+
+  private enterDen(cat: Cat, ticks: number): void {
+    const den = cat.den, spot = den?.room.room.sleep.cat;
+    if (!den || !spot) { this.leaveDen(cat); return this.setMode(cat, "rest", "sleep", ticks); }
+    den.inside = true;
+    this.setMode(cat, "rest", "sleep", ticks);
+    const at = petHouseToMap(den.room.house, spot.at[0], spot.at[2], this.grid.tileSize);
+    Object.assign(cat.state, { x: at.x, y: at.y, house: den.room.key, facing: den.room.house.front });
+  }
+
+  /** 쉼터 안: 다 자거나, 주인이 들어왔거나, 친한 사람(♥3 이상)이 근처에 오면 깨어 나온다 */
+  private inDen(cat: Cat): void {
+    const owner = this.ownerOf(cat.place.id);
+    let wake = this.tickNow >= cat.until || (!!owner && this.state.players.has(owner));
+    if (!wake && this.tickNow % sec(1) === 0) {
+      let best: { id: string; level: number; d: number } | undefined;
+      for (const [id, s] of cat.seen) {
+        const level = this.level(cat, id), last = cat.greeted.get(id);
+        if (!this.state.players.has(id) || level < DEN_WAKE_LEVEL || s.lastDist > FRIEND_NOTICE_PX) continue;
+        if (last !== undefined && this.tickNow - last < sec(FRIEND_GREET_SEC[level >= 4 ? 1 : 0])) continue;
+        if (!best || level > best.level || (level === best.level && s.lastDist < best.d)) best = { id, level, d: s.lastDist };
+      }
+      if (best) { wake = true; cat.denCall = best.id; this.fx(cat, "meow"); }
+    }
+    if (wake) this.leaveDen(cat);
+  }
+
+  /** 예약을 놓는다. 안에 있었으면 문 앞으로 나와(그동안 자는 자세) 기지개를 켠다 */
+  private leaveDen(cat: Cat): void {
+    const den = cat.den;
+    cat.den = undefined;
+    this.houses?.release(cat.place.id);
+    if (!den?.inside) return;
+    Object.assign(cat.state, { x: den.room.front.x, y: den.room.front.y, house: "", facing: den.room.house.front });
+    this.setMode(cat, "rest", "sleep", sec(DEN_EXIT_SEC));
   }
 
   /** 근처에 움직이는 사람이 없다 (잠들기 좋음) */

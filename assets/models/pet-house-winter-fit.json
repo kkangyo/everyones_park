@@ -1,0 +1,33 @@
+{
+  "method": "scripts/fit-pet-house-scale.mjs: 줄인 집 삼각형 vs 걷기(데크→문턱→준비 자리)·수면 자세 AABB, 발 5.5cm 허용",
+  "minScale": {
+    "01-woodland-cabin": {
+      "cat": 0.72,
+      "small-dog": 0.8,
+      "dog": 0.8
+    },
+    "02-mushroom-house": {
+      "cat": 0.96,
+      "small-dog": 0.94
+    },
+    "03-pebble-house": {
+      "cat": 0.92,
+      "small-dog": 0.98,
+      "dog": 0.96
+    },
+    "04-camper-house": {
+      "cat": 0.74,
+      "small-dog": 0.7,
+      "dog": 0.66
+    },
+    "05-log-house": {
+      "cat": 0.8,
+      "small-dog": 0.9
+    },
+    "06-leaf-house": {
+      "cat": 0.9,
+      "small-dog": 1,
+      "dog": 0.9
+    }
+  }
+}

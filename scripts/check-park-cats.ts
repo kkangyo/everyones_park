@@ -11,7 +11,7 @@ const grid = collisionGridFromTiled(map, "obstacles");
 const start = tileOf(map.layers.find((l: { name: string }) => l.name === "spawns").objects[0], 32);
 assert.equal(placements.length, PARK_CATS.length);
 assert.equal(new Set(placements.map((p) => p.coat)).size, Object.keys(CAT_COATS).length);
-assert.equal(placements.filter((p) => CAT_COATS[p.coat as keyof typeof CAT_COATS].longhair).length, 3);
+assert.equal(placements.filter((p) => CAT_COATS[p.coat as keyof typeof CAT_COATS].longhair).length, 1);
 for (const place of placements) {
   assert.ok(findPath(grid, start, tileOf(place.home, 32)), `${place.id}: 입구에서 접근할 수 있어야 함`);
   assert.deepEqual(place.home, { x: PARK_CATS.find((p) => p.name === place.id)!.col * 32 + 16, y: PARK_CATS.find((p) => p.name === place.id)!.row * 32 + 16 });
@@ -46,4 +46,4 @@ try {
   }
   assert.equal(moved.size, PARK_CATS.length, "모든 고양이가 자기 구역에서 산책해야 함");
 } finally { Math.random = originalRandom; }
-console.log(`✓ 고양이 ${PARK_CATS.length}마리 · 장모 3종 · 입구 접근 경로 · 5분간 서버 행동 점검 통과`);
+console.log(`✓ 고양이 ${PARK_CATS.length}마리 · 장모 1종 · 입구 접근 경로 · 5분간 서버 행동 점검 통과`);

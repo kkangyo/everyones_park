@@ -14,8 +14,8 @@ export const CAT_COATS = {
   calico: { label: "삼색", body: 0xf6f1ea, marking: 0x45404a, bib: 0xfff9ee, pattern: "calico", longhair: false },
   white: { label: "흰 고양이", body: 0xf0eeea, marking: 0xc7c9d2, bib: 0xfff9f1, pattern: "solid", longhair: false },
   black: { label: "검은 고양이", body: 0x41424e, marking: 0x292a36, bib: 0x535563, pattern: "solid", longhair: false },
-  "silver-longhair": { label: "은빛 장모", body: 0xb8c2cf, marking: 0x747f96, bib: 0xf4f2ed, pattern: "tabby", longhair: true },
-  "cream-longhair": { label: "크림 장모", body: 0xe4c9a2, marking: 0xbc9870, bib: 0xfff2df, pattern: "solid", longhair: true },
+  "silver-shaded": { label: "실버 모찌", body: 0xd1d3d6, marking: 0x9da3ad, bib: 0xf4f2ed, pattern: "solid", longhair: false },
+  "cocoa-bicolor": { label: "코코아 바이컬러", body: 0xeee2cd, marking: 0x7e5c48, bib: 0xfff2df, pattern: "solid", longhair: false },
   "norwegian-forest": { label: "노르웨이 숲", body: 0x9da2b0, marking: 0x60667a, bib: 0xe9eaf0, pattern: "tabby", longhair: true },
   "british-shorthair": { label: "크림 브리티시 쇼트헤어", body: 0xe9c99a, marking: 0xcda976, bib: 0xf6e8cf, pattern: "solid", longhair: false },
 } as const;

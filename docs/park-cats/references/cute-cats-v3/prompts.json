@@ -1,0 +1,21 @@
+{
+  "method": "built-in image_gen",
+  "base": "Use case: stylized-concept. Asset type: single-character reference image for subsequent image-to-3D quadruped game model creation and rigging. Generate ONE full body kitten, alone, on seamless pale neutral gray background, no text, no sheet, no multiple views, no props or clothing. Extremely charming premium stylized 3D kitten, rounded cheek pads, rounded forehead, expressive large eyes with real upper and lower eyelid rims, little pink triangular nose, short but volumetric muzzle with two distinct muzzle pads, softly defined closed mouth seam and a separate readable chin, small rounded triangular upright ears. Cute cat anatomy, not human, not a plush toy or figurine. Large head approximately one third of overall standing height, compact softly plump torso but clear belly clearance, moderately short robust legs long enough to bend and walk naturally, round paws. Smooth coherent solid short-fur surface with only very subtle fine texture, no wispy fur strands, no thin protruding whiskers, no exaggerated deep creases. Natural neutral quadruped standing rest pose, level torso, head aligned with spine and facing forward rather than turned at camera. Front three-quarter camera at only slight elevation, looking toward cat's front and left side, mild long-lens perspective. ALL FOUR separate legs and ALL FOUR paws individually visible, left and right legs slightly separated across width without stepping, left and right rear legs also separately readable. Visible open negative spaces between legs, under belly, under chin. Tail emerges naturally from rump and extends rearward, away from body, in a relaxed shallow upward arc, full tail tip visible, no tight loop, no body contact, clear silhouette. Full ears, paws, and tail uncropped, ample margin. Soft even diffuse studio light, gentle contact shadow only, no dramatic shadows, no depth of field. Emphasize adorable face and clean volumes which remain legible at small game scale.",
+  "characters": [
+    {
+      "key": "tuxedo",
+      "name": "01-tuxedo-socks-v1",
+      "detail": "Character: an adorable black-and-white tuxedo shorthair kitten. Deep charcoal fur rather than pure featureless black; large warm honey eyes with round pupils. Symmetrical white inverted V on central muzzle reaching between eyes, white plump muzzle, white chest bib, four white sock paws and white belly. All ears and eye surrounds charcoal. Tiny pink nose. Softly rounded cheeks, sweet mildly curious expression. Crisp broad color blocks, no tiny markings."
+    },
+    {
+      "key": "point",
+      "name": "02-cocoa-bicolor-v1",
+      "detail": "Character: an adorable cocoa-point bicolor short-to-medium coat kitten inspired by a ragdoll, but keep fur close to the body for rigging. Warm ivory body, soft cocoa ears, broad cocoa mask separated by symmetrical ivory inverted V blaze, pale blue large round eyes, pink nose, ivory muzzle and all four ivory feet. Cocoa tail, subtle cocoa on outer haunches. Very round soft cheeks, gentle friendly expression. No fluffy ruff concealing neck or shoulders, no feathered tail, no long strands."
+    },
+    {
+      "key": "silver",
+      "name": "03-silver-mochi-v1",
+      "detail": "Character: an adorable silver shaded shorthair kitten. Pearl-white muzzle, cheeks, chest and belly; pale silver gray crown, back and tail with subtle darker silver shading, NO complex tabby striping, just a soft gray forehead cap and slightly darker tail tip. Large soft emerald-green eyes with a thin charcoal eyelid line, pink nose. Very round cheek pads and soft forehead, tiny upright rounded ears, open gentle curious expression. Maintain a clearly cat-shaped muzzle, no flat Persian face. Smooth short coat."
+    }
+  ]
+}
